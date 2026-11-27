@@ -304,8 +304,7 @@ export function useCustomWorkflowState({
       return jobDefineId;
     } catch (error) {
       if (combined) throw error;
-      console.error(error);
-      message.error("发布失败");
+      message.error(error instanceof Error && error.message ? error.message : "保存配置失败");
     } finally {
       setPublishLoading(false);
     }

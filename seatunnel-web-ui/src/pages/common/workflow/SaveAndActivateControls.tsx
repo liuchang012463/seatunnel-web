@@ -2,13 +2,22 @@ import { Button, Space } from 'antd';
 import { Save } from 'lucide-react';
 import useSaveAndActivate from '../hooks/useSaveAndActivate';
 
-type Props = Parameters<typeof useSaveAndActivate>[0] & {
+type ButtonProps = {
   buttonClassName?: string;
   disabled?: boolean;
 };
 
+type Props = Parameters<typeof useSaveAndActivate>[0] & ButtonProps;
+
 export default function SaveAndActivateControls({ buttonClassName, disabled, ...actions }: Props) {
-  const { submit, busy, saving, canSave, failureText, activateLabel } = useSaveAndActivate(actions);
+  const state = useSaveAndActivate(actions);
+  return <SaveAndActivateButtons state={state} buttonClassName={buttonClassName} disabled={disabled} />;
+}
+
+export function SaveAndActivateButtons({ state, buttonClassName, disabled }: ButtonProps & {
+  state: ReturnType<typeof useSaveAndActivate>;
+}) {
+  const { submit, busy, saving, canSave, failureText, activateLabel } = state;
   return (
     <Space size={8} wrap>
       <Button

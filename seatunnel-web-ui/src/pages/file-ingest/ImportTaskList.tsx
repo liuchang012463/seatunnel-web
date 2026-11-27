@@ -356,13 +356,11 @@ const ImportTaskList: React.FC<{
       width: TASK_TABLE_COLUMN_WIDTHS.name,
       fixed: 'left' as const,
       ellipsis: { showTitle: false },
-      render: (_: unknown, record: UnifiedTask) => record.taskKind === 'OFFLINE_IMPORT' ? (
-        <TaskNameCell name={record.name || '-'} id={record.id} onOpen={() => openOfflineImportHistory(record.id)} />
-      ) : (
+      render: (_: unknown, record: UnifiedTask) => (
         <TaskNameCell
-          name={record.jobName || '-'}
+          name={(record.taskKind === 'OFFLINE_IMPORT' ? record.name : record.jobName) || '-'}
           id={record.id}
-
+          onOpen={record.taskKind === 'OFFLINE_IMPORT' ? () => openOfflineImportHistory(record.id) : undefined}
           onCopy={() => {
             navigator.clipboard.writeText(String(record.id ?? ''))
               .then(() => message.success('任务定义 ID 已复制'))
@@ -382,7 +380,7 @@ const ImportTaskList: React.FC<{
             status={record.taskKind === 'OFFLINE_IMPORT'
               ? OFFLINE_STATUS_TO_JOB_STATUS[record.status] || record.status
               : record.lastJobStatus}
-            errorMessage={record.taskKind === 'OFFLINE_IMPORT' ? undefined
+            errorMessage={record.taskKind === 'OFFLINE_IMPORT' ? record.errorMessage
               : record.mode === 'GUIDE_MULTI' && record.lastJobStatus === 'FAILED'
                 ? [record.lastErrorMessage, '部分目标表可能已写入数据，重跑前请核对。'].filter(Boolean).join(' ')
                 : record.lastErrorMessage}
@@ -397,7 +395,7 @@ const ImportTaskList: React.FC<{
       render: (_: unknown, record: UnifiedTask) => record.taskKind === 'OFFLINE_IMPORT' ? (
         <TaskPlanTooltip
           className="offline-import-sync-plan"
-          title={`来源：${record.fileName || '湖文件'}；目标：${record.targetDatasourceName || '-'}${record.targetSchema ? ` / ${record.targetSchema}` : ''}`}
+          title={`来源：${record.fileName || '文件资源库'}；目标：${record.targetDatasourceName || '-'}${record.targetSchema ? ` / ${record.targetSchema}` : ''}`}
         >
           <div className="offline-import-sync-plan__type">
             <span className="sync-plan-compact__badge">
@@ -407,7 +405,7 @@ const ImportTaskList: React.FC<{
           </div>
           <div className="offline-import-sync-plan__flow">
             <FileOutlined />
-            <span className="offline-import-sync-plan__source">湖文件</span>
+            <span className="offline-import-sync-plan__source">文件资源库</span>
             <DoubleRightOutlined className="sync-plan-compact__arrow" />
             <DatabaseIcons dbType={offlineImportTargetDbType(record.importType)} width="16" height="16" />
             <span className="offline-import-sync-plan__target" data-plan-label>

@@ -28,12 +28,12 @@ const fileResourceOption: DataSourceType = {
   value: FILE_RESOURCE_SOURCE.dbType,
   connectorType: FILE_RESOURCE_SOURCE.connectorType,
   pluginName: FILE_RESOURCE_SOURCE.pluginName,
-  rawLabel: '湖文件',
+  rawLabel: '文件资源库',
   sourceManaged: true,
   label: (
     <div className="flex items-center">
       <FileOutlined className="text-[22px] text-blue-600" />
-      <span className="ml-2">湖文件</span>
+      <span className="ml-2">文件资源库</span>
     </div>
   ),
 };
@@ -118,7 +118,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const isSourceManaged = sourceManaged(sourceType);
-  const sourceLabel = isSourceManaged ? '湖文件' : '远端文件系统';
+  const sourceLabel = isSourceManaged ? '文件资源库' : '远端文件系统';
   const targetLabel = config.taskType === 'FILE_TRANSFER' ? '目标文件系统' : '目标表';
 
   useEffect(() => {
@@ -170,7 +170,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
           }
         : {}),
     };
-    // SQLite/DuckDB 是文件资源的解析类型，切换或重新确认湖文件来源时需要随草稿保留。
+    // SQLite/DuckDB 是文件资源的解析类型，切换或重新确认文件资源库时需要随草稿保留。
     if (next.fileFormatType) {
       console.info('[文件导入] 保留已选择的数据库文件类型', next.fileFormatType);
     }
@@ -406,7 +406,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
                           <Input
                             placeholder={
                               config.taskType === 'FILE_TRANSFER'
-                                ? '例如：湖文件 → S3 归档'
+                                ? '例如：文件资源库 → S3 归档'
                                 : '例如：销售订单文件 → MySQL'
                             }
                             className="!h-[36px] !rounded-[12px]"

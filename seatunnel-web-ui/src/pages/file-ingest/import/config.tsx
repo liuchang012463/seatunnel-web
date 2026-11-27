@@ -13,7 +13,8 @@ import { supportsDatabaseScope, supportsSchemaScope } from '@/pages/data-source/
 import { uploadFileResources } from '@/pages/file-resources/service';
 import FileResourcePicker from '../FileResourcePicker';
 import type { FileResource } from '../types';
-import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
+import useSaveAndActivate from '@/pages/common/hooks/useSaveAndActivate';
+import { SaveAndActivateButtons } from '@/pages/common/workflow/SaveAndActivateControls';
 import {
   OFFLINE_IMPORT_TYPE_LABELS,
   offlineImportTargetDbType,
@@ -100,7 +101,7 @@ const OfflineImportConfigPage: React.FC = () => {
   const targetDataSourceName = dataSourceOptions.find((option) => option.value === String(targetDataSourceId))?.label
     || task?.targetDatasourceName
     || '尚未选择目标数据源';
-  const isLocked = viewOnly || task?.releaseState !== 'OFFLINE' || task?.status === 'RUNNING' || task?.status === 'QUEUED';
+  const isReadOnly = viewOnly || task?.releaseState !== 'OFFLINE' || task?.status === 'RUNNING' || task?.status === 'QUEUED';
 
   useEffect(() => {
     let active = true;
@@ -450,7 +451,7 @@ const OfflineImportConfigPage: React.FC = () => {
 
   const save = async (combined = false) => {
     if (!task || !id) return;
-    if (isLocked) {
+    if (isReadOnly) {
       message.warning('请先下线任务，并确保任务没有运行中实例');
       return;
     }
@@ -659,6 +660,15 @@ const OfflineImportConfigPage: React.FC = () => {
   };
 
   const backToList = () => history.push('/sync/file-ingest?tab=offline-import');
+  const activation = useSaveAndActivate({
+    save,
+    online: offlineImportTaskApi.online,
+    run: isDatapack ? undefined : (taskId) => offlineImportTaskApi.execute(taskId, { skipErrorHandler: true }),
+    onSuccess: backToList,
+    isDirty: dirty,
+  });
+  const awaitingRun = !activation.canSave;
+  const isLocked = isReadOnly || activation.busy || awaitingRun;
 
   if (loading || loadProblem || !task) {
     return (
@@ -921,12 +931,13 @@ const OfflineImportConfigPage: React.FC = () => {
       <div className="offline-import-create__content !max-w-5xl">
         <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">{isLocked ? '查看导入配置' : '导入配置'}</h1>
+            <h1 className="text-xl font-semibold">{isReadOnly ? '查看导入配置' : '导入配置'}</h1>
             <p>{task.name} · 任务 ID：{task.id}</p>
           </div>
-          <Button icon={<ArrowLeftOutlined />} onClick={backToList}>返回任务列表</Button>
+          <Button icon={<ArrowLeftOutlined />} onClick={backToList} disabled={activation.busy}>返回任务列表</Button>
         </div>
-        {isLocked && <Alert showIcon type="info" message="当前配置为只读" className="mb-4" />}
+        {isReadOnly && <Alert showIcon type="info" message="当前配置为只读" className="mb-4" />}
+        {awaitingRun && <Alert showIcon type="warning" message="任务已上线。请重试启动，或返回任务列表下线后再修改配置。" className="mb-4" />}
         <Form form={form} layout="vertical" disabled={isLocked} scrollToFirstError
           onValuesChange={() => { setDirty(true); setCheckPassed(false); }}>
           <div className="space-y-4">
@@ -949,10 +960,12 @@ const OfflineImportConfigPage: React.FC = () => {
               <h2 className="text-base font-semibold">3. 去向配置</h2>
               {sinkConfig}
             </section>
-            {!isLocked && <Space wrap size={12}>
+          </div>
+        </Form>
+        {!isReadOnly && <Space wrap size={12} className="mt-4">
               <Tooltip title="检查导入文件和目标数据库配置">
                 <Button icon={checkPassed ? <Check size={15} /> : <CheckCircle2 size={15} />}
-                  loading={checking} disabled={saving} onClick={() => void checkConfiguration()}>
+                  loading={checking} disabled={isLocked || saving} onClick={() => void checkConfiguration()}>
                   {checkPassed ? '校验通过' : '校验'}
                 </Button>
               </Tooltip>
@@ -963,16 +976,12 @@ const OfflineImportConfigPage: React.FC = () => {
                       onClose={() => setPreviewOpen(false)} />
                   </div>
                 }>
-                <Button icon={<Eye size={15} />} loading={previewLoading} disabled={checking || saving}
+                <Button icon={<Eye size={15} />} loading={previewLoading} disabled={isLocked || checking || saving}
                   onClick={() => void handlePreview()}>预览</Button>
               </Popover>
-              <span>{dirty ? '有未保存的修改' : '配置已保存'}</span>
-              <SaveAndActivateControls save={save} online={offlineImportTaskApi.online}
-                run={isDatapack ? undefined : (id) => offlineImportTaskApi.execute(id, { skipErrorHandler: true })}
-                onSuccess={backToList} isDirty={dirty} disabled={uploading} />
-            </Space>}
-          </div>
-        </Form>
+              <span>{awaitingRun ? '已上线，待启动' : dirty ? '有未保存的修改' : '配置已保存'}</span>
+              <SaveAndActivateButtons state={activation} disabled={uploading || pickerOpen || inspectingPackage} />
+        </Space>}
         <FileResourcePicker
           open={pickerOpen}
           value={file}

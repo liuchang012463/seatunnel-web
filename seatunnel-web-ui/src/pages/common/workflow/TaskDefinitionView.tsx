@@ -48,7 +48,7 @@ const modes: Record<string, string> = {
   GUIDE_SINGLE: '单表全量',
   GUIDE_SINGLE_INCREMENTAL: '单表增量',
   GUIDE_MULTI: '多表同步',
-  SCRIPT: '脚本模式',
+  SCRIPT: '自定义脚本',
   FILE_SYNC: '文件同步',
 };
 
@@ -57,6 +57,9 @@ export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
   const { search } = useLocation();
   const from = new URLSearchParams(search).get('from') as TaskList | null;
   const list = from && taskLists.has(from) ? from : null;
+  const title = kind === 'STREAMING' ? '实时任务定义'
+    : list === 'file-transfer' ? '文件同步任务定义'
+    : list === 'file-ingest' ? '文件导入任务定义' : '批量任务定义';
   const [definition, setDefinition] = useState<TaskDefinition | null>();
   const [failed, setFailed] = useState(false);
 
@@ -75,7 +78,7 @@ export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
   return (
     <div style={{ padding: 24 }}>
       <Card
-        title={kind === 'STREAMING' ? '实时任务定义' : '批量任务定义'}
+        title={title}
         extra={<Button onClick={() => history.push(list ? `/sync/${list}` : '/sync/topology')}>
           {list ? '返回任务列表' : '返回数据拓扑'}
         </Button>}

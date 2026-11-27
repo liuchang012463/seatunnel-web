@@ -3,7 +3,8 @@ import { history, useLocation } from '@umijs/max';
 import { Alert, App, Button, Collapse, Form, Input, Radio, Select, Space, Steps, Upload } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import PageHeader from '@/pages/batch-link-up/detail/components/PageHeader';
-import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
+import useSaveAndActivate from '@/pages/common/hooks/useSaveAndActivate';
+import { SaveAndActivateButtons } from '@/pages/common/workflow/SaveAndActivateControls';
 import { returnToTrigger } from '@/pages/common/utils/returnFocus';
 import AddOrEditDataSourceModal from '@/pages/data-source/components/AddOrEditDataSourceModal';
 import { supportsSchemaScope } from '@/pages/data-source/dataSourceRegistry';
@@ -128,7 +129,6 @@ export default function CreateOfflineImportPage() {
     markDirty();
   };
 
-  const goBack = () => step === 1 ? setStep(0) : returnToTrigger('/sync/file-ingest/select');
   const goList = () => history.push('/sync/file-ingest?tab=offline-import');
   const nextStep = async () => {
     try {
@@ -139,7 +139,13 @@ export default function CreateOfflineImportPage() {
 
   const save = async (combined = false) => {
     if (!file) throw new Error('请从文件资源库选择或上传导入文件');
-    await form.validateFields();
+    try {
+      await form.validateFields();
+    } catch (error) {
+      const fields = (error as { errorFields?: Array<{ errors?: string[] }> } | null)?.errorFields;
+      if (!fields?.length) throw error;
+      throw new Error(fields[0]?.errors?.[0] || '请补全必填配置');
+    }
     const values = form.getFieldsValue(true);
     const payload: OfflineImportTaskCreatePayload = {
       name: values.name.trim(),
@@ -173,12 +179,28 @@ export default function CreateOfflineImportPage() {
     return id;
   };
 
+  // 发布状态属于任务，不能随向导步骤的控件卸载。
+  const activation = useSaveAndActivate({
+    save,
+    online: offlineImportTaskApi.online,
+    run: (id) => offlineImportTaskApi.execute(id, { skipErrorHandler: true }),
+    onSuccess: goList,
+    isDirty: savedRevision !== revision,
+  });
+  const awaitingRun = !activation.canSave;
+  const formLocked = activation.busy || awaitingRun;
+  const goBack = () => {
+    if (formLocked) return;
+    if (step === 1) setStep(0);
+    else returnToTrigger('/sync/file-ingest/select');
+  };
+
   return (
     <div className="offline-import-create">
-      <PageHeader onBack={goBack} title={`新建${OFFLINE_IMPORT_TYPE_LABELS[importType]}导入`} className="offline-import-create__page-header" />
+      <PageHeader onBack={goBack} backDisabled={formLocked} title={`新建${OFFLINE_IMPORT_TYPE_LABELS[importType]}导入`} className="offline-import-create__page-header" />
       <div className="offline-import-create__content !max-w-5xl">
         <Steps current={step} className="mb-6" items={[{ title: '任务信息' }, { title: '文件与去向' }]} />
-        <Form form={form} layout="vertical" onValuesChange={markDirty}
+        <Form form={form} layout="vertical" onValuesChange={markDirty} disabled={formLocked}
           initialValues={{ encoding: 'UTF-8', stopOnError: true, ignoreErrors: true }}>
           {step === 0 ? (
             <section className="offline-import-create__panel p-6">
@@ -199,19 +221,23 @@ export default function CreateOfflineImportPage() {
                 <Button icon={<PlusOutlined />} onClick={createSource}>新建目标数据源</Button>
                 {needsDatabase && (
                   <Form.Item className="mt-4" label="目标数据库" name="targetDatabase" rules={[{ required: true, message: '请选择目标数据库' }]}>
-                    <Select options={databases} disabled={!sourceId} showSearch optionFilterProp="label"
+                    <Select options={databases} disabled={formLocked || !sourceId} showSearch optionFilterProp="label"
                       onChange={() => { form.setFieldValue('targetSchema', undefined); setCatalogError(undefined); }} />
                   </Form.Item>
                 )}
-                {needsSchema && <Form.Item label="Schema" name="targetSchema"><Select options={schemas} disabled={!database} allowClear /></Form.Item>}
+                {needsSchema && <Form.Item label="Schema" name="targetSchema"><Select options={schemas} disabled={formLocked || !database} allowClear /></Form.Item>}
               </section>
               <section className="offline-import-create__panel p-6" aria-label="文件资源库">
                 <h2 className="text-base font-semibold">文件资源库</h2>
                 <p>{file?.name || `选择或上传 ${extension} 文件`}</p>
                 <Space>
-                  <Button onClick={() => setPickerOpen(true)} disabled={uploading}>从文件资源库选择</Button>
-                  <Upload showUploadList={false} accept={extension}
-                    beforeUpload={(value) => value.name.toLowerCase().endsWith(extension) || Upload.LIST_IGNORE}
+                  <Button onClick={() => setPickerOpen(true)} disabled={formLocked || uploading}>从文件资源库选择</Button>
+                  <Upload showUploadList={false} accept={extension} disabled={formLocked || uploading}
+                    beforeUpload={(value) => {
+                      if (value.name.toLowerCase().endsWith(extension)) return true;
+                      message.warning(`仅支持 ${extension} 文件`);
+                      return Upload.LIST_IGNORE;
+                    }}
                     customRequest={async ({ file: raw, onSuccess, onError }) => {
                       const selected = raw as File;
                       setUploading(true);
@@ -243,15 +269,19 @@ export default function CreateOfflineImportPage() {
                   </>
                 ) }]} />
               </section>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <Space><Button onClick={() => setStep(0)}>返回上一步</Button><Button onClick={goList}>取消</Button></Space>
-                <SaveAndActivateControls save={save} online={offlineImportTaskApi.online}
-                  run={(id) => offlineImportTaskApi.execute(id, { skipErrorHandler: true })}
-                  onSuccess={goList} disabled={uploading} isDirty={savedRevision !== revision} />
-              </div>
             </div>
           )}
         </Form>
+        {step === 1 && <div className="mt-4 space-y-4">
+          {awaitingRun && <Alert type="warning" showIcon message="任务已上线。请重试启动，或返回任务列表下线后再修改配置。" />}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <Space>
+              <Button onClick={goBack} disabled={formLocked}>返回上一步</Button>
+              <Button onClick={goList} disabled={activation.busy}>{awaitingRun ? '返回任务列表' : '取消'}</Button>
+            </Space>
+            <SaveAndActivateButtons state={activation} disabled={uploading || pickerOpen} />
+          </div>
+        </div>}
       </div>
       <AddOrEditDataSourceModal ref={modalRef} />
       <FileResourcePicker open={pickerOpen} selectionMode="file" title="选择文件资源库文件" onCancel={() => setPickerOpen(false)} onSelect={selectFile} />

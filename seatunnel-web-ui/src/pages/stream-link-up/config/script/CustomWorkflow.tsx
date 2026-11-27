@@ -188,7 +188,7 @@ export default function CustomWorkflow({
             </div>
           </div>
 
-          <div>
+          <div className="flex items-center gap-2">
             {goPreviousStep && (
               <Button icon={<ArrowLeftOutlined />} onClick={goPreviousStep} className={WORKFLOW_BACK_BUTTON_CLASS}>
                 返回上一步

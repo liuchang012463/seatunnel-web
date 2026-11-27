@@ -69,15 +69,17 @@ interface RealtimeTaskActionColumnProps {
 }
 
 const actionBaseClass =
-  "stream-link-task-action inline-flex h-8 min-w-[64px] items-center justify-center gap-1.5 border px-2.5 text-base font-medium transition-all duration-150";
+  "stream-link-task-action inline-flex h-8 min-w-[64px] items-center justify-center whitespace-nowrap border text-base font-medium transition-all duration-150";
 
-const primaryActionClass = `${actionBaseClass} stream-link-task-action--primary`;
+const actionButtonClass = `${actionBaseClass} gap-1.5 px-2.5`;
 
-const dangerActionClass = `${actionBaseClass} stream-link-task-action--danger`;
+const primaryActionClass = `${actionButtonClass} stream-link-task-action--primary`;
 
-const secondaryActionClass = `${actionBaseClass} stream-link-task-action--secondary`;
+const dangerActionClass = `${actionButtonClass} stream-link-task-action--danger`;
 
-const disabledActionClass = `${actionBaseClass} stream-link-task-action--disabled`;
+const secondaryActionClass = `${actionButtonClass} stream-link-task-action--secondary`;
+
+const disabledActionClass = `${actionButtonClass} stream-link-task-action--disabled`;
 
 const moreActionClass = `${actionBaseClass} gap-1 px-2 stream-link-task-action--more`;
 

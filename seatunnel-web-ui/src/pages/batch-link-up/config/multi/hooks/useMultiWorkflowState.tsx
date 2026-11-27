@@ -1180,7 +1180,7 @@ export function useMultiWorkflowState({
     return jobDefineId;
   } catch (error: any) {
     if (combined) throw error;
-    console.error(error);
+    message.error(error?.message || "保存配置失败");
   } finally {
     setPublishLoading(false);
   }

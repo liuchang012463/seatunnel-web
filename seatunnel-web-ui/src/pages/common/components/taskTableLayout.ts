@@ -15,7 +15,7 @@ export const TASK_TABLE_COLUMN_WIDTHS = {
   createTime: 174,
   updateTime: 174,
   action: 240,
-  realtimeAction: 320,
+  realtimeAction: 360,
 } as const;
 
 /** Enforce column widths with horizontal scrolling instead of compressing cells into unreadable fragments. */

@@ -178,7 +178,22 @@ test('submits batch and streaming multi-table defaults without opening advanced 
       } },
     }));
     const savePath = `/api/v1/job/${definition}/guide-multi/saveOrUpdate`;
-    await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: definitionId } }));
+    const events: Array<string | number> = [];
+    let onlineAttempts = 0;
+    let failSave = false;
+    await page.route(`**${savePath}`, (route) => {
+      events.push(route.request().postDataJSON().content.target.batchSize);
+      return route.fulfill({ json: failSave
+        ? { code: 5900, msg: '无法保存：验收去向不可用' }
+        : { code: 0, data: definitionId } });
+    });
+    if (isStreaming) {
+      await page.route(`**/api/v1/job/${definition}/${definitionId}/online`, (route) => {
+        events.push('online');
+        onlineAttempts += 1;
+        return route.fulfill({ json: { code: 0, data: onlineAttempts % 2 === 0 } });
+      });
+    }
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await page.goto(`/sync/${link}/${definitionId}/config/multi?scene=edit`);
@@ -198,6 +213,24 @@ test('submits batch and streaming multi-table defaults without opening advanced 
       expect(content.target).toMatchObject(targetDefaults);
       await expect(advanced).toHaveAttribute('aria-expanded', 'false');
       await expect(page.getByText('配置已保存，请返回任务列表上线并运行。')).toBeVisible();
+      if (isStreaming) {
+        events.length = 0;
+        await page.getByRole('button', { name: '保存并上线' }).click();
+        await expect(page.getByRole('button', { name: '重试上线' })).toBeVisible();
+        await advanced.click();
+        const batchSize = page.getByRole('spinbutton', { name: '批次大小' });
+        await batchSize.fill('11001');
+        await batchSize.press('Tab');
+        await expect(page.getByText('有未保存的修改', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: '保存并上线' }).click();
+        await expect(page).toHaveURL(/\/sync\/stream-link-up(?:\?|$)/);
+        expect(events).toEqual([10000, 'online', 11001, 'online']);
+      } else {
+        failSave = true;
+        await page.getByRole('button', { name: '保存配置', exact: true }).click();
+        await expect(page.locator('.ant-message').getByText('无法保存：验收去向不可用')).toBeVisible();
+        failSave = false;
+      }
     }
   }
   expect(errors).toEqual([]);
@@ -375,7 +408,17 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     await expect(failed.getByText('多表同步', { exact: true })).toBeVisible();
     await failed.getByRole('button', { name: '查看任务错误日志' }).hover();
     await expect(page.getByText('验收错误日志', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
+    const more = page.getByRole('button', { name: `更多实时任务操作 ${jobName}` });
+    const allActionsFit = await more.evaluate((button) => {
+      const group = button.closest('.stream-link-row-actions')!;
+      const cell = button.closest('td')!;
+      const { left, right, top, bottom } = cell.getBoundingClientRect();
+      const bounds = group.getBoundingClientRect();
+      return bounds.left >= left && bounds.right <= Math.min(right, window.innerWidth)
+        && bounds.top >= top && bounds.bottom <= bottom;
+    });
+    expect(allActionsFit).toBe(true);
+    await more.click();
     await page.getByRole('menuitem', { name: '查看配置' }).click();
     await expect(page.getByText('实时任务定义', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0);
@@ -510,6 +553,13 @@ test('imports DMP and SQL from a sequential form and retries only the failed exe
     await expect(page.getByText(sql ? 'fixture.sql' : 'fixture.dmp', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '保存并立即运行' }).click();
     await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '返回上一步' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '返回上一页' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
+    await expect(page.getByRole('combobox', { name: '数据源名称' })).toBeDisabled();
+    if (sql) await expect(page.getByRole('combobox', { name: '目标数据库' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '从文件资源库选择' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '返回任务列表' })).toBeEnabled();
     await page.getByRole('button', { name: '重试启动' }).click();
     await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);
     expect(created).toMatchObject({ importType, targetDatasourceId: '701', fileResourceId: '702' });
@@ -553,5 +603,66 @@ test('explains blocked file-transfer connections and tests them from the same st
     await expect(page.locator('.ant-select-selection-item').getByText('验收文件去向', { exact: true })).toBeVisible();
   }
   expect(checked.filter((req) => req.triggerMode === 'MANUAL')).toHaveLength(2);
+  expect(errors).toEqual([]);
+});
+
+test('shows DMP failure details and keeps an already released edit form locked until retry', async ({ page, context }) => {
+  const errors = collectPageErrors(page);
+  const task = {
+    id: '704', name: '达梦运行验收', importType: 'DAMENG_DMP', releaseState: 'OFFLINE',
+    status: 'FAILED', fileResourceId: '702', fileName: 'fixture.dmp', targetDatasourceId: '701',
+    targetDatasourceName: '验收目标库', errorMessage: '验收失败原因', createTime: '2026-11-27 13:00:00',
+  };
+  const calls: string[] = [];
+  let executions = 0;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/v1/offline-import-tasks/page?*', (route) =>
+    route.fulfill({ json: { code: 0, data: { bizData: [task], pagination: { total: 1 } } } }));
+  await page.route('**/api/v1/offline-import-tasks/704', (route) => {
+    if (route.request().method() !== 'GET') calls.push('save');
+    return route.fulfill({ json: { code: 0, data: task } });
+  });
+  await page.route('**/api/v1/offline-import-tasks/704/history', (route) =>
+    route.fulfill({ json: { code: 0, data: [] } }));
+  await page.route('**/api/v1/data-source/option?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: '701', label: '验收目标库' }] } }));
+  await page.route('**/api/v1/offline-import-tasks/704/online', (route) => {
+    calls.push('online');
+    return route.fulfill({ json: { code: 0, data: true } });
+  });
+  await page.route('**/api/v1/offline-import-tasks/704/execute', (route) => {
+    calls.push('execute');
+    executions += 1;
+    return route.fulfill({ json: { code: 0, data: executions % 2 === 0 } });
+  });
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/file-ingest?tab=offline-import');
+    const row = page.getByRole('row', { name: /达梦运行验收/ });
+    await row.getByRole('button', { name: /任务日志/ }).hover();
+    await expect(page.getByText('验收失败原因', { exact: true })).toBeVisible();
+    await row.getByRole('button', { name: '复制任务定义 ID 704' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('704');
+    const more = row.getByRole('button', { name: /更多任务操作/ });
+    await more.click();
+    await page.getByRole('menuitem', { name: '运行历史' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('运行历史 · 达梦运行验收', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('运行历史', { exact: true })).toHaveCount(0);
+    await dialog.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+    await more.click();
+    await page.getByRole('menuitem', { name: '编辑配置' }).click();
+    const basics = page.getByRole('region', { name: '任务信息' });
+    await basics.getByRole('textbox').first().fill('达梦配置已更新');
+    calls.length = 0;
+    await page.getByRole('button', { name: '保存并立即运行' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
+    await expect(basics.getByRole('textbox').first()).toBeDisabled();
+    await expect(page.getByRole('combobox', { name: '数据源' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: '重试启动' }).click();
+    await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);
+    expect(calls).toEqual(['save', 'online', 'execute', 'execute']);
+  }
   expect(errors).toEqual([]);
 });

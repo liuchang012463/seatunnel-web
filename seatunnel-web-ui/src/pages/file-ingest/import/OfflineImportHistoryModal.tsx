@@ -229,7 +229,6 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
       }}
     >
       <div className="flex min-h-0 flex-1 flex-col p-4">
-        <div className="mb-4 shrink-0 text-[18px] font-semibold">运行历史</div>
         <div className="min-h-0 flex-1">
           <Splitter style={{ height: '100%' }}>
             <Splitter.Panel defaultSize="22%" min="22%" max="70%">
@@ -299,7 +298,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
                           <Descriptions.Item label={intl.formatMessage({ id: 'pages.job.detail.syncPlan', defaultMessage: 'Sync Plan' })}>
                             <div className="flex items-center pl-3 text-black">
                               <FileOutlined />
-                              <span className="ml-2">湖文件</span>
+                              <span className="ml-2">文件资源库</span>
                               <DoubleRightOutlined className="mx-3 text-sky-500" />
                               <DatabaseIcons dbType={offlineImportTargetDbType(task.importType)} width="20" height="20" />
                               <span className="ml-2 truncate">

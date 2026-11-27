@@ -212,7 +212,7 @@ export default function MultiWorkflow({
             </div>
           </div>
 
-          <div>
+          <div className="flex items-center gap-2">
             {goPreviousStep && (
               <Button icon={<ArrowLeftOutlined />} onClick={goPreviousStep} className={WORKFLOW_BACK_BUTTON_CLASS}>
                 返回上一步
@@ -309,8 +309,6 @@ export default function MultiWorkflow({
                           form.setFieldsValue({ targetDatabase: undefined, targetSchemaName: undefined });
                         } else if ("targetDatabase" in changedValues) {
                           form.setFieldValue("targetSchemaName", undefined);
-                        } else if (!("targetSchemaName" in changedValues)) {
-                          return;
                         }
                         markCurrentDefinitionDirty();
                       }}

@@ -1234,7 +1234,7 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
                   <div className="h-px w-8 bg-slate-300 md:w-10" />
                   {sourceManaged ? (
                     <div className="inline-flex h-9 items-center rounded-full border border-teal-100 bg-teal-50 px-3 text-sm font-medium text-teal-700">
-                      湖文件
+                      文件资源库
                     </div>
                   ) : (
                     <LinkStatusAction
@@ -1320,10 +1320,10 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
                   {sourceManaged ? (
                     <div className="rounded-2xl border border-teal-100 bg-teal-50/70 px-4 py-4">
                       <div className="text-sm font-semibold text-teal-900">
-                        湖文件
+                        文件资源库
                       </div>
                       <div className="mt-2 text-sm leading-5 text-teal-700">
-                        湖文件将在进入任务配置后选择；这里无需创建或选择文件数据源。
+                        进入任务配置后从文件资源库选择文件，这里无需创建或选择文件数据源。
                       </div>
                     </div>
                   ) : renderDataSourceSelect("source")}
