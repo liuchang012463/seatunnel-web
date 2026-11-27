@@ -137,7 +137,7 @@ function TaskInspector({ group, assets, selectedPairId, onOpenTask, onPair }: {
         {deleted && <Alert showIcon type="warning" message="任务已删除" />}
         {failed && <Alert showIcon type="warning" message="任务详情暂不可用" />}
         {!deleted && <Button block type="primary" icon={<LinkOutlined />}
-          onClick={() => onOpenTask(task)}>查看任务管理</Button>}
+          onClick={() => onOpenTask(task)}>查看任务</Button>}
       </div>
     </>
   );

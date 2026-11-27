@@ -5,13 +5,14 @@ import { Empty, Input, Spin, Tag } from 'antd';
 import { useMemo, useState } from 'react';
 import type { CatalogSource, Topology } from './service';
 
-export default function TopologyOverview({ sources, topology, busy, unit, system, onOpen }: {
+export default function TopologyOverview({ sources, topology, busy, unit, system, onOpen, linkedOnly }: {
   sources: CatalogSource[];
   topology?: Topology;
   busy: boolean;
   unit: string;
   system: string;
   onOpen: (id: string) => void;
+  linkedOnly: boolean;
 }) {
   const [search, setSearch] = useState('');
   const [selectedType, setSelectedType] = useState<string>();
@@ -58,15 +59,15 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
   const metrics = [
     ['数据源', visible.length],
     ['关联资产', stats.assets],
-    ['血缘关系', stats.links],
+    ['拓扑关系', stats.links],
     ['关联任务', stats.tasks],
   ] as const;
 
   return (
     <div className="data-topology-workspace data-topology-results">
-      <nav className="data-topology-browser data-topology-type-nav" aria-label="血缘类型导航">
+      <nav className="data-topology-browser data-topology-type-nav" aria-label="拓扑类型导航">
         <div className="data-topology-overview-heading">
-          <h2>血缘导航</h2><span>{sources.length} 个数据源</span>
+          <h2>拓扑导航</h2><span>{sources.length} 个数据源</span>
         </div>
         <button type="button" className="data-topology-type-item"
           aria-pressed={!activeType} onClick={() => setSelectedType(undefined)}>
@@ -83,15 +84,16 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
           ))}
         </div>}
       </nav>
-      <section className="data-topology-results-main" aria-label="数据源血缘总览">
+      <section className="data-topology-results-main" aria-label="数据源拓扑总览">
         <header className="data-topology-overview-heading">
-          <h2>数据源血缘总览</h2>
+          <h2>数据源拓扑总览</h2>
           <Input allowClear aria-label="搜索数据源" placeholder="搜索数据源、类型或归属"
             prefix={<SearchOutlined />} value={search} onChange={(event) => setSearch(event.target.value)} />
         </header>
         <div className="data-topology-source-list">
           {busy && sources.length === 0 ? <Spin aria-label="正在加载数据源" />
-            : !visible.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={term ? '没有匹配的数据源' : '当前范围暂无数据源'} />
+            : !visible.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={term ? '没有匹配的数据源'
+              : linkedOnly && topology ? '当前范围暂无关联，取消筛选可查看全部数据源' : '当前范围暂无数据源'} />
               : visible.map((source) => (
                 <button type="button" key={source.id} className="data-topology-source-item" onClick={() => onOpen(source.id)}>
                   <span className="data-topology-overview-icon"><DatabaseIcons dbType={source.dbType ?? undefined} /></span>
@@ -100,7 +102,7 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
                     <small>{[source.unitName, source.systemName].filter(Boolean).join(' / ')}</small>
                   </span>
                   {source.dbType && <Tag>{source.dbType}</Tag>}
-                  <span className="data-topology-source-count">{topology ? `${stats.counts.get(source.id) ?? 0} 条血缘` : '—'}</span>
+                  <span className="data-topology-source-count">{topology ? `${stats.counts.get(source.id) ?? 0} 条关联` : '—'}</span>
                   <RightOutlined />
                 </button>
               ))}
@@ -118,7 +120,7 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
           </dl>
         </section>
         <section className="data-topology-panel-section">
-          <h4>血缘统计</h4>
+          <h4>拓扑统计</h4>
           <dl className="data-topology-metrics">
             {metrics.map(([label, count]) => (
               <div key={label}><dt>{label}</dt><dd>{topology || label === '数据源' ? count.toLocaleString('zh-CN') : '—'}</dd></div>

@@ -1,9 +1,10 @@
 import { fetchBusinessSystemOptions, fetchDataSourceUnitOptions, unwrapMasterDataList } from '@/pages/data-source/service';
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons';
 import { history, useLocation } from '@umijs/max';
-import { Alert, Button, Select, Spin } from 'antd';
+import { Alert, Button, Checkbox, Select, Spin } from 'antd';
 import { useMemo, useState } from 'react';
 import { catalogSources, fetchCatalogSources, fetchTopology, type CatalogSource } from './service';
+import { relatedAssets } from './graph';
 import TopologyOverview from './TopologyOverview';
 import TopologyWorkspace from './TopologyWorkspace';
 import useLineageRead from './useLineageRead';
@@ -22,6 +23,7 @@ export default function DataTopologyPage() {
   const systemId = unitId ? params.get('businessSystemId') || undefined : undefined;
   const sourceId = params.get('dataSourceId') || undefined;
   const [revision, setRevision] = useState(0);
+  const [linkedOnly, setLinkedOnly] = useState(true);
   const topology = useLineageRead(fetchTopology, revision);
   const directory = useLineageRead(fetchCatalogSources, revision);
   const units = useLineageRead(loadUnits, revision);
@@ -31,6 +33,10 @@ export default function DataTopologyPage() {
   const sources = useMemo(() => catalogSources(directory.data ?? [], topology.data)
     .filter((source) => belongsTo(source, unitId, systemId)), [directory.data, systemId, topology.data, unitId]);
   const source = sources.find(({ id }) => id === sourceId);
+  const linkedSourceIds = useMemo(() => new Set(topology.data
+    ? relatedAssets(topology.data.assets, topology.data.edges).map(({ dataSourceId }) => dataSourceId) : []), [topology.data]);
+  const visibleSources = linkedOnly && (topology.data || !topology.failed)
+    ? sources.filter(({ id }) => linkedSourceIds.has(id)) : sources;
   const busy = topology.loading || directory.loading;
 
   function navigate(nextUnit?: string, nextSystem?: string, nextSource?: string) {
@@ -54,7 +60,7 @@ export default function DataTopologyPage() {
     <div className="data-topology-page">
       <header className="data-topology-header">
         {source && <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(unitId, systemId)}>返回总览</Button>}
-        <div className="data-topology-scope-filters" aria-label="血缘范围筛选">
+        <div className="data-topology-scope-filters" aria-label="拓扑范围筛选">
           <label>
             <span>单位</span>
             <Select aria-label="单位" allowClear showSearch optionFilterProp="label" value={unitId}
@@ -69,17 +75,20 @@ export default function DataTopologyPage() {
               options={systems.data?.map(({ id, systemName }) => ({ label: systemName, value: String(id) }))}
               onChange={(id) => changeScope(unitId, id)} />
           </label>
-          <Button icon={<ReloadOutlined />} loading={busy} onClick={() => setRevision((current) => current + 1)}>刷新血缘</Button>
+          {!source && <Checkbox checked={linkedOnly} onChange={(event) => setLinkedOnly(event.target.checked)}>仅显示有关联</Checkbox>}
+          <Button icon={<ReloadOutlined />} loading={busy} onClick={() => setRevision((current) => current + 1)}>刷新拓扑</Button>
         </div>
       </header>
 
       {topology.failed && <Alert showIcon type="warning"
-        message={topology.data ? '读取血缘失败，当前显示上次成功读取的结果' : '读取血缘失败，请刷新重试。'} />}
+        message={topology.data ? '读取拓扑失败，当前显示上次成功读取的结果' : '读取拓扑失败，请刷新重试。'} />}
       {directory.failed && <Alert showIcon type="warning" message="读取数据源目录失败，请刷新重试。" />}
       {source ? <TopologyWorkspace key={source.id} sources={sources} source={source} topology={topology.data}
-        topologyLoading={topology.loading} revision={revision} onSourceChange={openSource} />
-        : sourceId && busy ? <div className="data-topology-empty"><Spin aria-label="正在读取血缘" /></div>
-          : <TopologyOverview sources={sources} topology={topology.data} busy={busy} onOpen={openSource}
+        topologyLoading={topology.loading} revision={revision} onSourceChange={openSource}
+        linkedOnly={linkedOnly} onLinkedOnly={setLinkedOnly} />
+        : sourceId && busy ? <div className="data-topology-empty"><Spin aria-label="正在读取拓扑" /></div>
+          : <TopologyOverview sources={visibleSources} topology={topology.data} busy={busy} onOpen={openSource}
+            linkedOnly={linkedOnly}
             unit={unitId ? units.data?.find(({ id }) => String(id) === unitId)?.unitName ?? '所选单位' : '全部'}
             system={systemId ? systems.data?.find(({ id }) => String(id) === systemId)?.systemName ?? '所选系统' : '全部'} />}
     </div>

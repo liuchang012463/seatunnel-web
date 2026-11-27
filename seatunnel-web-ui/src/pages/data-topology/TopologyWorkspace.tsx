@@ -1,15 +1,16 @@
 import type { DataExplorationTable } from '@/pages/data-source/types';
+import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { ArrowLeftOutlined, PartitionOutlined, SettingOutlined } from '@ant-design/icons';
 import { history } from '@umijs/max';
-import { Alert, Button, Empty, InputNumber, Popover, Spin } from 'antd';
+import { Alert, Button, Checkbox, Empty, InputNumber, Popover, Spin } from 'antd';
 import { useCallback, useMemo, useState } from 'react';
 import 'reactflow/dist/style.css';
 import {
-  fieldRows, groupLineageTasks, lineageNeighborhood, linkId, schemaLimits, tableLimits, taskGroupId, taskNodeId,
+  fieldRows, groupLineageTasks, lineageNeighborhood, linkId, relatedAssets, schemaLimits, tableLimits, taskGroupId, taskNodeId,
   type GraphLimits,
 } from './graph';
 import {
-  createTableMetadataReader, fetchFieldLineage, fetchTableDetails, type CatalogSource, type FieldLink, type LineageAsset,
+  createTableMetadataReader, fetchFieldLineage, fetchTableDetails, fetchTaskSnapshots, type CatalogSource, type FieldLink, type LineageAsset,
   type LineageLink, type LineageTask, type Topology,
 } from './service';
 import TopologyBrowser from './TopologyBrowser';
@@ -64,23 +65,24 @@ function GraphSettings({ limits, onChange, onLayout }: {
   }
   return (
     <div className="data-topology-settings">
-      {graphOptions.slice(0, 2).map(setting)}
       <Button size="small" icon={<PartitionOutlined />} onClick={onLayout}>自动布局</Button>
-      <Popover title="画布设置" content={<div className="data-topology-limit-popover">{setting(graphOptions[2])}</div>}
+      <Popover title="画布设置" content={<div className="data-topology-limit-popover">{graphOptions.map(setting)}</div>}
         trigger="click" placement="bottomRight">
-        <Button size="small" icon={<SettingOutlined />} aria-label="画布设置" title="画布设置" />
+        <Button size="small" icon={<SettingOutlined />}>画布设置</Button>
       </Popover>
     </div>
   );
 }
 
-export default function TopologyWorkspace({ sources, source, topology, topologyLoading, revision, onSourceChange }: {
+export default function TopologyWorkspace({ sources, source, topology, topologyLoading, revision, onSourceChange, linkedOnly, onLinkedOnly }: {
   sources: CatalogSource[];
   source: CatalogSource;
   topology?: Topology;
   topologyLoading: boolean;
   revision: number;
   onSourceChange: (id: string) => void;
+  linkedOnly: boolean;
+  onLinkedOnly: (value: boolean) => void;
 }) {
   const [initial] = useState(() => restoreView(history.location.search));
   const [scope, setScope] = useState<CatalogScope>(initial.scope);
@@ -104,7 +106,11 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
   const canvas = useMemo(() => activePair ? {
     assets: [...new Set([activePair.sourceId, activePair.targetId])].map((id) => catalogAssets.get(id)!),
     links: [activePair],
-  } : graph, [activePair, catalogAssets, graph]);
+  } : linkedOnly && topology ? { ...graph, assets: relatedAssets(graph.assets, graph.links) }
+    : graph, [activePair, catalogAssets, graph, linkedOnly, topology]);
+  const readTaskSnapshots = useMemo(() => canvas.links.some(({ task }) => task && !task.deleted)
+    ? (signal: AbortSignal) => fetchTaskSnapshots(canvas.links, signal) : undefined, [canvas.links]);
+  const taskSnapshots = useLineageRead(readTaskSnapshots, revision).data;
   // History entries from the previous view can still identify a task by its definition.
   const selectedTaskLink = selectedId?.startsWith('task:')
     ? canvas.links.find((link) => link.task
@@ -214,12 +220,12 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
     }
     history.replace({ pathname: history.location.pathname, search: `?${query}` });
     const list = task.kind === 'STREAMING' ? 'stream-link-up' : 'batch-link-up';
-    history.push(`/sync/${list}?id=${encodeURIComponent(task.id)}`);
+    history.push(withLayoutPrefix(`/sync/${list}/${encodeURIComponent(task.id)}/detail?view=definition`));
   }
 
   const busy = topologyLoading || catalog.loading;
   const scopeFqn = catalog.schema?.fullyQualifiedName;
-  const title = activePair ? '表对血缘' : focus?.name ?? (source.tableCatalog ? 'Schema 血缘总览' : '数据源血缘');
+  const title = activePair ? '表间拓扑' : focus?.name ?? (source.tableCatalog ? 'Schema 拓扑总览' : '数据源拓扑');
   const selectedAsset: LineageAsset | undefined = selection ? assets.get(selection) : undefined;
   const selectedGroup = selectedTaskLink?.task ? tasks.get(taskGroupId(selectedTaskLink.task)) : undefined;
   const resetLayout = () => setLayout((current) => current + 1);
@@ -238,13 +244,16 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
             <div className="data-topology-graph-title">
               <h2 title={title}>{title}</h2>
               {scopeFqn && <small title={scopeFqn}>{scopeFqn}</small>}
-              <span role="status">{canvas.assets.length} 个资产 · {canvas.links.length} 条血缘
+              <span role="status">{canvas.assets.length} 个资产 · {canvas.links.length} 条关联
                 {!activePair && graph.truncated && ' · 已达到每层节点上限'}
               </span>
             </div>
-            {activePair ? <Button size="small" icon={<PartitionOutlined />} onClick={resetLayout}>自动布局</Button>
-              : <GraphSettings limits={limits} onChange={focus ? setTableSettings : setOverviewSettings}
-                onLayout={resetLayout} />}
+            <div className="data-topology-graph-actions">
+              <Checkbox checked={linkedOnly} onChange={(event) => onLinkedOnly(event.target.checked)}>仅显示有关联</Checkbox>
+              {activePair ? <Button size="small" icon={<PartitionOutlined />} onClick={resetLayout}>自动布局</Button>
+                : <GraphSettings limits={limits} onChange={focus ? setTableSettings : setOverviewSettings}
+                  onLayout={resetLayout} />}
+            </div>
           </header>
           {(activeFieldAsset || activePair) && <div className="data-topology-field-toolbar">
             {activePair && <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={closePair}>返回关系图</Button>}
@@ -260,12 +269,14 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
             {canvas.assets.length ? <TopologyCanvas
               key={JSON.stringify([scopeFqn, focus?.id, activePair && linkId(activePair), layout])}
               assets={canvas.assets} links={canvas.links} sources={topology?.sources ?? sources} summaries={summaries}
+              taskSnapshots={taskSnapshots}
               focusedId={focus?.id} selectedId={selection} fields={fields} mappings={mappings} onSelect={setSelectedId}
               onFields={toggleFields}
             /> : <div className="data-topology-empty">
-              {busy ? <Spin aria-label="正在读取血缘" />
+              {busy ? <Spin aria-label="正在读取拓扑" />
                 : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
-                  !source.tableCatalog ? '该数据源暂无血缘' : scopeFqn ? '该 Schema 暂无数据表' : '暂无可用的 Schema'
+                  linkedOnly && graph.assets.length ? '当前范围暂无关联，取消筛选可查看全部表'
+                    : !source.tableCatalog ? '该数据源暂无拓扑关系' : scopeFqn ? '该 Schema 暂无数据表' : '暂无可用的 Schema'
                 } />}
             </div>}
           </div>

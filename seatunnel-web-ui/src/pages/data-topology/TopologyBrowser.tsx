@@ -83,7 +83,7 @@ export default function TopologyBrowser({ catalog, sources, focusedId, onScope, 
 }) {
   const { source, database, databases, schema, schemas, directory, loading } = catalog;
   return (
-    <nav className="data-topology-browser" aria-label={source.tableCatalog ? '血缘表目录' : '血缘资产目录'}>
+    <nav className="data-topology-browser" aria-label={source.tableCatalog ? '拓扑表目录' : '拓扑资产目录'}>
       <div className="data-topology-scope">
         <label>
           <span>数据源</span>
@@ -115,7 +115,7 @@ export default function TopologyBrowser({ catalog, sources, focusedId, onScope, 
           type="button" className="data-topology-overview" aria-pressed={!focusedId}
           disabled={source.tableCatalog && !schema} onClick={onOverview}
         >
-          <span><ApartmentOutlined /> {source.tableCatalog ? 'Schema 血缘总览' : '数据源血缘'}</span><RightOutlined />
+          <span><ApartmentOutlined /> {source.tableCatalog ? 'Schema 拓扑总览' : '数据源拓扑'}</span><RightOutlined />
         </button>
       </div>
       <TableList key={schema?.fullyQualifiedName} tables={directory} loading={loading}

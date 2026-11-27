@@ -6,6 +6,9 @@ import type { CommonApiResponse, DataExplorationTable, DataExplorationTableDetai
 import { getDataSourceCategory } from '@/pages/data-source/dataSourceRegistry';
 import HttpUtils, { type RequestOptions } from '@/utils/HttpUtils';
 import type { TaskKind } from '@/pages/common/workflow/TaskDefinitionView';
+import { apiPrefix as batchDefinitions } from '@/pages/batch-link-up/api';
+import { apiPrefix as streamingDefinitions } from '@/pages/stream-link-up/api';
+import { taskGroupId } from './graph';
 
 export interface LineageSource {
   id: string;
@@ -39,6 +42,12 @@ export interface LineageTask {
   deleted: boolean;
 }
 
+export interface TaskSnapshot {
+  id: string | number;
+  jobName?: string;
+  lastJobStatus?: string;
+}
+
 export interface LineageLink {
   sourceId: string;
   targetId: string;
@@ -62,25 +71,47 @@ export interface FieldLink {
 const LINEAGE_URL = '/api/v1/data-source-topology/lineage';
 const topologyRequestOptions: RequestOptions = { timeout: 60_000, skipErrorHandler: true };
 
-async function readLineage<T>(url: string): Promise<T> {
+async function readLineage<T>(url: string, failure: string): Promise<T> {
   const response = await HttpUtils.get<T>(url, topologyRequestOptions);
   if (response?.code !== 0 || !response.data) {
-    throw new Error('读取血缘失败');
+    throw new Error(failure);
   }
   return response.data;
 }
 
 export async function fetchTopology() {
-  const graph = await readLineage<Topology>(LINEAGE_URL);
+  const graph = await readLineage<Topology>(LINEAGE_URL, '读取数据拓扑失败');
   if (!Array.isArray(graph.sources) || !Array.isArray(graph.assets) || !Array.isArray(graph.edges)) {
-    throw new Error('血缘响应格式无效');
+    throw new Error('数据拓扑响应格式无效');
   }
   return graph;
 }
 
+export async function fetchTaskSnapshots(links: LineageLink[], signal: AbortSignal) {
+  const tasks = new Map<string, LineageTask>();
+  for (const { task } of links) {
+    if (task && !task.deleted) tasks.set(taskGroupId(task), task);
+  }
+  const snapshots = new Map<string, TaskSnapshot>();
+  const entries = [...tasks];
+  // 最新运行状态在任务列表响应上，按可见任务去重并限制并发，失败只影响对应状态点。
+  for (let start = 0; start < entries.length && !signal.aborted; start += 6) {
+    await Promise.allSettled(entries.slice(start, start + 6).map(async ([key, task]) => {
+      const path = task.kind === 'STREAMING' ? streamingDefinitions : batchDefinitions;
+      const response = await HttpUtils.post<{ bizData: TaskSnapshot[] }>(
+        `${path}/page`, { id: task.id, pageNo: 1, pageSize: 1 }, { skipErrorHandler: true },
+      );
+      const snapshot = response?.code === 0
+        ? response.data?.bizData?.find(({ id }) => String(id) === task.id) : undefined;
+      if (snapshot) snapshots.set(key, snapshot);
+    }));
+  }
+  return snapshots;
+}
+
 export function fetchFieldLineage(asset: LineageAsset) {
   const query = new URLSearchParams({ entityType: asset.type, entityId: asset.id });
-  return readLineage<FieldLink[]>(`${LINEAGE_URL}/fields?${query}`);
+  return readLineage<FieldLink[]>(`${LINEAGE_URL}/fields?${query}`, '读取字段血缘失败');
 }
 
 export async function readMetadata<T>(request: Promise<CommonApiResponse<T>>) {

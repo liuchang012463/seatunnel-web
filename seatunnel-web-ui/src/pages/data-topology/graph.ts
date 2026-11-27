@@ -23,6 +23,17 @@ export const taskGroupId = (task: LineageTask) => `task:${task.kind}:${task.id}`
 
 export const taskNodeId = (link: LineageLink) => `task:${linkId(link)}`;
 
+export function relatedAssets(assets: LineageAsset[], links: LineageLink[]) {
+  const ids = new Set(assets.map(({ id }) => id));
+  const connected = new Set<string>();
+  for (const { sourceId, targetId } of links) {
+    if (!ids.has(sourceId) || !ids.has(targetId)) continue;
+    connected.add(sourceId);
+    connected.add(targetId);
+  }
+  return assets.filter(({ id }) => connected.has(id));
+}
+
 export function tableLineageRoutes(links: LineageLink[]) {
   const taskNodes: { id: string; task: LineageTask; link: LineageLink }[] = [];
   const paths: { id: string; source: string; target: string; taskId?: string }[] = [];

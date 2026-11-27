@@ -1,10 +1,13 @@
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
+import StatusChip from '@/components/StatusChip';
+import { getJobStatusView } from '@/pages/common/utils/jobStatus';
 import type { DataExplorationTable } from '@/pages/data-source/types';
 import { ApartmentOutlined, EyeInvisibleOutlined, EyeOutlined, TableOutlined } from '@ant-design/icons';
+import { Tooltip } from 'antd';
 import { memo, useEffect } from 'react';
 import { Handle, type NodeProps, Position, useUpdateNodeInternals } from 'reactflow';
 import type { FieldRow } from './graph';
-import type { LineageAsset, LineageTask } from './service';
+import type { LineageAsset, LineageTask, TaskSnapshot } from './service';
 
 export interface FieldView {
   rows: FieldRow[];
@@ -23,7 +26,7 @@ export interface AssetNodeData {
 
 export const taskKindLabel = { STREAMING: '实时任务', BATCH: '批量任务' };
 export const tableNodeSize = { width: 236, height: 104 };
-export const taskNodeSize = { width: 100, height: 28 };
+export const taskNodeSize = { width: 170, height: 34 };
 
 export function formatTableCount(value?: string | number | null) {
   if (value == null) return '—';
@@ -102,14 +105,19 @@ export const TopologyAssetNode = memo(function TopologyAssetNode({ id, data }: N
   );
 });
 
-export const TopologyTaskNode = memo(function TopologyTaskNode({ data: task }: NodeProps<LineageTask>) {
-  const name = task.name || `任务 ${task.id}`;
+export const TopologyTaskNode = memo(function TopologyTaskNode({ data: { task, snapshot } }: NodeProps<{
+  task: LineageTask; snapshot?: TaskSnapshot;
+}>) {
+  const name = snapshot?.jobName || task.name || `任务 ${task.id}`;
+  const status = snapshot ? getJobStatusView(snapshot.lastJobStatus, task.kind === 'STREAMING' ? 'stream' : 'batch') : undefined;
+  const label = task.deleted ? '任务已删除' : status?.label.defaultMessage ?? '最近执行状态暂不可用';
   return (
-    <div className={`data-topology-task nopan${task.deleted ? ' is-deleted' : ''}`} title={name}>
+    <div className={`data-topology-task nopan${task.deleted ? ' is-deleted' : ''}`}>
       <MainHandles />
       <div className="data-topology-node-heading">
         <ApartmentOutlined />
-        <strong>{taskKindLabel[task.kind]}</strong>
+        <Tooltip title={name}><strong>{name}</strong></Tooltip>
+        <StatusChip className="data-topology-task-status" tone={status?.tone ?? 'neutral'} label={label} detail={label} />
       </div>
     </div>
   );

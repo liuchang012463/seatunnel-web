@@ -2,8 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: calc(100vh - 56px);
-  min-height: 490px;
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 16px 22px;
   color: var(--st-color-text-primary);
   font-size: 14px;
@@ -31,6 +31,7 @@
       color: var(--st-color-text-muted);
     }
     .ant-select { width: clamp(132px, 12vw, 180px); }
+    .ant-checkbox-wrapper { color: var(--st-color-text-primary); }
   }
 
   .data-topology-graph-title > small,
@@ -281,21 +282,14 @@
     > span, > small { font-size: 14px; }
   }
 
+  .data-topology-graph-actions,
   .data-topology-settings {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 7px 12px;
 
-    label {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: var(--st-color-text-secondary);
-      font-size: 14px;
-    }
-
-    .ant-input-number { width: 58px; }
+    .ant-checkbox-wrapper { white-space: nowrap; }
   }
 
   .data-topology-field-toolbar {
@@ -444,8 +438,8 @@
   }
 
   .data-topology-task {
-    width: 100px;
-    height: 28px;
+    width: 170px;
+    height: 34px;
     border-radius: 16px;
     border-color: var(--st-color-accent);
     &.is-deleted { border-color: var(--st-color-border); color: var(--st-color-text-muted); }
@@ -457,6 +451,17 @@
       gap: 5px;
       color: var(--st-color-accent-strong);
       font-size: 14px;
+      strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+
+    .data-topology-task-status {
+      flex: none;
+      height: 20px !important;
+      padding: 0 3px !important;
+      gap: 0 !important;
+      border: 0 !important;
+      background: transparent !important;
+      > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     }
   }
 
@@ -600,13 +605,13 @@
     border-radius: var(--st-radius-sm);
   }
 
-  .react-flow__attribution { background: var(--st-color-bg-panel); }
-  .react-flow__attribution a { color: var(--st-color-text-muted); }
 }
 
+.data-topology-limit-popover { display: grid; gap: 8px; }
 .data-topology-limit-popover label {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   .ant-input-number { width: 74px; }
 }
