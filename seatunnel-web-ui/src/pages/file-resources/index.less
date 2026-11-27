@@ -177,12 +177,6 @@
   }
 }
 
-.file-resources-page__history-pagination.ant-pagination {
-  flex: 0 0 auto;
-  align-self: flex-end;
-  margin: 12px 0 16px;
-}
-
 .file-resources-page__upload-progress {
   display: grid;
   gap: 10px;
@@ -378,8 +372,24 @@ html[data-st-theme='light'] {
   }
 }
 
-.file-resource-browser__pagination.ant-pagination {
+.file-resource-browser__pagination.ant-pagination,
+.file-resources-page__history-pagination.ant-pagination {
   flex: 0 0 auto;
   justify-content: flex-end;
   margin: 12px 0 16px;
+}
+
+.file-resource-browser__timestamp {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.file-resource-upload-failure {
+  overflow-wrap: anywhere;
+  white-space: normal;
+
+  summary {
+    cursor: pointer;
+    color: var(--st-color-accent);
+  }
 }

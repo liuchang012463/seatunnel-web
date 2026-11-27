@@ -31,6 +31,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import FileResourceBrowser from './components/FileResourceBrowser';
 import FileResourcePreviewModal from './components/FileResourcePreviewModal';
 import ResourceBreadcrumb from './components/ResourceBreadcrumb';
+import UploadFailureDetails from './components/UploadFailureDetails';
 import {
   appendResourceSelection,
   buildResourceManagerUrl,
@@ -49,6 +50,7 @@ import {
   deleteFileResource,
   downloadFileResource,
   fetchFileResourceUploadRecords,
+  FileResourceUploadError,
   uploadFileResources,
 } from './service';
 import type {
@@ -148,6 +150,7 @@ const FileResourcesPage: React.FC = () => {
     total: number;
     percent: number;
     status: 'active' | 'success' | 'exception';
+    failure?: FileResourceUploadError;
   }>>({});
   const [directoryForm] = Form.useForm<{ name: string }>();
 
@@ -224,27 +227,19 @@ const FileResourcesPage: React.FC = () => {
             });
           }, 1800);
         } catch (error) {
-          const reason = error instanceof Error ? error : new Error('文件上传失败，请稍后重试');
+          const reason = error instanceof FileResourceUploadError ? error : new FileResourceUploadError(error);
           setUploadProgress((current) => ({
             ...current,
-            [uploadKey]: { ...current[uploadKey], status: 'exception' },
+            [uploadKey]: { ...current[uploadKey], status: 'exception', failure: reason },
           }));
-          options.onError?.(reason as any);
-          messageApi.error(reason.message);
+          options.onError?.(reason);
           if (activeViewRef.current === 'history') void loadUploadRecords();
-          window.setTimeout(() => {
-            setUploadProgress((current) => {
-              const next = { ...current };
-              delete next[uploadKey];
-              return next;
-            });
-          }, 6000);
         } finally {
           setUploadingCount((count) => Math.max(0, count - 1));
         }
       },
     }),
-    [loadUploadRecords, messageApi, path],
+    [loadUploadRecords, path],
   );
 
   const handleCreateDirectory = async (values: { name: string }) => {
@@ -369,8 +364,9 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '说明',
       key: 'errorMessage',
-      ellipsis: true,
-      render: (_, record) => record.errorMessage || '-',
+      width: 310,
+      render: (_, record) => record.errorMessage
+        ? <UploadFailureDetails failure={new FileResourceUploadError(record.errorMessage)} /> : '-',
     },
   ];
 
@@ -404,6 +400,8 @@ const FileResourcesPage: React.FC = () => {
                   status={progress.status}
                   size="small"
                 />
+                {progress.failure && <UploadFailureDetails failure={progress.failure} onDismiss={() =>
+                  setUploadProgress(({ [key]: discarded, ...remaining }) => remaining)} />}
               </div>
             ))}
           </div>
@@ -482,7 +480,7 @@ const FileResourcesPage: React.FC = () => {
                       dataSource={records.bizData}
                       loading={recordsLoading}
                       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上传记录" /> }}
-                      scroll={{ x: 1280, y: '100%' }}
+                      scroll={{ x: 1500, y: '100%' }}
                       pagination={false}
                     />
                   </div>
@@ -493,6 +491,7 @@ const FileResourcesPage: React.FC = () => {
                     total={records.pagination.total}
                     disabled={recordsLoading || records.pagination.total === 0}
                     showSizeChanger
+                    showLessItems
                     showTotal={(total) => `共 ${total} 条`}
                     onChange={(page, pageSize) => {
                       historyTableRef.current?.scrollTo({ top: 0 });

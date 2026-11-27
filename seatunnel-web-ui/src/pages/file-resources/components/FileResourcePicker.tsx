@@ -1,7 +1,7 @@
 import { FolderOpenOutlined, UploadOutlined } from '@ant-design/icons';
-import { App, Button, Modal, Progress, Space, Typography, Upload } from 'antd';
+import { Button, Modal, Progress, Space, Typography, Upload } from 'antd';
 import React, { useEffect, useRef, useState } from 'react';
-import { uploadFileResources } from '../service';
+import { FileResourceUploadError, uploadFileResources } from '../service';
 import type {
   FileResourceEntry,
   FileResourcePickerProps,
@@ -17,12 +17,14 @@ import {
 } from '../utils';
 import FileResourceBrowser from './FileResourceBrowser';
 import ResourceBreadcrumb from './ResourceBreadcrumb';
+import UploadFailureDetails from './UploadFailureDetails';
 import '../index.less';
 
 interface PickerUploadTask {
   name: string;
   percent: number;
   status: 'active' | 'success' | 'exception';
+  failure?: FileResourceUploadError;
 }
 
 const FileResourcePicker: React.FC<FileResourcePickerProps> = ({
@@ -35,7 +37,6 @@ const FileResourcePicker: React.FC<FileResourcePickerProps> = ({
   allowedFormats,
   selectionMode = 'file',
 }) => {
-  const { message } = App.useApp();
   const [path, setPath] = useState(() => normalizeResourcePath(initialPath));
   const [selectedResource, setSelectedResource] = useState<FileResourceEntry>();
   const [refreshToken, setRefreshToken] = useState(0);
@@ -115,14 +116,12 @@ const FileResourcePicker: React.FC<FileResourcePickerProps> = ({
         handleUploaded(response?.resources?.[0]);
         window.setTimeout(() => removeUploadTask(uploadKey), 1800);
       } catch (error) {
-        const reason = error instanceof Error ? error : new Error('文件上传失败，请稍后重试');
+        const reason = error instanceof FileResourceUploadError ? error : new FileResourceUploadError(error);
         setUploadTasks((current) => ({
           ...current,
-          [uploadKey]: { ...current[uploadKey], status: 'exception' },
+          [uploadKey]: { ...current[uploadKey], status: 'exception', failure: reason },
         }));
-        options.onError?.(reason as any);
-        message.error(`${file.name} 上传失败：${reason.message}`);
-        window.setTimeout(() => removeUploadTask(uploadKey), 6000);
+        options.onError?.(reason);
       }
     },
   };
@@ -178,6 +177,7 @@ const FileResourcePicker: React.FC<FileResourcePickerProps> = ({
                         : 'active'
                   }
                 />
+                {task.failure && <UploadFailureDetails failure={task.failure} onDismiss={() => removeUploadTask(key)} />}
               </div>
             ))}
           </div>

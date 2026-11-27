@@ -227,8 +227,12 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       {
         title: '更新时间',
         key: 'updateTime',
-        width: 190,
-        render: (_, record) => formatResourceTime(record.updateTime || record.modifiedTime || record.createTime),
+        width: 210,
+        render: (_, record) => (
+          <span className="file-resource-browser__timestamp">
+            {formatResourceTime(record.updateTime ?? record.modifiedTime ?? record.createTime)}
+          </span>
+        ),
       },
       {
         title: '状态',
@@ -409,7 +413,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
           loading={loading}
           search={false}
           options={false}
-          dateFormatter="string"
+          dateFormatter={false}
           cardBordered={false}
           scroll={tableScroll}
           pagination={false}
@@ -426,6 +430,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         total={hasActiveFilter ? visibleResources.length : pagination.total}
         disabled={loading || (hasActiveFilter ? visibleResources.length : pagination.total) === 0}
         showSizeChanger
+        showLessItems
         showTotal={(total) => `共 ${total} 项`}
         onChange={(page, size) => {
           tableRef.current?.querySelector('.ant-table-body')?.scrollTo({ top: 0 });

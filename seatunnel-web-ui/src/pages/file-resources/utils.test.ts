@@ -1,5 +1,6 @@
 import {
   appendResourceSelection,
+  formatResourceTime,
   getResourceExtension,
   getUploadRelativePath,
   isDirectoryResource,
@@ -12,6 +13,14 @@ import {
 } from './utils';
 
 describe('file resource path helpers', () => {
+  it('formats resource timestamps with a fixed year-month-day and 24-hour clock', () => {
+    const local = new Date(2026, 9, 9, 16, 53, 10);
+    expect(formatResourceTime('2026-10-09T16:53:10')).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime(local.getTime())).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime(String(local.getTime()))).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime('invalid')).toBe('-');
+    expect(formatResourceTime()).toBe('-');
+  });
   it('normalizes and joins logical paths without changing the root contract', () => {
     expect(normalizeResourcePath()).toBe('/');
     expect(normalizeResourcePath('incoming\\2026/')).toBe('/incoming/2026');

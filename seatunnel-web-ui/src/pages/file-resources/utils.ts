@@ -123,8 +123,10 @@ export function formatBytes(value?: number | string): string {
 
 export function formatResourceTime(value?: string | number): string {
   if (value === undefined || value === null || value === '') return '-';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+  const date = new Date(typeof value === 'string' && /^\d{13}$/.test(value) ? Number(value) : value);
+  if (Number.isNaN(date.getTime())) return '-';
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 export function serializeSelectionContext(context?: Record<string, unknown>): string | undefined {

@@ -24,6 +24,36 @@ export const FILE_RESOURCE_API_PREFIX = '/api/v1/file-resources';
 
 export type FileResourceApiResponse<T> = ApiResponse<T>;
 
+function uploadDiagnostic(detail: string) {
+  // Storage exceptions can include the request URL. Keep the path but never display signed parameters.
+  return detail.replace(/https?:\/\/[^\s"'<>，。；）)\]]+/gi, (url) => {
+    try {
+      const { origin, pathname } = new URL(url);
+      return origin + pathname;
+    } catch {
+      return '[上传地址]';
+    }
+  });
+}
+
+/** Use the readable message in normal UI and expose only the diagnostic text on demand. */
+export class FileResourceUploadError extends Error {
+  readonly detail: string;
+
+  constructor(reason: unknown) {
+    const detail = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
+    const storageFailure = /MinIO|ETag|CORS|跨域|对象存储/i.test(detail);
+    super(detail === '文件上传已取消' ? detail : storageFailure
+      ? '文件服务上传失败，请稍后重试。若仍失败，请联系运维检查对象存储配置。'
+      : '文件服务上传失败，请稍后重试。');
+    this.name = 'FileResourceUploadError';
+    this.detail = uploadDiagnostic(detail);
+  }
+}
+
+// Upload progress owns failure presentation, avoiding a second notification with raw diagnostics.
+const uploadRequestOptions: RequestOptions = { skipErrorHandler: true };
+
 function queryString(params: Record<string, unknown>): string {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -93,6 +123,7 @@ async function requestPartUrls(
   const response = await HttpUtils.post<FileResourceMultipartPartUrl[]>(
     `${FILE_RESOURCE_API_PREFIX}/multipart-uploads/${encodeURIComponent(uploadRecordId)}/parts`,
     { partNumbers },
+    uploadRequestOptions,
   );
   if (response.code !== 0) throw responseError(response, '获取 MinIO 分片上传地址失败');
   if (!Array.isArray(response.data)) throw new Error('MinIO 分片上传地址响应无效');
@@ -113,6 +144,7 @@ async function uploadMultipartFile(
       size: file.size,
       contentType: file.type || 'application/octet-stream',
     },
+    uploadRequestOptions,
   );
   if (initResponse.code !== 0) throw responseError(initResponse, '创建 MinIO 分片上传会话失败');
   const session = initResponse.data;
@@ -176,6 +208,7 @@ async function uploadMultipartFile(
         parts: Array.from(etags, ([partNumber, etag]) => ({ partNumber, etag }))
           .sort((left, right) => left.partNumber - right.partNumber),
       },
+      uploadRequestOptions,
     );
     if (completeResponse.code !== 0) throw responseError(completeResponse, '完成 MinIO 分片上传失败');
     if (!completeResponse.data) throw new Error('MinIO 分片上传完成响应无效');
@@ -184,6 +217,8 @@ async function uploadMultipartFile(
   } catch (error) {
     await HttpUtils.delete(
       `${FILE_RESOURCE_API_PREFIX}/multipart-uploads/${encodeURIComponent(session.uploadRecordId)}`,
+      undefined,
+      uploadRequestOptions,
     ).catch(() => undefined);
     throw error;
   }
@@ -200,6 +235,7 @@ async function uploadEmptyFile(
   const response = await HttpUtils.postForm<FileResourceUploadResponse>(
     `${FILE_RESOURCE_API_PREFIX}/upload`,
     formData,
+    uploadRequestOptions,
   );
   if (response.code !== 0) throw responseError(response, '文件上传失败');
   const resource = Array.isArray(response.data) ? response.data[0] : response.data?.resources?.[0];
@@ -242,11 +278,15 @@ export async function uploadFileResources(
   const resources: FileResourceEntry[] = [];
   let uploadRecordId: string | undefined;
   for (const item of files) {
-    const result = item.file.size === 0
-      ? await uploadEmptyFile(path, item)
-      : await uploadMultipartFile(path, item, (progress) => onProgress?.(progress, item));
-    resources.push(result.resource);
-    uploadRecordId = result.uploadRecordId || uploadRecordId;
+    try {
+      const result = item.file.size === 0
+        ? await uploadEmptyFile(path, item)
+        : await uploadMultipartFile(path, item, (progress) => onProgress?.(progress, item));
+      resources.push(result.resource);
+      uploadRecordId = result.uploadRecordId || uploadRecordId;
+    } catch (error) {
+      throw new FileResourceUploadError(error);
+    }
   }
   return { resources, uploaded: resources.length, total: files.length, uploadRecordId };
 }
