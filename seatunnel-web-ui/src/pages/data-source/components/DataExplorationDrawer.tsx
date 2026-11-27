@@ -280,6 +280,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
   const [pendingSchemaFqn, setPendingSchemaFqn] = useState<string>();
   // The ER diagram remains active until a table is selected; the ER link switches back.
   const [erActive, setErActive] = useState(true);
+  const [completionTableId, setCompletionTableId] = useState<string>();
   const [completionJob, setCompletionJob] = useState<DataExplorationMetadataJob>();
   const [completionLoading, setCompletionLoading] = useState(false);
   /** 补全弹窗会话：成功/失败都需人工点确认后才关闭 */
@@ -319,6 +320,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     previewAttemptRef.current = undefined;
     setPendingSchemaFqn(undefined);
     setErActive(true);
+    setCompletionTableId(undefined);
     setCompletionJob(undefined);
     setCompletionSessionOpen(false);
     setCompletionReviewReady(false);
@@ -465,10 +467,6 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     setPreview(undefined);
     setActiveTab('columns');
     previewAttemptRef.current = undefined;
-    setCompletionJob(undefined);
-    setCompletionSessionOpen(false);
-    setCompletionReviewReady(false);
-    completionNoticeRef.current = undefined;
 
     fetchDataExplorationTable(dataSourceId, selectedTableId)
       .then((detailResponse) => {
@@ -571,13 +569,13 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
 
   useEffect(() => {
     const jobId = completionJob?.jobId;
-    if (!open || !dataSourceId || !selectedTableId || !jobId
+    if (!open || !dataSourceId || !completionTableId || !jobId
       || completionTerminal(completionJob?.status)) {
       return;
     }
     let disposed = false;
     const timer = window.setTimeout(() => {
-      fetchDataExplorationMetadataCompletion(dataSourceId, selectedTableId, jobId)
+      fetchDataExplorationMetadataCompletion(dataSourceId, completionTableId, jobId)
         .then((response) => {
           if (disposed) return;
           if (response.code !== 0 || !response.data) {
@@ -610,7 +608,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
             } else {
               // 结果弹窗在表详情刷新并比对「已补全」字段后再弹出
               completionNoticeRef.current = `${noticeKey}:pending-review`;
-              message.success('元数据补全已完成，正在刷新并标识本次变更…');
+              message.success('元数据补全已完成');
             }
           } else if ((status === 'failed' || status === 'cancelled')
             && completionNoticeRef.current !== noticeKey) {
@@ -641,11 +639,11 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
       disposed = true;
       window.clearTimeout(timer);
     };
-  }, [completionJob, dataSourceId, open, selectedTableId]);
+  }, [completionJob, completionTableId, dataSourceId, open]);
 
   useEffect(() => {
     const status = normalizeCompletionStatus(completionJob?.status);
-    if (!open || !dataSourceId || !selectedTableId
+    if (!open || !dataSourceId || !selectedTableId || selectedTableId !== completionTableId
       || !completionJob?.jobId || status !== 'completed'
       || completionHasFailures(completionJob)) {
       return;
@@ -721,10 +719,12 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
       disposed = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [completionJob, dataSourceId, open, selectedTableId]);
+  }, [completionJob, completionTableId, dataSourceId, open, selectedTableId]);
 
   const startCompletion = async () => {
     if (!dataSourceId || !selectedTableId) return;
+    setCompletionTableId(selectedTableId);
+    setCompletionJob(undefined);
     setCompletionLoading(true);
     setCompletionSessionOpen(true);
     setCompletionReviewReady(false);
@@ -957,6 +957,193 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     onClose();
   };
 
+  const mainContent = databases.length === 0 ? (
+    <div className="exploration-drawer__empty-state">
+      <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
+      <strong>暂无可用的探查结果</strong>
+      <span>请先完成数据源扫描，再从目录中选择数据库。</span>
+    </div>
+  ) : erActive ? (
+    databaseFqn && schemaFqn ? (
+      <DataExplorationErDiagram
+        active
+        dataSourceId={dataSourceId}
+        databaseFqn={databaseFqn}
+        schemaFqn={schemaFqn}
+        selectedTableId={selectedTableId}
+        onSelectTable={(tableId) => setSelectedTableId(tableId)}
+        onOpenDetail={(tableId) => {
+          setActiveTab('columns');
+          setCompletionMarkedColumns([]);
+          setSelectedTableId(tableId);
+          setErActive(false);
+        }}
+      />
+    ) : (
+      <div className="exploration-drawer__empty-state"><Spin /></div>
+    )
+  ) : !schemaFqn ? (
+    <div className="exploration-drawer__empty-state">
+      <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
+      <strong>选择一个 Schema</strong>
+      <span>从左侧目录选择模式，再查看表关系或表详情。</span>
+    </div>
+  ) : !selectedTableId ? (
+    <div className="exploration-drawer__empty-state">
+      <div className="exploration-drawer__empty-icon"><TableOutlined /></div>
+      <strong>从表列表打开详情</strong>
+      <span>单击左侧表名查看字段结构、数据样本和探查指标。</span>
+    </div>
+  ) : detailLoading ? (
+    <div className="exploration-drawer__empty-state"><Spin /></div>
+  ) : !tableDetail ? (
+    <div className="exploration-drawer__empty-state">
+      <InfoCircleOutlined />
+      <strong>表详情暂不可用</strong>
+    </div>
+  ) : (
+    <>
+      <header className="exploration-drawer__asset-header">
+        <div className="exploration-drawer__asset-copy">
+          <h1 title={tableDetail.fullyQualifiedName}>{selectedTableTitle}</h1>
+          <div className="exploration-drawer__fqn" title={tableDetail.fullyQualifiedName}>
+            <span>完整路径</span>
+            <code>{tableDetail.fullyQualifiedName}</code>
+          </div>
+        </div>
+        <div className="exploration-drawer__asset-badges">
+          <Tag color="blue">{tableDetail.tableType || 'TABLE'}</Tag>
+          <span className="exploration-drawer__asset-status">
+            <CheckCircleOutlined /> Metadata 已读取
+          </span>
+        </div>
+      </header>
+      <div className="exploration-drawer__asset-summary">
+        <span><TableOutlined /> {tableDetail.columns?.length || 0} 列</span>
+        <span><DatabaseOutlined /> {tableDetail.schemaFullyQualifiedName || schemaFqn}</span>
+        {tableDetail.profileAvailable && <span className="is-ready"><CheckCircleOutlined /> 探查指标已就绪</span>}
+      </div>
+
+      <Tabs
+        className="exploration-drawer__tabs"
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          {
+            key: 'columns',
+            label: <span><ProfileOutlined aria-hidden /> 字段结构</span>,
+            children: (
+              <div className="exploration-drawer__tab-pane">
+                <div className="exploration-drawer__tab-toolbar">
+                  <div>
+                    <strong>列定义</strong>
+                    <small style={{ display: 'block', marginTop: 2, color: 'var(--exploration-text-muted)', fontWeight: 400 }}>
+                      含约束与描述；与关系总览中的字段速览分工不同
+                    </small>
+                  </div>
+                  <span>{tableDetail.columns?.length || 0} 个字段</span>
+                </div>
+                <Table<DataExplorationColumn>
+                  className="exploration-drawer__detail-table"
+                  size="small"
+                  rowKey={(item) => item.fullyQualifiedName || item.name}
+                  columns={structureColumns}
+                  dataSource={tableDetail.columns || []}
+                  pagination={false}
+                  scroll={{ x: 620, y: 390 }}
+                  locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无字段" /> }}
+                />
+              </div>
+            ),
+          },
+          {
+            key: 'sample',
+            label: <span><EyeOutlined aria-hidden /> 数据样本</span>,
+            children: (
+              <div className="exploration-drawer__tab-pane">
+                <div className="exploration-drawer__tab-toolbar">
+                  <div>
+                    <strong>前 20 行</strong>
+                  </div>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<EyeOutlined />}
+                    loading={previewLoading}
+                    onClick={() => void loadPreview()}
+                  >
+                    {preview ? '重新读取前 20 行' : '读取前 20 行'}
+                  </Button>
+                </div>
+                {preview ? (
+                  <Table<Record<string, unknown>>
+                    className="exploration-drawer__detail-table"
+                    size="small"
+                    rowKey={(_, index) => String(index ?? 0)}
+                    columns={previewColumns}
+                    dataSource={preview.data || []}
+                    pagination={false}
+                    scroll={{ x: Math.max(760, previewColumns.length * SAMPLE_COLUMN_WIDTH), y: 390 }}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无样本数据" /> }}
+                  />
+                ) : (
+                  <div className="exploration-drawer__lazy-state">
+                    <div className="exploration-drawer__lazy-icon"><EyeOutlined /></div>
+                    <strong>样本数据按需读取</strong>
+                    <span>点击“读取前 20 行”，从数据源获取最新样本。</span>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'metrics',
+            label: <span><ProfileOutlined aria-hidden /> 探查指标</span>,
+            children: (
+              <div className="exploration-drawer__tab-pane">
+                <div className="exploration-drawer__tab-toolbar">
+                  <div>
+                    <strong>表级概况与列级指标</strong>
+                  </div>
+                  <span>{profile?.profileTime ? `最近更新 ${formatTime(profile.profileTime)}` : '切换到此页后按需读取'}</span>
+                </div>
+                {profileLoading ? (
+                  <div className="exploration-drawer__lazy-state"><Spin tip="正在读取探查指标…" /></div>
+                ) : profile ? (
+                  <>
+                    <div className="exploration-drawer__metric-strip">
+                      <div><span>数据行数</span><strong>{displayValue(profile.table?.rowCount)}</strong></div>
+                      <div><span>字段数量</span><strong>{displayValue(profile.table?.columnCount ?? profile.columns?.length)}</strong></div>
+                      <div><span>数据体积</span><strong>{formatDataSize(profile.table?.sizeInByte)}</strong></div>
+                      <div><span>指标字段</span><strong>{profile.columns?.length || 0}</strong></div>
+                    </div>
+                    <div className="exploration-drawer__subheading">列级指标</div>
+                    <Table<DataExplorationColumnProfile>
+                      className="exploration-drawer__detail-table"
+                      size="small"
+                      rowKey={(item) => item.name}
+                      columns={profileColumns}
+                      dataSource={profile.columns || []}
+                      pagination={false}
+                      scroll={{ x: 760, y: 310 }}
+                      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无列级指标" /> }}
+                    />
+                  </>
+                ) : (
+                  <div className="exploration-drawer__lazy-state">
+                    <div className="exploration-drawer__lazy-icon"><ProfileOutlined /></div>
+                    <strong>暂无探查指标</strong>
+                    <span>当前表尚未生成数据指标，或探查结果暂不可用。</span>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </>
+  );
+
   const workspace = (
         <Spin spinning={loading} className="exploration-drawer__spin">
           <div className={`exploration-drawer__workspace${erActive ? ' exploration-drawer__workspace--er' : ''}`}>
@@ -1023,11 +1210,6 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                     onClick={() => void loadTables(tablePageNo)}
                   />
                 </div>
-                <p className="exploration-drawer__tables-hint">
-                  {erActive
-                    ? '单击定位到 ER 图；双击打开表详情'
-                    : '单击进入关系总览并定位；双击打开表详情'}
-                </p>
                 <Input
                   allowClear
                   value={tableSearch}
@@ -1045,14 +1227,8 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                         type="button"
                         key={table.id}
                         className={`exploration-drawer__table-item${selectedTableId === table.id && !erActive ? ' is-selected' : ''}${selectedTableId === table.id && erActive ? ' is-highlighted' : ''}`}
-                        title="单击定位 ER 图，双击打开详情"
+                        title="打开表详情"
                         onClick={() => {
-                          // 单击：进入/停留关系总览，并选中对应表节点
-                          setSelectedTableId(table.id);
-                          setErActive(true);
-                        }}
-                        onDoubleClick={() => {
-                          // 双击：打开表详情（列/样本/指标）
                           setActiveTab('columns');
                           setCompletionMarkedColumns([]);
                           setSelectedTableId(table.id);
@@ -1088,202 +1264,15 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
             </aside>
 
             <main className={`exploration-drawer__main${erActive ? ' exploration-drawer__main--er' : ''}`}>
-              {databases.length === 0 ? (
-                <div className="exploration-drawer__empty-state">
-                  <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
-                  <strong>暂无可用的探查结果</strong>
-                  <span>请先完成数据源扫描，再从目录中选择数据库。</span>
-                </div>
-              ) : erActive ? (
-                databaseFqn && schemaFqn ? (
-                  <DataExplorationErDiagram
-                    active
-                    dataSourceId={dataSourceId}
-                    databaseFqn={databaseFqn}
-                    schemaFqn={schemaFqn}
-                    selectedTableId={selectedTableId}
-                    onSelectTable={(tableId) => setSelectedTableId(tableId)}
-                    onOpenDetail={(tableId) => {
-                      setActiveTab('columns');
-                      setCompletionMarkedColumns([]);
-                      setSelectedTableId(tableId);
-                      setErActive(false);
-                    }}
-                  />
-                ) : (
-                  <div className="exploration-drawer__empty-state"><Spin /></div>
-                )
-              ) : !schemaFqn ? (
-                <div className="exploration-drawer__empty-state">
-                  <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
-                  <strong>选择一个 Schema</strong>
-                  <span>从左侧目录选择 Schema，再进入关系总览或表详情。</span>
-                </div>
-              ) : !selectedTableId ? (
-                <div className="exploration-drawer__empty-state">
-                  <div className="exploration-drawer__empty-icon"><TableOutlined /></div>
-                  <strong>从表列表打开详情</strong>
-                  <span>左侧单击表定位到关系总览；双击或点「打开表详情」进入详情。</span>
-                  <Button type="primary" style={{ marginTop: 12 }} onClick={() => setErActive(true)}>
-                    返回关系总览
-                  </Button>
-                </div>
-              ) : detailLoading ? (
-                <div className="exploration-drawer__empty-state"><Spin /></div>
-              ) : !tableDetail ? (
-                <div className="exploration-drawer__empty-state">
-                  <InfoCircleOutlined />
-                  <strong>表详情暂不可用</strong>
-                </div>
-              ) : (
-                <>
-                  <div className="exploration-drawer__mode-banner">
-                    <strong>表详情</strong>
-                    <span>列定义、样本与探查指标；返回关系总览可查看表间关联</span>
-                    <button type="button" onClick={() => setErActive(true)}>
-                      <ApartmentOutlined /> 关系总览
-                    </button>
-                  </div>
-                  <header className="exploration-drawer__asset-header">
-                    <div className="exploration-drawer__asset-copy">
-                      <h1 title={tableDetail.fullyQualifiedName}>{selectedTableTitle}</h1>
-                      <div className="exploration-drawer__fqn" title={tableDetail.fullyQualifiedName}>
-                        <span>完整路径</span>
-                        <code>{tableDetail.fullyQualifiedName}</code>
-                      </div>
-                    </div>
-                    <div className="exploration-drawer__asset-badges">
-                      <Tag color="blue">{tableDetail.tableType || 'TABLE'}</Tag>
-                      <span className="exploration-drawer__asset-status">
-                        <CheckCircleOutlined /> Metadata 已读取
-                      </span>
-                    </div>
-                  </header>
-                  <div className="exploration-drawer__asset-summary">
-                    <span><TableOutlined /> {tableDetail.columns?.length || 0} 列</span>
-                    <span><DatabaseOutlined /> {tableDetail.schemaFullyQualifiedName || schemaFqn}</span>
-                    {tableDetail.profileAvailable && <span className="is-ready"><CheckCircleOutlined /> 探查指标已就绪</span>}
-                  </div>
-
-                  <Tabs
-                    className="exploration-drawer__tabs"
-                    activeKey={activeTab}
-                    onChange={setActiveTab}
-                    items={[
-                      {
-                        key: 'columns',
-                        label: <span><ProfileOutlined /> 列</span>,
-                        children: (
-                          <div className="exploration-drawer__tab-pane">
-                            <div className="exploration-drawer__tab-toolbar">
-                              <div>
-                                <strong>列定义</strong>
-                                <small style={{ display: 'block', marginTop: 2, color: 'var(--exploration-text-muted)', fontWeight: 400 }}>
-                                  含约束与描述；与关系总览中的字段速览分工不同
-                                </small>
-                              </div>
-                              <span>{tableDetail.columns?.length || 0} 个字段</span>
-                            </div>
-                            <Table<DataExplorationColumn>
-                              className="exploration-drawer__detail-table"
-                              size="small"
-                              rowKey={(item) => item.fullyQualifiedName || item.name}
-                              columns={structureColumns}
-                              dataSource={tableDetail.columns || []}
-                              pagination={false}
-                              scroll={{ x: 620, y: 390 }}
-                              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无字段" /> }}
-                            />
-                          </div>
-                        ),
-                      },
-                      {
-                        key: 'sample',
-                        label: <span><EyeOutlined /> 样本数据</span>,
-                        children: (
-                          <div className="exploration-drawer__tab-pane">
-                            <div className="exploration-drawer__tab-toolbar">
-                              <div>
-                                <strong>前 20 行</strong>
-                              </div>
-                              <Button
-                                type="primary"
-                                size="small"
-                                icon={<EyeOutlined />}
-                                loading={previewLoading}
-                                onClick={() => void loadPreview()}
-                              >
-                                {preview ? '重新读取前 20 行' : '读取前 20 行'}
-                              </Button>
-                            </div>
-                            {preview ? (
-                              <Table<Record<string, unknown>>
-                                className="exploration-drawer__detail-table"
-                                size="small"
-                                rowKey={(_, index) => String(index ?? 0)}
-                                columns={previewColumns}
-                                dataSource={preview.data || []}
-                                pagination={false}
-                                scroll={{ x: Math.max(760, previewColumns.length * SAMPLE_COLUMN_WIDTH), y: 390 }}
-                                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无样本数据" /> }}
-                              />
-                            ) : (
-                              <div className="exploration-drawer__lazy-state">
-                                <div className="exploration-drawer__lazy-icon"><EyeOutlined /></div>
-                                <strong>样本数据按需读取</strong>
-                                <span>点击“读取前 20 行”，从数据源获取最新样本。</span>
-                              </div>
-                            )}
-                          </div>
-                        ),
-                      },
-                      {
-                        key: 'metrics',
-                        label: <span><ProfileOutlined /> 数据指标</span>,
-                        children: (
-                          <div className="exploration-drawer__tab-pane">
-                            <div className="exploration-drawer__tab-toolbar">
-                              <div>
-                                <strong>表级概况与列级指标</strong>
-                              </div>
-                              <span>{profile?.profileTime ? `最近更新 ${formatTime(profile.profileTime)}` : '切换到此页后按需读取'}</span>
-                            </div>
-                            {profileLoading ? (
-                              <div className="exploration-drawer__lazy-state"><Spin tip="正在读取探查指标…" /></div>
-                            ) : profile ? (
-                              <>
-                                <div className="exploration-drawer__metric-strip">
-                                  <div><span>数据行数</span><strong>{displayValue(profile.table?.rowCount)}</strong></div>
-                                  <div><span>字段数量</span><strong>{displayValue(profile.table?.columnCount ?? profile.columns?.length)}</strong></div>
-                                  <div><span>数据体积</span><strong>{formatDataSize(profile.table?.sizeInByte)}</strong></div>
-                                  <div><span>指标字段</span><strong>{profile.columns?.length || 0}</strong></div>
-                                </div>
-                                <div className="exploration-drawer__subheading">列级指标</div>
-                                <Table<DataExplorationColumnProfile>
-                                  className="exploration-drawer__detail-table"
-                                  size="small"
-                                  rowKey={(item) => item.name}
-                                  columns={profileColumns}
-                                  dataSource={profile.columns || []}
-                                  pagination={false}
-                                  scroll={{ x: 760, y: 310 }}
-                                  locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无列级指标" /> }}
-                                />
-                              </>
-                            ) : (
-                              <div className="exploration-drawer__lazy-state">
-                                <div className="exploration-drawer__lazy-icon"><ProfileOutlined /></div>
-                                <strong>暂无探查指标</strong>
-                                <span>当前表尚未生成数据指标，或探查结果暂不可用。</span>
-                              </div>
-                            )}
-                          </div>
-                        ),
-                      },
-                    ]}
-                  />
-                </>
-              )}
+              <Tabs
+                className="exploration-drawer__view-tabs"
+                activeKey={erActive ? 'relations' : 'details'}
+                onChange={(key) => setErActive(key === 'relations')}
+                items={[
+                  { key: 'details', label: '表详情', children: !erActive ? mainContent : undefined },
+                  { key: 'relations', label: '表关系（ER 图）', children: erActive ? mainContent : undefined },
+                ]}
+              />
             </main>
 
             {/* The inspector only backs the table detail view; the ER view
@@ -1344,7 +1333,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                   <section className="exploration-drawer__agent-status">
                     <div className="exploration-drawer__agent-status-head">
                       <span><BulbOutlined /> 探查任务</span>
-                      {completionJob ? (
+                      {completionTableId === selectedTableId && completionJob ? (
                         <Tag color={normalizeCompletionStatus(completionJob.status) === 'completed'
                           && completionHasFailures(completionJob)
                           ? 'warning' : completionColor(completionJob.status)}>
@@ -1356,7 +1345,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                         <Tag color="success">已就绪</Tag>
                       )}
                     </div>
-                    {completionJob ? (
+                    {completionTableId === selectedTableId && completionJob ? (
                       <>
                         {completionHasFailures(completionJob) ? (
                           <div className="exploration-drawer__agent-failure" role="alert">
@@ -1474,16 +1463,17 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
         className="exploration-completion-modal"
         open={completionSessionOpen}
         title="元数据补全"
-        closable={false}
+        onCancel={dismissCompletionSession}
         maskClosable={false}
-        keyboard={false}
         centered
         destroyOnHidden
         footer={completionCanDismiss ? (
           <Button type="primary" onClick={dismissCompletionSession}>
             {completionSuccessView ? '确认并核对列定义' : '我知道了'}
           </Button>
-        ) : null}
+        ) : (
+          <Button onClick={dismissCompletionSession}>后台继续</Button>
+        )}
       >
         <div className="exploration-completion-modal__body">
           {!completionFinished ? (

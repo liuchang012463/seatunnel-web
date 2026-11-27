@@ -1077,7 +1077,6 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
         <section className="asset-exploration__api-endpoints">
           <div className="exploration-drawer__tab-toolbar">
             <div>
-              <div className="exploration-drawer__eyebrow">接口列表</div>
               <strong>接口列表</strong>
             </div>
             <span>{apiEndpointPage ? `${apiEndpointPage.total || 0} 个接口` : '读取中'}</span>
@@ -1463,6 +1462,17 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
       <aside className="exploration-drawer__inspector" aria-label="元数据检查器">
         <div className="exploration-drawer__inspector-header">
           <strong>元数据摘要</strong>
+          {(syncFailed || metadataStatus?.syncStatus === 'READY') ? (
+            <Button
+              size="small"
+              onClick={triggerScan}
+              disabled={['RUNNING', 'QUEUED'].includes(metadataStatus?.scan?.status || '')}
+            >
+              {syncFailed ? '重试同步' : '重新扫描'}
+            </Button>
+          ) : (
+            <Button size="small" onClick={() => setSettingsOpen(true)}>探查设置</Button>
+          )}
         </div>
         <div className="exploration-drawer__inspector-scroll">
           <section className="exploration-drawer__inspector-section">

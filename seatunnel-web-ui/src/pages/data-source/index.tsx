@@ -1,6 +1,6 @@
 import StatusChip from '@/components/StatusChip';
 import { history, useIntl, useLocation } from '@umijs/max';
-import { AppstoreOutlined, MoreOutlined, PlusOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, BankOutlined, MoreOutlined, PlusOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import {
   Alert,
   Button,
@@ -28,6 +28,7 @@ import { PAGE_ANIMATION, PAGE_DEFAULT_PAGINATION } from './constants';
 import {
   DATA_SOURCE_CATEGORIES,
   DATA_SOURCE_REGISTRY,
+  availableTargetDataSourceTypes,
   filterDataSourceTypesByUsage,
   getDataSourceCategory,
 } from './dataSourceRegistry';
@@ -61,6 +62,7 @@ import DataSourceStatus from './components/DataSourceStatus';
 import { profileStatusConfig } from './components/profileStatus';
 import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
 import { withTimeout } from '@/utils/withTimeout';
+import { stripLayoutPrefix, withLayoutPrefix } from '@/utils/iframeLayout';
 
 const { confirm } = Modal;
 
@@ -68,11 +70,17 @@ const formatDateTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM
 
 type DataSourceViewMode = 'card' | 'list';
 
+const typesForUsage = (usage: 'SOURCE' | 'SINK') => usage === 'SINK'
+  ? availableTargetDataSourceTypes()
+  : filterDataSourceTypesByUsage(DATA_SOURCE_REGISTRY, 'SOURCE');
+
 const DataSourcePage: React.FC = () => {
   const intl = useIntl();
   const location = useLocation();
   const modalRef = useRef<DataSourceModalRef>(null);
   const catalogTableRef = useRef<GetRef<typeof Table>>(null);
+  const listRequest = useRef(0);
+  const businessSystemRequest = useRef(0);
   // 源端 / 目标端页签：支持路径 /target-connection 与 ?usage=SINK
   const usageView =
     location.pathname.endsWith('/target-connection') ||
@@ -93,6 +101,7 @@ const DataSourcePage: React.FC = () => {
   const [selectedStatus, setSelectedStatus] = useState<DataSourceLifecycleStatus>();
   const [viewMode, setViewMode] = useState<DataSourceViewMode>('card');
   const [masterDataOpen, setMasterDataOpen] = useState(false);
+  const [masterDataRefreshKey, setMasterDataRefreshKey] = useState(0);
   const [usageCounts, setUsageCounts] = useState<Partial<Record<'SOURCE' | 'SINK', number>>>({});
 
   useEffect(() => {
@@ -111,6 +120,7 @@ const DataSourcePage: React.FC = () => {
   };
 
   const refreshBusinessSystemOptions = async (unitId?: string) => {
+    const sequence = ++businessSystemRequest.current;
     if (!unitId) {
       setBusinessSystemOptions([]);
       return;
@@ -118,15 +128,17 @@ const DataSourcePage: React.FC = () => {
 
     try {
       const response = await fetchBusinessSystemOptions(unitId);
+      if (sequence !== businessSystemRequest.current) return;
       if (response.code === 0) {
         setBusinessSystemOptions(unwrapMasterDataList(response));
       }
     } catch (_) {
-      setBusinessSystemOptions([]);
+      if (sequence === businessSystemRequest.current) setBusinessSystemOptions([]);
     }
   };
 
   const fetchList = async (params?: Partial<DataSourcePageParams>) => {
+    const sequence = ++listRequest.current;
     try {
       setLoading(true);
       setListError(undefined);
@@ -146,7 +158,7 @@ const DataSourcePage: React.FC = () => {
       };
 
       const supportedTypes = new Set(
-        filterDataSourceTypesByUsage(DATA_SOURCE_REGISTRY, usageView).map((item) => item.dbType),
+        typesForUsage(usageView).map((item) => item.dbType),
       );
       const requestedTypes = requestParams.dbTypes || DATA_SOURCE_REGISTRY.map((item) => item.dbType);
       requestParams.dbTypes = requestedTypes.filter((dbType) => supportedTypes.has(dbType));
@@ -166,15 +178,17 @@ const DataSourcePage: React.FC = () => {
         throw new Error(response.message || '数据源列表加载失败');
       }
 
+      if (sequence !== listRequest.current) return;
       const page = normalizeDataSourcePageResult(response.data);
       setDataSourceList(page.bizData);
       setPagination(page.pagination);
     } catch (error: any) {
+      if (sequence !== listRequest.current) return;
       setDataSourceList([]);
       setPagination((current) => ({ ...current, total: 0 }));
       setListError(error?.message || '数据源列表加载失败，请稍后重试');
     } finally {
-      setLoading(false);
+      if (sequence === listRequest.current) setLoading(false);
     }
   };
 
@@ -183,9 +197,7 @@ const DataSourcePage: React.FC = () => {
   const refreshUsageCounts = async () => {
     await Promise.all(
       (['SOURCE', 'SINK'] as const).map(async (usage) => {
-        const dbTypes = filterDataSourceTypesByUsage(DATA_SOURCE_REGISTRY, usage).map(
-          (item) => item.dbType,
-        );
+        const dbTypes = typesForUsage(usage).map((item) => item.dbType);
         if (dbTypes.length === 0) {
           setUsageCounts((current) => ({ ...current, [usage]: 0 }));
           return;
@@ -272,17 +284,26 @@ const DataSourcePage: React.FC = () => {
     refreshUsageCounts();
   };
 
+  const closeMasterData = () => {
+    setMasterDataOpen(false);
+    // 主页和已经打开的编辑表单各自缓存选项，关闭维护抽屉时同时刷新。
+    void refreshUnitOptions();
+    void refreshBusinessSystemOptions(selectedUnit);
+    setMasterDataRefreshKey((current) => current + 1);
+  };
+
   const handleUsageViewChange = (nextUsage: 'SOURCE' | 'SINK') => {
     if (nextUsage !== usageView) {
+      listRequest.current += 1;
+      setDataSourceList([]);
       setSelectedCategory('ALL');
       setPagination((current) => ({ ...current, pageNo: 1 }));
     }
 
-    const nextPath =
-      nextUsage === 'SOURCE'
-        ? '/data-source/source-connection'
-        : '/data-source/target-connection';
-    if (`${location.pathname}${location.search}` !== nextPath) {
+    const nextPath = withLayoutPrefix(nextUsage === 'SOURCE'
+      ? '/data-source/source-connection'
+      : '/data-source/target-connection', location.pathname);
+    if (location.pathname !== nextPath) {
       history.push(nextPath);
     }
   };
@@ -420,7 +441,7 @@ const DataSourcePage: React.FC = () => {
           success: false,
           detail,
           dataSourceName: record.name,
-          onEdit: record.systemManaged ? undefined : () => handleEdit(record),
+          onEdit: () => handleEdit(record),
         });
         handleRefresh();
         return;
@@ -437,7 +458,7 @@ const DataSourcePage: React.FC = () => {
         success: false,
         detail: getDataSourceConnectionErrorMessage(error),
         dataSourceName: record.name,
-        onEdit: record.systemManaged ? undefined : () => handleEdit(record),
+        onEdit: () => handleEdit(record),
       });
       handleRefresh();
     } finally {
@@ -452,14 +473,10 @@ const DataSourcePage: React.FC = () => {
     const query = new URLSearchParams({
       dataSourceId: String(record.id),
       // 从数据源卡片进入详情后，关闭应回到数据源页而非探查结果列表
-      returnTo: '/data-source',
+      returnTo: `${stripLayoutPrefix(location.pathname)}${location.search}`,
     });
     if (record.dbType) query.set('dbType', record.dbType);
-    history.push(`/data-exploration/results?${query.toString()}`);
-  };
-
-  const handleOpenWarehouse = () => {
-    history.push('/lake/warehouse');
+    history.push(withLayoutPrefix(`/data-exploration/results?${query.toString()}`, location.pathname));
   };
 
   const handleStatusChange = (record: DataSourceRecord, nextStatus: DataSourceLifecycleStatus) => {
@@ -513,11 +530,8 @@ const DataSourcePage: React.FC = () => {
           <CatalogText
             text={record.name || '-'}
             className="datasource-catalog-name-link"
-            disabled={
-              !record.systemManaged &&
-              (record.status === 'REVOKED' || record.metadataSyncStatus === 'DELETING')
-            }
-            onClick={() => (record.systemManaged ? handleOpenWarehouse() : handleEdit(record))}
+            disabled={record.status === 'REVOKED' || record.metadataSyncStatus === 'DELETING'}
+            onClick={() => handleEdit(record)}
           />
           <CatalogText text={record.jdbcUrl || '-'} className="datasource-catalog-name-url" />
           <CatalogText
@@ -564,7 +578,7 @@ const DataSourcePage: React.FC = () => {
       render: (_value, record) => <DataSourceStatus status={record.connStatus} />,
     },
     {
-      title: '是否启用',
+      title: '状态',
       key: 'status',
       align: 'center',
       width: 96,
@@ -589,7 +603,7 @@ const DataSourcePage: React.FC = () => {
       title: '操作',
       key: 'actions',
       align: 'center',
-      width: 208,
+      width: 254,
       fixed: 'right',
       render: (_value, record) => {
         const currentStatus = record.status || 'ENABLED';
@@ -598,36 +612,28 @@ const DataSourcePage: React.FC = () => {
         const nextStatus = currentStatus === 'DISABLED' ? 'ENABLED' : 'DISABLED';
         const statusActionLabel = currentStatus === 'DISABLED' ? '启用' : '停用';
 
-        const moreItems = record.systemManaged
-          ? [
-              {
-                key: 'warehouse',
-                label: '数据湖管理',
-                onClick: handleOpenWarehouse,
-              },
-            ]
-          : [
-              {
-                key: 'lifecycle',
-                label: statusActionLabel,
-                disabled: isDeleting,
-                onClick: () => handleStatusChange(record, nextStatus),
-              },
-              {
-                key: 'revoke',
-                label: '注销',
-                disabled: isDeleting || isRevoked,
-                onClick: () => handleStatusChange(record, 'REVOKED'),
-              },
-              { type: 'divider' as const },
-              {
-                key: 'delete',
-                label: '删除',
-                danger: true,
-                disabled: isDeleting,
-                onClick: () => handleDelete(record),
-              },
-            ];
+        const moreItems = [
+          {
+            key: 'lifecycle',
+            label: statusActionLabel,
+            disabled: isDeleting,
+            onClick: () => handleStatusChange(record, nextStatus),
+          },
+          {
+            key: 'revoke',
+            label: '注销',
+            disabled: isDeleting || isRevoked,
+            onClick: () => handleStatusChange(record, 'REVOKED'),
+          },
+          { type: 'divider' as const },
+          {
+            key: 'delete',
+            label: '删除',
+            danger: true,
+            disabled: isDeleting,
+            onClick: () => handleDelete(record),
+          },
+        ];
 
         return (
           <div className="datasource-catalog-actions">
@@ -640,29 +646,24 @@ const DataSourcePage: React.FC = () => {
             >
               测试连接
             </button>
-            {record.systemManaged ? (
-              <>
-                <button
-                  type="button"
-                  className="datasource-catalog-action datasource-catalog-action--primary"
-                  aria-label={`查看探查结果 ${record.name || ''}`}
-                  disabled={isDeleting}
-                  onClick={() => handleViewExploration(record)}
-                >
-                  探查结果
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="datasource-catalog-action datasource-catalog-action--primary"
-                aria-label={`查看探查结果 ${record.name || ''}`}
-                disabled={isDeleting}
-                onClick={() => handleViewExploration(record)}
-              >
-                探查结果
-              </button>
-            )}
+            <button
+              type="button"
+              className="datasource-catalog-action datasource-catalog-action--primary"
+              aria-label={`编辑 ${record.name || ''}`}
+              disabled={isDeleting}
+              onClick={() => handleEdit(record)}
+            >
+              编辑
+            </button>
+            <button
+              type="button"
+              className="datasource-catalog-action datasource-catalog-action--primary"
+              aria-label={`立即探查 ${record.name || ''}`}
+              disabled={isDeleting}
+              onClick={() => handleViewExploration(record)}
+            >
+              立即探查
+            </button>
             <Dropdown trigger={['click']} menu={{ items: moreItems }}>
               <button
                 type="button"
@@ -682,7 +683,6 @@ const DataSourcePage: React.FC = () => {
   ], [
     handleDelete,
     handleEdit,
-    handleOpenWarehouse,
     handleStatusChange,
     handleTestConnection,
     handleViewExploration,
@@ -778,15 +778,20 @@ const DataSourcePage: React.FC = () => {
                     setPagination((current) => ({ ...current, pageNo: 1 }));
                   }}
                 />
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  size="middle"
-                  onClick={handleCreate}
-                  className="datasource-create-button"
-                >
-                  新建数据源
-                </Button>
+                <div className="datasource-toolbar-actions">
+                  <Button icon={<BankOutlined aria-hidden />} onClick={() => setMasterDataOpen(true)}>
+                    单位与业务系统
+                  </Button>
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    size="middle"
+                    onClick={handleCreate}
+                    className="datasource-create-button"
+                  >
+                    新建数据源
+                  </Button>
+                </div>
               </motion.div>
 
               <motion.div variants={PAGE_ANIMATION.fadeUp} className="datasource-page-header">
@@ -800,7 +805,9 @@ const DataSourcePage: React.FC = () => {
                   >
                     全部
                   </Button>
-                  {DATA_SOURCE_CATEGORIES.map((category) => (
+                  {DATA_SOURCE_CATEGORIES.filter((category) =>
+                    typesForUsage(usageView).some((item) => item.category === category.key)
+                  ).map((category) => (
                     <Button
                       key={category.key}
                       type={selectedCategory === category.key ? 'primary' : 'default'}
@@ -870,7 +877,7 @@ const DataSourcePage: React.FC = () => {
                         columns={dataSourceColumns}
                         dataSource={dataSourceList}
                         pagination={false}
-                        scroll={{ x: 1070, y: '100%' }}
+                        scroll={{ x: 1116, y: '100%' }}
                         tableLayout="fixed"
                         locale={{ emptyText: emptyState }}
                       />
@@ -894,7 +901,6 @@ const DataSourcePage: React.FC = () => {
                                 }}
                                 onViewExploration={handleViewExploration}
                                 onStatusChange={handleStatusChange}
-                                onOpenWarehouse={handleOpenWarehouse}
                               />
                             ))}
                           </div>
@@ -909,14 +915,18 @@ const DataSourcePage: React.FC = () => {
           </div>
         </div>
 
-      <AddOrEditDataSourceModal ref={modalRef} onManageMasterData={() => setMasterDataOpen(true)} />
+      <AddOrEditDataSourceModal
+        ref={modalRef}
+        onManageMasterData={() => setMasterDataOpen(true)}
+        masterDataRefreshKey={masterDataRefreshKey}
+      />
       <Drawer
         title="单位与业务系统维护"
         placement="right"
         width={1120}
         open={masterDataOpen}
         destroyOnHidden
-        onClose={() => setMasterDataOpen(false)}
+        onClose={closeMasterData}
         styles={{ body: { padding: '8px 20px 24px' } }}
       >
         <MasterDataPage embedded />

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DataSourceSelect,
   type DataSourceType,
-  generateDataSourceOptions,
+  generateTaskTargetDataSourceOptions,
 } from '@/pages/batch-link-up/DataSourceSelect';
 import IconRightArrow from '@/pages/batch-link-up/IconRightArrow';
 import BottomActionBar from '@/pages/batch-link-up/detail/components/BottomActionBar';
@@ -16,7 +16,7 @@ import { STEP_THEME } from '@/pages/batch-link-up/detail/constants';
 import CommonClientLinkSection, {
   type ConnectivityStatus,
 } from '@/pages/common/components/CommonClientLinkSection';
-import { DATA_SOURCE_REGISTRY } from '@/pages/data-source/dataSourceRegistry';
+import { DATA_SOURCE_REGISTRY, DEFAULT_TASK_TARGET_DATASOURCE_TYPE } from '@/pages/data-source/dataSourceRegistry';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import { openPrettyNotification } from '@/utils/prettyNotification';
 import {
@@ -63,13 +63,9 @@ export const FILE_INGEST_DETAIL_CONFIG: FileTaskDetailConfig = {
   configPath: '/sync/file-ingest/:id/config/single',
   title: '离线文件导入',
   sourceOptions: [fileResourceOption],
-  targetOptions: generateDataSourceOptions(),
+  targetOptions: generateTaskTargetDataSourceOptions(),
   defaultSource: FILE_RESOURCE_SOURCE,
-  defaultTarget: {
-    dbType: 'MYSQL',
-    connectorType: 'Jdbc',
-    pluginName: 'JDBC-MYSQL',
-  },
+  defaultTarget: DEFAULT_TASK_TARGET_DATASOURCE_TYPE,
 };
 
 export const FILE_TRANSFER_DETAIL_CONFIG: FileTaskDetailConfig = {

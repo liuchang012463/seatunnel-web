@@ -5,12 +5,12 @@ import { Blocks, Check, CheckCircle2, Eye, Save } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import TaskConfigStatusPanel from '@/pages/common/components/TaskConfigStatusPanel';
 import { readTaskConfig, type TaskConfigProblem } from '@/pages/common/utils/taskConfigLoad';
-import { generateDataSourceOptions } from '@/pages/batch-link-up/DataSourceSelect';
+import { generateDataSourceOptions, generateTaskTargetDataSourceOptions } from '@/pages/batch-link-up/DataSourceSelect';
 import RightConfigPanel from '@/pages/batch-link-up/workflow/RightConfigPanel';
 import { getScheduleValidationMessage } from '@/pages/batch-link-up/workflow/components/ScheduleConfigContent/types';
 import CodeBlockWithCopy from '@/pages/batch-link-up/workflow/operator/CodeBlockWithCopy';
 import type { TabKey } from '@/pages/batch-link-up/workflow/types';
-import { dataSourceCatalogApi, fetchDataSourceOptions } from '@/pages/data-source/service';
+import { dataSourceCatalogApi, fetchDataSourceDetail, fetchDataSourceOptions } from '@/pages/data-source/service';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import { supportsDatabaseScope, supportsSchemaScope } from '@/pages/data-source/dataSourceRegistry';
 import { uploadFileResources } from '@/pages/file-resources/service';
@@ -58,7 +58,7 @@ const OfflineImportConfigPage: React.FC = () => {
   const [packagePassword, setPackagePassword] = useState('');
   const [packageInspection, setPackageInspection] = useState<OfflineDatapackInspect>();
   const [inspectingPackage, setInspectingPackage] = useState(false);
-  const [datapackTargetDbType, setDatapackTargetDbType] = useState('MYSQL');
+  const [datapackTargetDbType, setDatapackTargetDbType] = useState('');
   const [databaseLoading, setDatabaseLoading] = useState(false);
   const [schemaLoading, setSchemaLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -116,6 +116,7 @@ const OfflineImportConfigPage: React.FC = () => {
     let active = true;
     const load = async () => {
       setTask(undefined);
+      setDatapackTargetDbType('');
       setLoadProblem(undefined);
       if (!id) {
         setLoadProblem('missing');
@@ -160,7 +161,7 @@ const OfflineImportConfigPage: React.FC = () => {
         });
 
         const datasourceTypes = currentIsDatapack
-          ? generateDataSourceOptions().filter((option) => supportsDatabaseScope(option.value))
+          ? generateTaskTargetDataSourceOptions().filter((option) => supportsDatabaseScope(option.value))
           : generateDataSourceOptions().filter((option) => option.value.toUpperCase() === offlineImportTargetDbType(currentTask.importType).toUpperCase());
         const optionGroups = await Promise.all(datasourceTypes.map(async (type) => {
           const optionsResponse = await fetchDataSourceOptions(type.value, 'SINK', type.pluginName);
@@ -175,23 +176,39 @@ const OfflineImportConfigPage: React.FC = () => {
           })).filter((item) => item.value);
         }));
         const options = optionGroups.flat();
-        const currentId = String(currentTask.targetDatasourceId);
-        if (currentId && !options.some((option) => option.value === currentId)) {
+        const currentId = String(currentTask.targetDatasourceId ?? '');
+        let currentDbType = options.find((option) => option.value === currentId)?.dbType;
+        if (currentId && !currentDbType) {
+          let currentName = currentTask.targetDatasourceName;
+          if (currentIsDatapack) {
+            // 当前去向可能早于新建范围限制，级联查询仍需使用其真实数据库类型。
+            const detail = await fetchDataSourceDetail(currentId);
+            if (!active) return;
+            currentDbType = detail.data?.dbType?.trim().toUpperCase();
+            if (detail.code !== 0 || !currentDbType) {
+              throw new Error(detail.message || '无法读取已配置的目标数据源类型');
+            }
+            currentName ||= detail.data?.name;
+          } else {
+            currentDbType = offlineImportTargetDbType(currentTask.importType);
+          }
           options.unshift({
             value: currentId,
-            label: currentTask.targetDatasourceName || `数据源 ${currentId}`,
-            dbType: currentIsDatapack ? 'MYSQL' : offlineImportTargetDbType(currentTask.importType),
+            label: currentName || `数据源 ${currentId}`,
+            dbType: currentDbType,
           });
         }
         if (active) {
           setDataSourceOptions(options);
-          if (currentIsDatapack) {
-            setDatapackTargetDbType(options.find((option) => option.value === currentId)?.dbType || 'MYSQL');
-          }
+          if (currentIsDatapack) setDatapackTargetDbType(currentDbType || '');
         }
         if (active) setDirty(false);
       } catch (error: any) {
-        if (active) message.error(error?.message || '获取离线导入任务失败');
+        if (active) {
+          console.warn('离线导入配置读取失败', { taskId: id });
+          setLoadProblem('unavailable');
+          message.error(error?.message || '获取离线导入任务失败');
+        }
       } finally {
         if (active) setLoading(false);
       }

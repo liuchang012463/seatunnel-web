@@ -8,44 +8,36 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
-import { history } from '@umijs/max';
+import { history, useLocation } from '@umijs/max';
 import { Button, Empty, Input, Select, Spin, Tag, message } from 'antd';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DataExplorationDrawer from '../components/DataExplorationDrawer';
 import {
   fetchBusinessSystemOptions,
-  fetchDataInventoryOverview,
+  fetchDataInventorySummary,
   fetchDataSourceAll,
   fetchDataSourceUnitOptions,
   unwrapMasterDataList,
 } from '@/pages/data-source/service';
 import type {
   BusinessSystemOption,
-  DataInventoryFilter,
   DataInventorySummary,
   DataSourceRecord,
   DataSourceUnitOption,
 } from '@/pages/data-source/types';
 import { getDataSourceCategory } from '@/pages/data-source/dataSourceRegistry';
 import { formatDataSize } from '@/pages/data-source/metricFormat';
+import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { explorationStatus, normalizeDataSourceList, withoutSystemManagedSources } from '../shared';
 import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import '../index.less';
 import './results.less';
 
-const EMPTY_SUMMARY: DataInventorySummary = {
-  unitCount: 0,
-  businessSystemCount: 0,
-  dataSourceCount: 0,
-  databaseCount: 0,
-  schemaCount: 0,
-  tableCount: 0,
-  columnCount: 0,
-  profiledDatabaseCount: 0,
-  profiledTableCount: 0,
-  knownRowCount: 0,
-  knownSizeInByte: 0,
+const RESULT_METRICS = ['tableCount', 'profiledTableCount', 'knownRowCount', 'knownSizeInByte'] as const;
+type ResultMetrics = Pick<DataInventorySummary, (typeof RESULT_METRICS)[number]>;
+const EMPTY_METRICS: ResultMetrics = {
+  tableCount: 0, profiledTableCount: 0, knownRowCount: 0, knownSizeInByte: 0,
 };
 
 const EXPLORATION_GROUPS = [
@@ -169,12 +161,16 @@ function formatMetric(value?: number): string {
 }
 
 const DataExplorationResultsPage: React.FC = () => {
+  const { pathname } = useLocation();
   const [route] = useState<InitialRouteState>(readInitialRouteState);
   const [sourcesLoading, setSourcesLoading] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [unitLoading, setUnitLoading] = useState(false);
   const [businessSystemLoading, setBusinessSystemLoading] = useState(false);
-  const [summary, setSummary] = useState<DataInventorySummary>(EMPTY_SUMMARY);
+  const [summary, setSummary] = useState<ResultMetrics>();
+  const [summaryError, setSummaryError] = useState(false);
+  const [summaryVersion, setSummaryVersion] = useState(0);
+  const sourceSummaries = useRef(new Map<string, Promise<DataInventorySummary>>());
   const [dataSources, setDataSources] = useState<DataSourceRecord[]>([]);
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
   const [businessSystemOptions, setBusinessSystemOptions] = useState<BusinessSystemOption[]>([]);
@@ -241,28 +237,11 @@ const DataExplorationResultsPage: React.FC = () => {
     }
   }, []);
 
-  const loadSummary = useCallback(async () => {
-    setSummaryLoading(true);
-    const filter: DataInventoryFilter = {
-      unitId: filters.unitId,
-      businessSystemId: filters.businessSystemId,
-    };
-    try {
-      const response = await fetchDataInventoryOverview(filter);
-      if (response.code !== 0 || !response.data) {
-        throw new Error(response.message || 'inventory overview unavailable');
-      }
-      setSummary(response.data.summary || EMPTY_SUMMARY);
-    } catch (error: any) {
-      message.warning(error?.response?.data?.message || '探查统计暂不可用');
-    } finally {
-      setSummaryLoading(false);
-    }
-  }, [filters.businessSystemId, filters.unitId]);
-
   const load = useCallback(async () => {
-    await Promise.all([loadSources(), loadSummary()]);
-  }, [loadSources, loadSummary]);
+    sourceSummaries.current = new Map();
+    await loadSources();
+    setSummaryVersion((current) => current + 1);
+  }, [loadSources]);
 
   useEffect(() => {
     void loadUnits();
@@ -276,10 +255,6 @@ const DataExplorationResultsPage: React.FC = () => {
     }
     void loadBusinessSystems(filters.unitId);
   }, [filters.unitId, loadBusinessSystems]);
-
-  useEffect(() => {
-    void loadSummary();
-  }, [loadSummary]);
 
   const selectedSource = useMemo(
     () => dataSources.find((item) => String(item.id) === selectedSourceId),
@@ -319,17 +294,62 @@ const DataExplorationResultsPage: React.FC = () => {
         source.name,
         source.dbType,
         source.jdbcUrl,
-        source.environment,
-        source.environmentName,
         owner.unit,
         owner.system,
       ].some((value) => String(value || '').toLowerCase().includes(normalizedSearch));
     });
   }, [scopedSources, search, selectedGroup]);
 
+  const visibleSourceIds = useMemo(() => Array.from(new Set(
+    visibleSources.flatMap((source) => source.id == null ? [] : [String(source.id)]),
+  )).sort().join(','), [visibleSources]);
+
+  useEffect(() => {
+    if (selectedSourceId || sourcesLoading) return;
+    let disposed = false;
+    const ids = visibleSourceIds ? visibleSourceIds.split(',') : [];
+    const cache = sourceSummaries.current;
+    setSummary(undefined);
+    setSummaryError(false);
+    setSummaryLoading(ids.length > 0);
+
+    const readSource = (dataSourceId: string) => {
+      const cached = cache.get(dataSourceId);
+      if (cached) return cached;
+      const request = fetchDataInventorySummary({ dataSourceId }).then((response) => {
+        if (response.code !== 0 || !response.data) throw new Error('数据源统计读取失败');
+        return response.data;
+      }).catch((error) => {
+        cache.delete(dataSourceId);
+        throw error;
+      });
+      cache.set(dataSourceId, request);
+      return request;
+    };
+
+    // 汇总接口只支持按单个数据源查询。分批复用已取到的数据，不把全量指标冒充筛选结果。
+    const loadVisibleSummary = async () => {
+      try {
+        const totals = { ...EMPTY_METRICS };
+        for (let start = 0; start < ids.length && !disposed; start += 4) {
+          const batch = await Promise.all(ids.slice(start, start + 4).map(readSource));
+          batch.forEach((source) => RESULT_METRICS.forEach((key) => { totals[key] += Number(source[key] || 0); }));
+        }
+        if (!disposed) setSummary(totals);
+      } catch (error) {
+        if (!disposed) {
+          setSummaryError(true);
+          console.warn('[data-exploration] 当前结果的统计读取失败', error instanceof Error ? error.name : 'UnknownError');
+        }
+      } finally {
+        if (!disposed) setSummaryLoading(false);
+      }
+    };
+    void loadVisibleSummary();
+    return () => { disposed = true; };
+  }, [selectedSourceId, sourcesLoading, summaryVersion, visibleSourceIds]);
+
   const selectedSourceType = selectedSource?.dbType || selectedSourceDbType;
-  const selectedSourceGroup = selectedSourceType ? sourceGroupKey(selectedSourceType) : undefined;
-  const selectedSourceOwner = selectedSource ? sourceOwner(selectedSource) : undefined;
   const pageLoading = sourcesLoading || summaryLoading;
 
   const syncRoute = (nextFilters: ResultFilters, source?: DataSourceRecord) => {
@@ -340,12 +360,12 @@ const DataExplorationResultsPage: React.FC = () => {
     if (source?.dbType) query.set('dbType', source.dbType);
     if (route.returnTo) query.set('returnTo', route.returnTo);
     const queryString = query.toString();
-    history.replace(`/data-exploration/results${queryString ? `?${queryString}` : ''}`);
+    history.replace(withLayoutPrefix(`/data-exploration/results${queryString ? `?${queryString}` : ''}`, pathname));
   };
 
   const clearSelection = (nextFilters: ResultFilters = filters) => {
     if (route.returnTo) {
-      history.push(route.returnTo);
+      history.push(withLayoutPrefix(route.returnTo, pathname));
       return;
     }
     setSelectedSourceId('');
@@ -415,7 +435,7 @@ const DataExplorationResultsPage: React.FC = () => {
           dbType={selectedSourceType}
           initialAssetId={deepLink.dataSourceId === selectedSourceId ? deepLink.assetId : undefined}
           initialAssetType={deepLink.dataSourceId === selectedSourceId ? deepLink.assetType : undefined}
-          backLabel={route.returnTo === '/data-source' ? '返回数据源' : undefined}
+          backLabel={/^(?:\/iframe)?\/data-source(?:[/?#]|$)/.test(route.returnTo || '') ? '返回数据源' : undefined}
           onClose={() => clearSelection()}
         />
       </div>
@@ -456,7 +476,7 @@ const DataExplorationResultsPage: React.FC = () => {
             </label>
           </div>
           <div className="results-action-buttons">
-            <Button icon={<PlayCircleOutlined />} onClick={() => history.push('/data-exploration/tasks')}>
+            <Button icon={<PlayCircleOutlined />} onClick={() => history.push(withLayoutPrefix('/data-exploration/overview', pathname))}>
               任务配置
             </Button>
             <Button icon={<ReloadOutlined />} loading={pageLoading} onClick={() => void load()}>
@@ -517,7 +537,7 @@ const DataExplorationResultsPage: React.FC = () => {
                 allowClear
                 value={search}
                 prefix={<SearchOutlined />}
-                placeholder="搜索数据源、类型或环境"
+                placeholder="搜索数据源、类型或归属"
                 onChange={(event) => setSearch(event.target.value)}
               />
               <span className="results-browser__count">{visibleSources.length} 个结果</span>
@@ -545,11 +565,10 @@ const DataExplorationResultsPage: React.FC = () => {
                   ? assetExplorationStatus(source)
                   : explorationStatus(source.profileStatus);
                 const sourceId = String(source.id || source.name || '');
-                const isSelected = sourceId === selectedSourceId;
                 return (
                   <button
                     type="button"
-                    className={`results-source-row${isSelected ? ' is-selected' : ''}`}
+                    className="results-source-row"
                     key={sourceId}
                     onClick={() => openSource(source)}
                   >
@@ -580,7 +599,7 @@ const DataExplorationResultsPage: React.FC = () => {
           </div>
 
           <div className="results-browser__footer">
-            <span><DatabaseOutlined /> 共 {scopedSources.length} 个数据源</span>
+            <span><DatabaseOutlined /> 共 {visibleSources.length} 个数据源</span>
           </div>
         </main>
 
@@ -592,16 +611,10 @@ const DataExplorationResultsPage: React.FC = () => {
           </div>
           <div className="results-inspector__body">
             <div className="results-inspector__hero">
-              <span className="results-inspector__hero-icon">
-                {selectedSourceType
-                  ? <DatabaseIcons dbType={selectedSourceType} width="23" height="23" />
-                  : <DatabaseOutlined />}
-              </span>
+              <span className="results-inspector__hero-icon"><DatabaseOutlined /></span>
               <div>
-                <span className="results-inspector__type">
-                  {selectedSourceType ? sourceTypeLabel(selectedSourceType) : GROUP_LABELS[selectedGroup]}
-                </span>
-                <h3 title={selectedSource?.name || undefined}>{selectedSource?.name || '全部探查结果'}</h3>
+                <span className="results-inspector__type">{GROUP_LABELS[selectedGroup]}</span>
+                <h3>{selectedGroup === 'ALL' ? '全部探查结果' : `${GROUP_LABELS[selectedGroup]}探查结果`}</h3>
               </div>
             </div>
 
@@ -617,54 +630,26 @@ const DataExplorationResultsPage: React.FC = () => {
             <section className="results-inspector__section">
               <div className="results-inspector__section-title">结果统计</div>
               <div className="results-inspector__stats">
-                <span><small>数据源</small><b>{formatMetric(scopedSources.length)}</b></span>
-                <span><small>数据表</small><b>{formatMetric(summary.tableCount)}</b></span>
-                <span><small>已探查表</small><b>{formatMetric(summary.profiledTableCount)}</b></span>
-                <span><small>已统计行数</small><b>{formatMetric(summary.knownRowCount)}</b></span>
-                <span><small>已统计体积</small><b>{formatDataSize(summary.knownSizeInByte)}</b></span>
+                <span><small>数据源</small><b>{formatMetric(visibleSources.length)}</b></span>
+                <span><small>数据表</small><b>{summary ? formatMetric(summary.tableCount) : '—'}</b></span>
+                <span><small>已探查表</small><b>{summary ? formatMetric(summary.profiledTableCount) : '—'}</b></span>
+                <span><small>已统计行数</small><b>{summary ? formatMetric(summary.knownRowCount) : '—'}</b></span>
+                <span><small>已统计体积</small><b>{summary ? formatDataSize(summary.knownSizeInByte) : '—'}</b></span>
               </div>
+              {summaryLoading && <span role="status">正在统计当前结果…</span>}
+              {summaryError && <span role="status">当前结果的指标暂不可用</span>}
             </section>
 
-            {!selectedSource && (
-              <section className="results-inspector__section">
-                <div className="results-inspector__section-title">类型分布</div>
-                <div className="results-inspector__distribution">
-                  {EXPLORATION_GROUPS.map((group) => (
-                    <button type="button" key={group.key} onClick={() => handleGroupChange(group.key)}>
-                      <span>{group.label}</span><b>{groupCounts[group.key]}</b>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {selectedSource && (
-              <section className="results-inspector__section">
-                <div className="results-inspector__section-title">数据源信息</div>
-                <div className="results-inspector__details">
-                  <span><small>类型</small><b>{selectedSourceType || '—'}</b></span>
-                  <span><small>单位</small><b>{selectedSourceOwner?.unit || '—'}</b></span>
-                  <span><small>业务系统</small><b>{selectedSourceOwner?.system || '—'}</b></span>
-                  <span>
-                    <small>探查状态</small>
-                    <b>{isAssetExplorationDbType(selectedSourceType)
-                      ? assetExplorationStatus(selectedSource).label
-                      : explorationStatus(selectedSource.profileStatus).label}</b>
-                  </span>
-                  <span>
-                    <small>最近成功</small>
-                    <b>{(isAssetExplorationDbType(selectedSourceType)
-                      ? selectedSource.scanLastSuccessTime
-                      : selectedSource.profileLastSuccessTime) || '—'}</b>
-                  </span>
-                </div>
-                {selectedSourceGroup && (
-                  <Tag className="results-inspector__source-tag" color="blue">
-                    {GROUP_LABELS[selectedSourceGroup]}
-                  </Tag>
-                )}
-              </section>
-            )}
+            <section className="results-inspector__section">
+              <div className="results-inspector__section-title">类型分布</div>
+              <div className="results-inspector__distribution">
+                {EXPLORATION_GROUPS.map((group) => (
+                  <button type="button" key={group.key} onClick={() => handleGroupChange(group.key)}>
+                    <span>{group.label}</span><b>{groupCounts[group.key]}</b>
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         </aside>
       </section>

@@ -1,0 +1,275 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const sources = [
+  { id: '11', name: '关系型样例', dbType: 'POSTGRE_SQL', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS', profilerSupported: true, sampleDataSupported: true },
+  { id: '12', name: '消息样例', dbType: 'KAFKA', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS' },
+  { id: '13', name: '目标库样例', dbType: 'ZEONEDB', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS' },
+];
+
+async function fixtures(page: Page) {
+  let pageRequests = 0;
+  let summaryRequests = 0;
+  await page.route('**/api/v1/data-source/page', (route) => {
+    pageRequests += 1;
+    const { dbTypes, pageNo, pageSize } = route.request().postDataJSON();
+    const bizData = sources.filter((source) => !dbTypes || dbTypes.includes(source.dbType));
+    return route.fulfill({ json: { code: 0, data: { bizData, pagination: { pageNo, pageSize, total: bizData.length } } } });
+  });
+  await page.route('**/api/v1/data-source/all', (route) => route.fulfill({ json: { code: 0, data: sources } }));
+  await page.route(/\/api\/v1\/data-inventory\/summary(?:\?|$)/, (route) => {
+    const id = new URL(route.request().url()).searchParams.get('dataSourceId');
+    const tableCount = id === '12' ? 3 : id ? 10 : 23;
+    if (!id) summaryRequests += 1;
+    return route.fulfill({ json: { code: 0, data: { dataSourceCount: 3, tableCount, knownRowCount: tableCount * 10, knownSizeInByte: tableCount } } });
+  });
+  return { requests: () => [pageRequests, summaryRequests] };
+}
+
+test('目标端页签和新建类型使用同一个默认范围', async ({ page }) => {
+  await fixtures(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/data-source/source-connection');
+  await expect(page.getByText('关系型样例', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: /目标端连接/ }).click();
+  await expect(page).toHaveURL(/\/data-source\/target-connection$/);
+  await expect(page.getByRole('link', { name: /数据源管理/ })).toHaveAttribute('aria-current', 'location');
+  await expect(page.getByText('目标库样例', { exact: true })).toBeVisible();
+  await expect(page.getByText('关系型样例', { exact: true })).toHaveCount(0);
+  const filters = await page.locator('.datasource-search-filter-row > *').evaluateAll((nodes) =>
+    nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
+  );
+  expect(new Set(filters).size).toBe(1);
+  await page.getByRole('button', { name: '新建数据源' }).click();
+  const picker = page.getByRole('dialog', { name: /新增数据源/ });
+  await expect(picker.getByRole('button', { name: /^ZeoneDB-D/ })).toBeVisible();
+  await expect(picker.getByRole('button', { name: /^海量/ })).toBeVisible();
+  await expect(picker.getByRole('button', { name: /^PostgreSQL/i })).toHaveCount(0);
+});
+
+test('维护抽屉中新建的单位立即出现在已打开的数据源表单', async ({ page }) => {
+  await fixtures(page);
+  const units: { id: number; unitName: string }[] = [];
+  await page.route('**/api/v1/data-source-units/active', (route) => route.fulfill({ json: { code: 0, data: units } }));
+  await page.route('**/api/v1/data-source-units', async (route) => {
+    const name = route.request().postDataJSON()?.unitName;
+    units.push({ id: 20, unitName: name });
+    return route.fulfill({ json: { code: 0, data: 20 } });
+  });
+  await page.route('**/api/v1/data-source/plugin/config?*', (route) => route.fulfill({ json: { code: 0, data: { formFields: [] } } }));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/data-source');
+  await page.getByRole('button', { name: '单位与业务系统', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '单位与业务系统维护' });
+  await expect(drawer).toBeVisible();
+  await drawer.locator('.ant-drawer-close').click();
+  await page.getByRole('button', { name: '新建数据源' }).click();
+  const sourceForm = page.getByRole('dialog', { name: /新增数据源/ });
+  await sourceForm.getByRole('button', { name: /^MYSQL/ }).click();
+  await sourceForm.getByRole('button', { name: /维护单位与业务系统/ }).click();
+  await drawer.getByRole('button', { name: /新增单位/ }).click();
+  const unitForm = page.getByRole('dialog', { name: '新增单位' });
+  await unitForm.getByRole('textbox', { name: '单位名称', exact: true }).fill('刚新增的单位');
+  await unitForm.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(unitForm).toBeHidden();
+  await drawer.locator('.ant-drawer-close').click();
+  const field = sourceForm.getByRole('combobox', { name: /数据源单位/ });
+  await field.click();
+  await page.getByText('刚新增的单位', { exact: true }).last().click();
+  await expect(sourceForm.getByTitle('刚新增的单位', { exact: true })).toBeVisible();
+});
+
+test('探查旧地址跳转、总览同步刷新、紧凑操作和结果统计按分类联动', async ({ page }) => {
+  const { requests } = await fixtures(page);
+  for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    await page.goto('/data-exploration/tasks?from=legacy');
+    await expect(page).toHaveURL(/\/data-exploration\/overview\?from=legacy$/);
+    await expect(page.getByText('全部类型', { exact: true })).toBeVisible();
+    await expect(page.getByText('消息样例', { exact: true })).toBeVisible();
+    await expect(page.getByText('PostgreSQL', { exact: true })).toBeVisible();
+    const metrics = page.locator('.exploration-inventory-strip');
+    await expect(metrics.getByText('23', { exact: true })).toBeVisible();
+    const [pages, summaries] = requests();
+    await page.getByRole('button', { name: '刷新', exact: true }).click();
+    await expect.poll(() => requests()).toEqual([pages + 1, summaries + 1]);
+
+    const more = page.getByRole('button', { name: '更多探查操作 关系型样例' });
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await more.click();
+    for (const name of ['样例采集', '指标统计', '运行记录']) {
+      await expect(page.getByRole('menuitem', { name })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+
+    await page.goto('/data-exploration/results');
+    const stats = page.locator('.results-inspector__stats');
+    await expect(stats.getByText('23', { exact: true })).toBeVisible();
+    await page.locator('.results-catalog').getByRole('button', { name: /消息队列/ }).click();
+    await expect(page.locator('.results-source-row')).toHaveCount(1);
+    await expect(stats.getByText('1', { exact: true })).toBeVisible();
+    await expect(stats.getByText('3', { exact: true })).toBeVisible();
+    await expect(stats.getByText('30', { exact: true })).toBeVisible();
+  }
+  await page.goto('/iframe/resources/data-discovery?from=legacy');
+  await expect(page).toHaveURL(/\/iframe\/data-exploration\/overview\?from=legacy$/);
+  await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
+});
+
+test('单击表名打开详情，表关系并列，补全可转入后台且继续查询原表', async ({ page }) => {
+  await fixtures(page);
+  const reply = (data: unknown) => ({ json: { code: 0, data } });
+  await page.route('**/api/v1/data-exploration/databases?*', (route) =>
+    route.fulfill(reply([{ name: 'db', fullyQualifiedName: 'source.db' }])));
+  await page.route('**/api/v1/data-exploration/schemas?*', (route) =>
+    route.fulfill(reply([{ name: 'public', fullyQualifiedName: 'source.db.public' }])));
+  const entries = ['orders', 'customers'].map((name) => ({
+    id: name, name, fullyQualifiedName: `source.db.public.${name}`, columnCount: 1,
+  }));
+  await page.route('**/api/v1/data-exploration/tables?*', (route) =>
+    route.fulfill(reply({ records: entries, total: 2, pageNo: 1, pageSize: 20 })));
+  await page.route(/\/api\/v1\/data-exploration\/tables\/(orders|customers)\?/, (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill(reply({ ...entries.find((entry) => entry.id === name), columns: [{ name: 'order_id', dataTypeDisplay: 'BIGINT' }] }));
+  });
+  await page.route('**/api/v1/data-exploration/tables/*/profile?*', (route) => route.fulfill(reply({})));
+  await page.route('**/api/v1/data-exploration/er-diagram?*', (route) => route.fulfill(reply({ nodes: [], edges: [] })));
+  await page.route('**/api/v1/data-exploration/tables/orders/metadata-completion?*', (route) =>
+    route.fulfill(reply({ jobId: 'completion-fixture', status: 'running' })));
+  await page.route('**/api/v1/data-exploration/tables/*/metadata-completion/jobs/completion-fixture?*', (route) =>
+    route.fulfill(reply({ jobId: 'completion-fixture', status: 'running' })));
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/data-exploration/results?dataSourceId=11&dbType=POSTGRE_SQL');
+  const workspace = page.locator('.exploration-drawer--inline');
+  await workspace.getByRole('button', { name: /orders/ }).click();
+  await expect(workspace.getByRole('tab', { name: '字段结构' })).toHaveAttribute('aria-selected', 'true');
+  await expect(workspace.getByRole('tab', { name: '数据样本' })).toBeVisible();
+  await expect(workspace.getByRole('tab', { name: '探查指标' })).toBeVisible();
+  await workspace.getByRole('tab', { name: '表关系（ER 图）' }).click();
+  await expect(workspace.getByRole('tab', { name: '表关系（ER 图）' })).toHaveAttribute('aria-selected', 'true');
+  await workspace.getByRole('tab', { name: '表详情' }).click();
+  const polling = page.waitForRequest('**/api/v1/data-exploration/tables/orders/metadata-completion/jobs/completion-fixture?*');
+  await workspace.getByRole('button', { name: /补全元数据/ }).click();
+  const dialog = page.getByRole('dialog', { name: '元数据补全' });
+  await dialog.getByRole('button', { name: '后台继续' }).click();
+  await expect(dialog).toBeHidden();
+  await workspace.getByRole('button', { name: /customers/ }).click();
+  await expect(workspace.getByRole('heading', { name: 'customers' })).toBeVisible();
+  await polling;
+});
+
+test('文件同步和达梦导入内联新建去向后按目标端重新选中', async ({ page }) => {
+  const saved: { dbType: string; name: string; sinkEnabled: boolean; sourceEnabled: boolean }[] = [];
+  await page.route('**/api/v1/data-source/plugin/config?*', (route) =>
+    route.fulfill({ json: { code: 0, data: { formFields: [] } } }));
+  await page.route('**/api/v1/data-source-units/active', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ id: 21, unitName: '验收单位' }] } }));
+  await page.route('**/api/v1/business-systems/active?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ id: 31, systemName: '验收系统', unitId: 21 }] } }));
+  await page.route('**/api/v1/data-source', (route) => {
+    expect(route.request().method()).toBe('POST');
+    saved.push(route.request().postDataJSON());
+    return route.fulfill({ json: { code: 0, data: true } });
+  });
+  await page.route('**/api/v1/data-source/option?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    const data = saved.filter((entry) => entry.sinkEnabled && query.get('usage') === 'SINK'
+      && entry.dbType === query.get('dbType')).map((entry) => ({ value: '42', label: entry.name }));
+    return route.fulfill({ json: { code: 0, data } });
+  });
+  const flows = [
+    { path: '/sync/file-transfer/940001/detail', dbType: 'MINIO', create: '新建去向数据源', width: 1440, height: 900 },
+    { path: '/sync/file-ingest/import/create?type=DMP&importType=DAMENG_DMP', dbType: 'DAMENG', create: '新建目标数据源', width: 1280, height: 720 },
+  ];
+  for (const flow of flows) {
+    await page.setViewportSize({ width: flow.width, height: flow.height });
+    await page.goto(flow.path);
+    await page.getByRole('textbox', { name: '任务名称' }).fill('内联创建验收');
+    await page.getByRole('button', { name: /^下一步.*引擎/ }).click();
+    await page.getByRole('combobox', { name: /数据源名称/ }).click();
+    await page.getByRole('button', { name: flow.create }).click();
+    const dialog = page.getByRole('dialog', { name: /新增数据源/ });
+    const name = `内联去向-${flow.dbType}`;
+    await dialog.getByRole('checkbox', { name: '目标端' }).waitFor();
+    await expect(dialog.getByRole('checkbox', { name: '目标端' })).toBeChecked();
+    await dialog.getByRole('textbox', { name: '数据源名称' }).fill(name);
+    await dialog.getByRole('combobox', { name: /数据源单位/ }).click();
+    await page.getByText('验收单位', { exact: true }).last().click();
+    await dialog.getByRole('combobox', { name: /业务系统/ }).click();
+    await page.getByText('验收系统', { exact: true }).last().click();
+    await dialog.getByRole('button', { name: /完\s*成/ }).click();
+    await expect(dialog).toBeHidden();
+    expect(saved.at(-1)).toMatchObject({ dbType: flow.dbType, name, sinkEnabled: true, sourceEnabled: false });
+    await expect(page.locator('.ant-select-selection-item').getByText(name, { exact: true })).toBeVisible();
+  }
+});
+
+test('历史数据包保留 PostgreSQL 去向并可查询和切换 Schema', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const catalogRequests: string[] = [];
+  await page.route('**/api/v1/offline-import-tasks/940002', (route) => route.fulfill({ json: { code: 0, data: {
+    id: 940002, name: '历史数据包验收', importType: 'DATAPACK', releaseState: 'OFFLINE', status: 'SUCCESS',
+    fileResourceId: '8', fileName: '历史数据包.datapack', targetDatasourceId: '941',
+    targetDatabase: 'fixture_db', targetSchema: 'retained', datapackConfig: { targetTable: 'orders' },
+  } } }));
+  await page.route('**/api/v1/data-source/option?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [] } }));
+  await page.route('**/api/v1/data-source/941', (route) => route.fulfill({
+    json: { code: 0, data: { id: '941', name: '历史 PG 去向', dbType: 'POSTGRE_SQL' } },
+  }));
+  await page.route('**/api/v1/data-source/catalog/databases/941', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: 'fixture_db', label: 'fixture_db' }] } }));
+  await page.route('**/api/v1/data-source/catalog/schemas/941?*', (route) => {
+    catalogRequests.push(new URL(route.request().url()).searchParams.get('database') || '');
+    return route.fulfill({ json: { code: 0, data: [
+      { value: 'retained', label: 'retained' }, { value: 'reporting', label: 'reporting' },
+    ] } });
+  });
+  await page.route('**/api/v1/data-source/catalog/tables/941?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: 'orders', label: 'orders' }] } }));
+  await page.goto('/sync/file-ingest/import/config/940002');
+  await page.locator('.react-flow__node[data-id="sink"]').click();
+  const schema = page.getByRole('combobox', { name: /^Schema/ });
+  await expect(schema).toBeEnabled();
+  await expect(page.locator('.ant-select-selection-item').getByText('历史 PG 去向', { exact: true })).toBeVisible();
+  await expect(page.locator('.ant-select-selection-item').getByText('retained', { exact: true })).toBeVisible();
+  await schema.press('ArrowDown');
+  await page.getByText('reporting', { exact: true }).last().click();
+  await expect(page.locator('.ant-select-selection-item').getByText('reporting', { exact: true })).toBeVisible();
+  expect(catalogRequests).toContain('fixture_db');
+});
+
+test('非结构化数据源首次扫描前可从空态打开探查设置', async ({ page }) => {
+  await fixtures(page);
+  await page.route('**/api/v1/data-source/12/metadata-status', (route) =>
+    route.fulfill({ json: { code: 0, data: { syncStatus: 'PENDING' } } }));
+  await page.route('**/api/v1/data-exploration/assets?*', (route) =>
+    route.fulfill({ json: { code: 0, data: { records: [], total: 0, pageNo: 1, pageSize: 50 } } }));
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/data-exploration/results?dataSourceId=12&dbType=KAFKA');
+  const inspector = page.getByRole('complementary', { name: '元数据检查器' });
+  await expect(page.getByText(/元数据尚未同步/)).toBeVisible();
+  await inspector.getByRole('button', { name: '探查设置', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: /探查设置/ })).toBeVisible();
+});
+
+test('历史批量任务的去向在基础和连接两步均显示数据库名称', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/api/v1/job/batch-definition/940003', (route) => route.fulfill({
+    json: { code: 0, data: {
+      id: 940003, jobName: '历史同步验收', mode: 'GUIDE_SINGLE',
+      sourceType: 'DAMENG', sinkType: 'POSTGRE_SQL', sourceDatasourceId: '1', sinkDatasourceId: '2',
+    } },
+  }));
+  await page.route('**/api/v1/data-source/option?*', (route) => {
+    const target = new URL(route.request().url()).searchParams.get('usage') === 'SINK';
+    return route.fulfill({ json: { code: 0, data: target ? [{ value: '2', label: '既有去向' }] : [{ value: '1', label: '既有来源' }] } });
+  });
+  const configuredType = page.locator('.ant-select-selection-item').getByText('PostgreSQL', { exact: true });
+  await page.goto('/sync/batch-link-up/940003/detail');
+  await expect(configuredType).toBeVisible();
+  await page.getByRole('button', { name: /^下一步/ }).click();
+  await expect(page.locator('.ant-select-selection-item').getByText('既有去向', { exact: true })).toBeVisible();
+  await expect(configuredType).toBeVisible();
+});

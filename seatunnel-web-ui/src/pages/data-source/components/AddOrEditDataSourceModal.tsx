@@ -4,7 +4,7 @@ import { Button, Form, message, Modal } from 'antd';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { dataSourceGroupList } from '../constants';
 import DatabaseIcons from '../icon/DatabaseIcons';
-import { DATA_SOURCE_REGISTRY, supportsDataSourceUsage } from '../dataSourceRegistry';
+import { DATA_SOURCE_REGISTRY, supportsManagedDataSourceUsage } from '../dataSourceRegistry';
 import {
   createDataSource,
   testDataSourceConnectionWithParams,
@@ -28,11 +28,12 @@ import './AddOrEditDataSourceModal.less';
 
 interface AddOrEditDataSourceModalProps {
   onManageMasterData?: () => void;
+  masterDataRefreshKey?: number;
 }
 
 type SubmissionFeedback = { phase: 'pending' | 'success' | 'error'; text: string };
 
-const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSourceModalProps>(({ onManageMasterData }, ref) => {
+const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSourceModalProps>(({ onManageMasterData, masterDataRefreshKey }, ref) => {
   const intl = useIntl();
 
   const [basicForm] = Form.useForm<DataSourceFormValues>();
@@ -45,8 +46,8 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
   const [showFormStep, setShowFormStep] = useState(false);
   const [hideBackButton, setHideBackButton] = useState(false);
   const [defaultUsage, setDefaultUsage] = useState<'SOURCE' | 'SINK'>();
+  const [pinnedSinkDbType, setPinnedSinkDbType] = useState<string>();
   const [usageOnly, setUsageOnly] = useState(false);
-  const [hideSinkUsage, setHideSinkUsage] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
   const [submission, setSubmission] = useState<SubmissionFeedback>();
 
@@ -64,8 +65,8 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
     setShowFormStep(false);
     setHideBackButton(false);
     setDefaultUsage(undefined);
+    setPinnedSinkDbType(undefined);
     setUsageOnly(false);
-    setHideSinkUsage(false);
     setSubmission(undefined);
     submissionLock.current = false;
     basicForm.resetFields();
@@ -88,17 +89,13 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
     return () => window.clearTimeout(timer);
   }, [handleClose, submission]);
 
-  const initializeEditForm = (record: DataSourceRecord, hideSink = false) => {
+  const initializeEditForm = (record: DataSourceRecord) => {
     basicForm.setFieldsValue({
       name: record.name || '',
       usages: (() => {
         const connector = DATA_SOURCE_REGISTRY.find((item) => item.dbType === record.dbType);
-        // 管理页隐藏目标端：表单只带源端，提交时通过 preserveExistingSink 保留后台 sink
-        if (hideSink) {
-          return supportsDataSourceUsage(connector, 'SOURCE') ? ['SOURCE'] : [];
-        }
         return (['SOURCE', 'SINK'] as const).filter((usage) => {
-          const supported = supportsDataSourceUsage(connector, usage);
+          const supported = supportsManagedDataSourceUsage(connector, usage);
           const enabled = usage === 'SOURCE' ? record.sourceEnabled : record.sinkEnabled;
           return supported && (enabled == null || enabled);
         });
@@ -124,7 +121,6 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
       hideBack,
       defaultUsage: requestedUsage,
       usageOnly: requestedUsageOnly,
-      hideSinkUsage: requestedHideSinkUsage,
     }: DataSourceModalOpenPayload) => {
       if (submissionLock.current) return;
       /**
@@ -136,9 +132,8 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
       setOpen(true);
       setOperateType(nextOperateType);
       setCurrentRecord(nextRecord);
-      setDefaultUsage(requestedHideSinkUsage ? 'SOURCE' : requestedUsage);
+      setDefaultUsage(requestedUsage);
       setUsageOnly(Boolean(requestedUsageOnly));
-      setHideSinkUsage(Boolean(requestedHideSinkUsage));
       successCallbackRef.current = onSuccess;
 
       /**
@@ -149,7 +144,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
         setSelectedDbType(nextRecord.dbType || '');
         setShowFormStep(true);
         setHideBackButton(true);
-        initializeEditForm(nextRecord, Boolean(requestedHideSinkUsage));
+        initializeEditForm(nextRecord);
         return;
       }
 
@@ -158,6 +153,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
        * 直接进入动态表单页，不走类型选择页。
        */
       if (nextOperateType === ('CREATE' as DataSourceOperateType) && dbType) {
+        setPinnedSinkDbType(requestedUsage === 'SINK' ? dbType : undefined);
         setSelectedDbType(dbType);
         setShowFormStep(true);
         setHideBackButton(Boolean(hideBack));
@@ -260,10 +256,10 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
         const usages = basicValues.usages || [];
         response = await updateDataSourceUsage(currentRecord.id, {
           sourceEnabled: usages.includes('SOURCE'),
-          // 管理页隐藏目标端时保留后台 sink，避免用户侧误清目标端配置
-          sinkEnabled: hideSinkUsage
-            ? Boolean(currentRecord.sinkEnabled)
-            : usages.includes('SINK'),
+          sinkEnabled: supportsManagedDataSourceUsage(
+            DATA_SOURCE_REGISTRY.find((item) => item.dbType === currentRecord.dbType),
+            'SINK',
+          ) ? usages.includes('SINK') : Boolean(currentRecord.sinkEnabled),
         });
       } else {
         const basicValues = await basicForm.validateFields();
@@ -273,7 +269,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
           basicValues,
           connectionValues,
           currentRecord,
-          hideSinkUsage ? { preserveExistingSink: isEditMode } : undefined,
+          pinnedSinkDbType,
         );
 
         if (isCreateMode) {
@@ -480,7 +476,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
                   onClick={() => void handleTestConnection()}
                   style={{ height: 34, borderRadius: 6 }}
                 >
-                  连接测试
+                  测试连接
                 </Button>
               ) : null}
 
@@ -506,10 +502,12 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
           configForm={configForm}
           operateType={operateType}
           onManageMasterData={onManageMasterData}
+          masterDataRefreshKey={masterDataRefreshKey}
           initialConfig={isEditMode ? parseOriginalJson(currentRecord?.originalJson) : undefined}
           configuredSecretFields={isEditMode ? currentRecord?.configuredSecretFields : undefined}
           savedSecretFields={isEditMode ? currentRecord?.savedSecretFields : undefined}
           defaultUsage={defaultUsage}
+          pinnedSinkDbType={pinnedSinkDbType}
           usageOnly={usageOnly}
         />
       ) : (

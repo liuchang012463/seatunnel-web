@@ -7,6 +7,7 @@ import type { BusinessSystemOption, DataSourceEntityId, DataSourceFormValues, Da
 interface DataSourceUnitSelectProps {
   form: ReturnType<typeof Form.useForm<DataSourceFormValues>>[0];
   onManageMasterData?: () => void;
+  refreshKey?: number;
 }
 
 const normalizeId = (value?: DataSourceEntityId | null) =>
@@ -26,7 +27,7 @@ const uniqueById = <T extends { id: DataSourceEntityId }>(items: T[]) => {
  * Renders the owning-unit and business-system fields used by the data-source
  * form. Business systems are loaded only after a unit has been selected.
  */
-const DataSourceUnitSelect: React.FC<DataSourceUnitSelectProps> = ({ form, onManageMasterData }) => {
+const DataSourceUnitSelect: React.FC<DataSourceUnitSelectProps> = ({ form, onManageMasterData, refreshKey }) => {
   const [units, setUnits] = useState<DataSourceUnitOption[]>([]);
   const [businessSystems, setBusinessSystems] = useState<BusinessSystemOption[]>([]);
   const [unitLoading, setUnitLoading] = useState(false);
@@ -55,7 +56,7 @@ const DataSourceUnitSelect: React.FC<DataSourceUnitSelectProps> = ({ form, onMan
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   useEffect(() => {
     const normalizedUnitId = normalizeId(unitId);
@@ -91,7 +92,7 @@ const DataSourceUnitSelect: React.FC<DataSourceUnitSelectProps> = ({ form, onMan
     return () => {
       mounted = false;
     };
-  }, [form, unitId]);
+  }, [form, unitId, refreshKey]);
 
   const unitOptions = useMemo(
     () =>

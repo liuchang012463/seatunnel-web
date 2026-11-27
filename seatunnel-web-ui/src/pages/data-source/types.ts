@@ -291,12 +291,6 @@ export interface DataSourceModalOpenPayload {
   /** Default purpose for a new connection created from a source/target workflow. */
   defaultUsage?: 'SOURCE' | 'SINK';
   /**
-   * 数据源管理页对用户隐藏目标端用途；任务配置等内部入口可不传，仍允许选 SINK。
-   * 编辑时保留库内已有 sinkEnabled，避免误清后台目标端配置。
-   */
-  hideSinkUsage?: boolean;
-
-  /**
    * 是否隐藏“上一步”按钮。
    * 从任务配置页创建来源/去向数据源时建议为 true。
    */
@@ -338,6 +332,7 @@ export interface DynamicDataSourceFormProps {
   configForm: FormInstance;
   operateType: DataSourceOperateType;
   onManageMasterData?: () => void;
+  masterDataRefreshKey?: number;
   /** 编辑模式下的初始配置数据 */
   initialConfig?: Record<string, unknown>;
   /** Render only connector fields when a page owns the base metadata. */
@@ -350,8 +345,8 @@ export interface DynamicDataSourceFormProps {
   savedSecretFields?: string[];
   defaultUsage?: 'SOURCE' | 'SINK';
   usageOnly?: boolean;
-  /** 隐藏「目标端」用途选项（数据源管理页对用户不可见） */
-  hideSinkUsage?: boolean;
+  /** 专用向导预先指定的去向类型。 */
+  pinnedSinkDbType?: string;
 }
 
 export interface DataSourceOptionItem {

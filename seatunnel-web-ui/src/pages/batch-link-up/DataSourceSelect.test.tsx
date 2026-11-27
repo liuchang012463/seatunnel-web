@@ -4,6 +4,7 @@ import {
   generateRealtimeSourceOptions,
   generateSourceDataSourceOptions,
   generateTaskTargetDataSourceOptions,
+  withCurrentDataSourceType,
 } from './DataSourceSelect';
 
 describe('datasource capability options', () => {
@@ -17,6 +18,16 @@ describe('datasource capability options', () => {
       'ZEONEDB',
       'VASTBASE',
     ]);
+  });
+
+  it('keeps a configured historical type labelled without re-opening it for new selections', () => {
+    const choices = generateTaskTargetDataSourceOptions();
+    const hydrated = withCurrentDataSourceType(choices, 'POSTGRE_SQL');
+    expect(hydrated.at(-1)).toMatchObject({
+      value: 'POSTGRE_SQL', rawLabel: 'PostgreSQL', disabled: true, connectorType: 'Jdbc',
+    });
+    expect(choices).toHaveLength(2);
+    expect(withCurrentDataSourceType(choices, 'ZEONEDB')).toBe(choices);
   });
 
   it('shows HTTP only on supported source sides', () => {

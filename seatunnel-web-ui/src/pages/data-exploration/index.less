@@ -1540,3 +1540,38 @@
   }
 }
 
+
+.exploration-inventory-strip {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--st-color-border);
+  border-radius: var(--st-radius-md);
+  background: var(--st-color-bg-panel);
+  color: var(--st-color-text-secondary);
+
+  > span { display: flex; align-items: baseline; gap: 8px; }
+  strong { color: var(--st-color-text-primary); font-variant-numeric: tabular-nums; }
+}
+
+.exploration-overview-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  > .ant-input-affix-wrapper { width: auto; flex: 1 1 156px; }
+  > .ant-select { min-width: 132px; flex: 1 1 132px; }
+}
+
+.exploration-overview-refresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}

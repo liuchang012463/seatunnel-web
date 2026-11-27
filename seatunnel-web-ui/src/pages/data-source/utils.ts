@@ -1,4 +1,4 @@
-import { DATA_SOURCE_REGISTRY, supportsDataSourceUsage } from './dataSourceRegistry';
+import { DATA_SOURCE_REGISTRY, supportsManagedDataSourceUsage } from './dataSourceRegistry';
 import type { DataSourceConnectionFormValues, DataSourceFormValues, DataSourceRecord } from './types';
 
 export function filterDataSourceList(list: DataSourceRecord[], keyword: string): DataSourceRecord[] {
@@ -36,7 +36,7 @@ export function buildSubmitPayload(
   basicValues: DataSourceFormValues,
   connectionValues: DataSourceConnectionFormValues,
   previousUsage?: { sourceEnabled?: boolean; sinkEnabled?: boolean },
-  options?: { preserveExistingSink?: boolean },
+  pinnedSinkDbType?: string,
 ) {
   // `unitId` is only used to populate the cascading selector. The server's
   // canonical ownership key is `businessSystemId`; the old free-text
@@ -49,15 +49,13 @@ export function buildSubmitPayload(
   } = basicValues as DataSourceFormValues & { dataSourceUnit?: string };
 
   const connector = DATA_SOURCE_REGISTRY.find((item) => item.dbType === dbType);
-  const sourceEnabled = !supportsDataSourceUsage(connector, 'SOURCE')
+  const sourceEnabled = !supportsManagedDataSourceUsage(connector, 'SOURCE')
     ? Boolean(previousUsage?.sourceEnabled)
     : usages.includes('SOURCE');
-  // 管理页隐藏目标端时：创建一律不写 sink；编辑保留后台已有 sinkEnabled，避免把目标端配置清掉
-  const sinkEnabled = options?.preserveExistingSink
-    ? Boolean(previousUsage?.sinkEnabled)
-    : !supportsDataSourceUsage(connector, 'SINK')
-      ? Boolean(previousUsage?.sinkEnabled)
-      : usages.includes('SINK');
+  // 关闭扩展范围时，仍保留已有连接的目标端能力，不在编辑基本信息时误删。
+  const sinkEnabled = supportsManagedDataSourceUsage(connector, 'SINK', pinnedSinkDbType)
+    ? usages.includes('SINK')
+    : Boolean(previousUsage?.sinkEnabled);
 
   return {
     dbType,

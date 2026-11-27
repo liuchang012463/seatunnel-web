@@ -6,7 +6,7 @@ import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Select, Swi
 import TextArea from 'antd/es/input/TextArea';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import DatabaseIcons from '../../icon/DatabaseIcons';
-import { DATA_SOURCE_REGISTRY, supportsDataSourceUsage } from '../../dataSourceRegistry';
+import { DATA_SOURCE_REGISTRY, supportsManagedDataSourceUsage } from '../../dataSourceRegistry';
 import { DataSourceOperateType, DynamicDataSourceFormProps } from '../../types';
 import DataSourceUnitSelect from '../DataSourceUnitSelect';
 import CustomKVList from './components/CustomKVList';
@@ -51,8 +51,9 @@ const DynamicDataSourceForm: React.FC<DynamicDataSourceFormProps> = ({
   configuredSecretFields = EMPTY_CONFIGURED_SECRET_FIELDS,
   savedSecretFields = EMPTY_SAVED_SECRET_FIELDS,
   defaultUsage,
+  pinnedSinkDbType,
   usageOnly = false,
-  hideSinkUsage = false,
+  masterDataRefreshKey,
 }) => {
   const intl = useIntl();
 
@@ -86,32 +87,22 @@ const DynamicDataSourceForm: React.FC<DynamicDataSourceFormProps> = ({
 
     if (isEmptyValue(current?.usages)) {
       const connector = DATA_SOURCE_REGISTRY.find((item) => item.dbType === dbType);
-      const supportedUsages = (['SOURCE', 'SINK'] as const).filter((usage) => {
-        if (hideSinkUsage && usage === 'SINK') return false;
-        return supportsDataSourceUsage(connector, usage);
-      });
-      // 管理页对用户隐藏目标端：新建默认仅源端
-      if (hideSinkUsage) {
-        patch.usages = supportsDataSourceUsage(connector, 'SOURCE') ? ['SOURCE'] : supportedUsages;
-      } else {
-        patch.usages = defaultUsage
-          ? supportedUsages.includes(defaultUsage) ? [defaultUsage] : supportedUsages
-          : supportedUsages;
-      }
+      const supportedUsages = (['SOURCE', 'SINK'] as const)
+        .filter((usage) => supportsManagedDataSourceUsage(connector, usage, pinnedSinkDbType));
+      patch.usages = defaultUsage && supportedUsages.includes(defaultUsage)
+        ? [defaultUsage]
+        : supportedUsages;
     }
 
     if (Object.keys(patch).length) {
       form.setFieldsValue(patch);
     }
-  }, [hideBaseFields, operateType, form, dbType, defaultUsage, hideSinkUsage]);
+  }, [hideBaseFields, operateType, form, dbType, defaultUsage, pinnedSinkDbType]);
 
   const usageOptions = (() => {
     const connector = DATA_SOURCE_REGISTRY.find((item) => item.dbType === dbType);
     return (['SOURCE', 'SINK'] as const)
-      .filter((usage) => {
-        if (hideSinkUsage && usage === 'SINK') return false;
-        return supportsDataSourceUsage(connector, usage);
-      })
+      .filter((usage) => supportsManagedDataSourceUsage(connector, usage, pinnedSinkDbType))
       .map((usage) => ({ label: usage === 'SOURCE' ? '源端' : '目标端', value: usage }));
   })();
 
@@ -449,9 +440,7 @@ const renderFieldLabel = (field: any): React.ReactNode => {
         <div className="mb-5">
           <h3 className={sectionTitleClass}>连接用途</h3>
           <p className={sectionDescClass}>
-            {hideSinkUsage
-              ? '此连接按源端用途管理；目标端由后台配置，用户侧不可见。'
-              : '调整此连接可用于源端或目标端。已被任务使用的用途不能移除。'}
+            调整此连接可用于源端或目标端。已被任务使用的用途不能移除。
           </p>
         </div>
         <Form form={form} layout="vertical">
@@ -524,30 +513,24 @@ const renderFieldLabel = (field: any): React.ReactNode => {
               />
             </Form.Item>
 
-            {hideSinkUsage ? (
-              <Form.Item name="usages" hidden>
-                <Checkbox.Group options={usageOptions} />
-              </Form.Item>
-            ) : (
-              <Form.Item
-                label="连接用途"
-                name="usages"
-                rules={[{
-                  validator: (_, value) => value?.length
-                    ? Promise.resolve()
-                    : Promise.reject(new Error('至少选择一个连接用途')),
-                }]}
-              >
-                <Checkbox.Group options={usageOptions} />
-              </Form.Item>
-            )}
+            <Form.Item
+              label="连接用途"
+              name="usages"
+              rules={[{
+                validator: (_, value) => value?.length
+                  ? Promise.resolve()
+                  : Promise.reject(new Error('至少选择一个连接用途')),
+              }]}
+            >
+              <Checkbox.Group options={usageOptions} />
+            </Form.Item>
 
             {/* Environment is not shown; create defaults to DEVELOP, edit keeps existing. */}
             <Form.Item name="environment" hidden>
               <Input type="hidden" />
             </Form.Item>
 
-            <DataSourceUnitSelect form={form} onManageMasterData={onManageMasterData} />
+            <DataSourceUnitSelect form={form} onManageMasterData={onManageMasterData} refreshKey={masterDataRefreshKey} />
 
             <Form.Item
               label={intl.formatMessage({

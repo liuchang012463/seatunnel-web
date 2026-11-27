@@ -705,7 +705,15 @@
   margin-bottom: 12px;
 
   .datasource-search-bar {
+    flex: 1 1 auto;
+    min-width: 0;
     margin-bottom: 0;
+  }
+
+  .datasource-toolbar-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
   }
 
   .datasource-create-button {
@@ -745,15 +753,14 @@
 }
 
 .datasource-search-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(165px, 1.55fr) repeat(3, minmax(118px, 1fr));
+  gap: 8px;
   align-items: center;
 }
 
 .datasource-search-control {
-  width: 520px;
-  flex: 0 0 520px;
+  width: 100%;
   color: var(--st-color-text-primary);
   background: var(--st-color-bg-control);
   border-color: var(--st-color-border);
@@ -775,8 +782,8 @@
 }
 
 .datasource-filter-select {
-  width: 200px;
-  flex: 0 0 200px;
+  width: 100%;
+  min-width: 0;
 }
 
 .datasource-search-control-icon {
@@ -883,6 +890,14 @@
   line-height: 22px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.datasource-card-owner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-block: 4px;
+  color: var(--st-color-text-muted);
 }
 
 .datasource-card-status {

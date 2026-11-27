@@ -5,6 +5,7 @@ import {
   DEFAULT_TASK_TARGET_DATASOURCE_TYPE,
   PLANNED_DATA_SOURCE_CATEGORIES,
   TASK_TARGET_DB_TYPES,
+  availableTargetDataSourceTypes,
   filterDataSourceTypesByUsage,
   getDataSourceCategory,
   groupDataSourcesByCategory,
@@ -29,6 +30,13 @@ describe('dataSourceRegistry', () => {
         .map((item) => item.dbType)
         .slice(0, 3),
     ).toEqual(['DAMENG', 'KINGBASE', 'VASTBASE']);
+  });
+
+  it('uses the accepted scope by default and all explicitly writable types when enabled', () => {
+    expect(availableTargetDataSourceTypes().map((item) => item.dbType)).toEqual(['ZEONEDB', 'VASTBASE']);
+    expect(availableTargetDataSourceTypes(true).map((item) => item.dbType)).toEqual(
+      DATA_SOURCE_REGISTRY.filter((item) => item.sink === true).map((item) => item.dbType),
+    );
   });
 
   it('maps HTTP and known datasource types to their categories', () => {

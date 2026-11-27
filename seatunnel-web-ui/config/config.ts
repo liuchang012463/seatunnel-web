@@ -32,6 +32,7 @@ export default defineConfig({
   // 路由在 Node 配置期读取，菜单在浏览器读取，二者使用同一个构建开关。
   define: {
     'process.env.UMI_APP_SHOW_PLANNED_FEATURES': process.env.UMI_APP_SHOW_PLANNED_FEATURES ?? 'false',
+    'process.env.UMI_APP_ENABLE_ALL_TARGET_DATASOURCES': process.env.UMI_APP_ENABLE_ALL_TARGET_DATASOURCES ?? 'false',
   },
 
   /**

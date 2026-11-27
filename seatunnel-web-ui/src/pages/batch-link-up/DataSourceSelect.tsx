@@ -3,7 +3,7 @@ import { Select } from 'antd';
 import React from 'react';
 import {
   DATA_SOURCE_REGISTRY,
-  TASK_TARGET_DB_TYPES,
+  availableTargetDataSourceTypes,
 } from '../data-source/dataSourceRegistry';
 import DatabaseIcons from '../data-source/icon/DatabaseIcons';
 import './index.less';
@@ -13,6 +13,7 @@ export interface DataSourceType {
   label: React.ReactNode;
   rawLabel?: string;
   icon?: React.ReactNode;
+  disabled?: boolean;
   connectorType?: string;
   pluginName?: string;
   sourceManaged?: boolean;
@@ -61,12 +62,16 @@ export const generateOfflineSourceDataSourceOptions = (): DataSourceType[] => [
 export const generateDataSourceOptions = (): DataSourceType[] =>
   taskRegistry().filter((item) => item.sink).map(toOption);
 
-/** 引接任务基础配置「去向」：仅 ZeoneDB-D、海量。 */
-export const generateTaskTargetDataSourceOptions = (): DataSourceType[] => {
-  // 按去向配置顺序生成，避免来源注册表的排序改变默认展示。
-  return TASK_TARGET_DB_TYPES.flatMap((dbType) =>
-    taskRegistry().filter((item) => item.sink && item.dbType === dbType).map(toOption),
-  );};
+/** 任务去向与数据源管理共用同一范围。 */
+export const generateTaskTargetDataSourceOptions = (): DataSourceType[] =>
+  availableTargetDataSourceTypes().filter((item) => item.taskSelector).map(toOption);
+
+/** 保留历史任务的当前类型回显，但不把它加入可新选的范围。 */
+export function withCurrentDataSourceType(options: DataSourceType[], dbType?: string): DataSourceType[] {
+  if (!dbType || options.some((option) => option.value === dbType)) return options;
+  const registered = DATA_SOURCE_REGISTRY.find((item) => item.dbType === dbType.toUpperCase());
+  return registered ? [...options, { ...toOption(registered), value: dbType, disabled: true }] : options;
+}
 
 export const generateCDCDataSourceOptions = (): DataSourceType[] => [
   {
@@ -135,7 +140,7 @@ export const DataSourceSelect: React.FC<DataSourceSelectProps> = ({
         .toLowerCase()
         .includes(input.toLowerCase())
     }
-    options={dataSourceOptions}
+    options={withCurrentDataSourceType(dataSourceOptions, value?.dbType)}
   />
 );
 

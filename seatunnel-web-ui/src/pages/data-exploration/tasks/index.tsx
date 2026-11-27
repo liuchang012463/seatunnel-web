@@ -2,17 +2,17 @@ import {
   ApartmentOutlined,
   ClockCircleOutlined,
   ExperimentOutlined,
-  EyeOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
+  MoreOutlined,
   SearchOutlined,
-  SyncOutlined,
 } from '@ant-design/icons';
-import { history } from '@umijs/max';
+import { history, useLocation } from '@umijs/max';
 import {
   Alert,
   Button,
   Card,
+  Dropdown,
   Input,
   Modal,
   Pagination,
@@ -28,6 +28,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DATA_SOURCE_STATUS_OPTIONS } from '@/pages/data-source/constants';
 import {
   fetchBusinessSystemOptions,
+  fetchDataInventorySummary,
   fetchDataSourceMetadataDatabases,
   fetchDataSourceMetadataSchemas,
   fetchDataSourceMetadataStatus,
@@ -41,6 +42,7 @@ import {
 } from '@/pages/data-source/service';
 import type {
   BusinessSystemOption,
+  DataInventorySummary,
   DataSourceLifecycleStatus,
   DataSourcePageParams,
   DataSourceRecord,
@@ -49,6 +51,9 @@ import type {
   PaginationInfo,
 } from '@/pages/data-source/types';
 import { withTimeout } from '@/utils/withTimeout';
+import { withLayoutPrefix } from '@/utils/iframeLayout';
+import { dataSourceTypeLabel } from '@/pages/data-source/dataSourceRegistry';
+import { formatDataSize } from '@/pages/data-source/metricFormat';
 import {
   DEFAULT_EXPLORATION_TASK_CATEGORY,
   EXPLORATION_TASK_CATEGORIES,
@@ -151,13 +156,19 @@ function scanActionState(record: DataSourceRecord) {
 }
 
 const DataExplorationTasksPage: React.FC = () => {
+  const location = useLocation();
+  const [summary, setSummary] = useState<DataInventorySummary>();
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState(false);
+  const summaryRequest = useRef(0);
+  const listRequest = useRef(0);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string>();
   const [records, setRecords] = useState<DataSourceRecord[]>([]);
   const [pagination, setPagination] = useState<PaginationInfo>(DEFAULT_PAGINATION);
   const [keyword, setKeyword] = useState('');
-  const [unitId, setUnitId] = useState<string>();
-  const [businessSystemId, setBusinessSystemId] = useState<string>();
+  const [unitId, setUnitId] = useState<string | undefined>(() => new URLSearchParams(location.search).get('unitId') || undefined);
+  const [businessSystemId, setBusinessSystemId] = useState<string | undefined>(() => new URLSearchParams(location.search).get('businessSystemId') || undefined);
   const [status, setStatus] = useState<DataSourceLifecycleStatus>();
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
   const [businessSystemOptions, setBusinessSystemOptions] = useState<BusinessSystemOption[]>([]);
@@ -212,7 +223,28 @@ const DataExplorationTasksPage: React.FC = () => {
     }
   }, []);
 
+  const loadSummary = useCallback(async () => {
+    const sequence = ++summaryRequest.current;
+    setSummaryLoading(true);
+    setSummaryError(false);
+    try {
+      const response = await fetchDataInventorySummary({ unitId, businessSystemId });
+      if (response.code !== 0 || !response.data) throw new Error('探查底数读取失败');
+      if (sequence === summaryRequest.current) setSummary(response.data);
+    } catch (error) {
+      if (sequence !== summaryRequest.current) return;
+      setSummary(undefined);
+      setSummaryError(true);
+      console.warn('[data-exploration] 探查底数读取失败', error instanceof Error ? error.name : 'UnknownError');
+    } finally {
+      if (sequence === summaryRequest.current) setSummaryLoading(false);
+    }
+  }, [unitId, businessSystemId]);
+
+  useEffect(() => { void loadSummary(); }, [loadSummary]);
+
   const load = useCallback(async () => {
+    const sequence = ++listRequest.current;
     setLoading(true);
     setListError(undefined);
     const params: DataSourcePageParams = {
@@ -234,15 +266,17 @@ const DataExplorationTasksPage: React.FC = () => {
       if (response.code !== 0) {
         throw new Error(response.message || '探查任务列表暂不可用');
       }
+      if (sequence !== listRequest.current) return;
       const page = normalizeDataSourcePageResult(response.data);
       setRecords(page.bizData);
       setPagination(page.pagination);
     } catch (error: any) {
+      if (sequence !== listRequest.current) return;
       setRecords([]);
       setPagination((current) => ({ ...current, total: 0 }));
       setListError(errorMessage(error, '探查任务列表暂不可用，请稍后重试'));
     } finally {
-      setLoading(false);
+      if (sequence === listRequest.current) setLoading(false);
     }
   }, [businessSystemId, category, keyword, pagination.pageNo, pagination.pageSize, selectedCategory.dbTypes, status, unitId]);
 
@@ -714,7 +748,7 @@ const DataExplorationTasksPage: React.FC = () => {
       render: (_, record) => (
         <div className="min-w-0">
           <div className="truncate font-medium" title={record.name}>{record.name || '-'}</div>
-          <div className="truncate text-sm text-[var(--st-color-text-muted)]">{record.dbType || '-'}</div>
+          <div className="truncate text-sm text-[var(--st-color-text-muted)]">{dataSourceTypeLabel(record.dbType)}</div>
         </div>
       ),
     },
@@ -776,7 +810,8 @@ const DataExplorationTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: 520,
+      width: 242,
+      fixed: 'right',
       render: (_, record) => {
         const scanAction = scanActionState(record);
         const unavailableReason = metadataUnavailableReason(record);
@@ -786,82 +821,87 @@ const DataExplorationTasksPage: React.FC = () => {
           || record.sampleStatus === 'RUNNING';
         const scanPending = scanningIds[String(record.id)] !== undefined;
         return (
-          <Space size={4} wrap={false} className="exploration-task-actions">
+          <Space size={2} wrap={false} className="exploration-task-actions">
             <Button
               type="link"
-              icon={<SyncOutlined />}
+              onClick={() => {
+                const query = new URLSearchParams({ dataSourceId: String(record.id) });
+                if (record.dbType) query.set('dbType', record.dbType);
+                query.set('returnTo', `/data-exploration/overview${location.search}`);
+                history.push(withLayoutPrefix(`/data-exploration/results?${query.toString()}`, location.pathname));
+              }}
+            >
+              查看结果
+            </Button>
+            <Button
+              type="link"
               disabled={scanAction.disabled || scanPending}
               title={scanPending ? '元数据扫描正在执行' : scanAction.title}
               onClick={() => void triggerScan(record)}
             >
               {scanPending ? '扫描中' : scanAction.label}
             </Button>
-            {record.sampleDataSupported && (
-              <Button
-                type="link"
-                icon={<ExperimentOutlined />}
-                disabled={Boolean(unavailableReason) || sampleRunning}
-                title={sampleRunning ? '样例采集正在运行' : unavailableReason}
-                onClick={() => void triggerSampleCollection(record)}
-              >
-                {sampleRunning ? '采集中' : '样例采集'}
-              </Button>
-            )}
-            {record.profilerSupported && (
-              <Button
-                type="link"
-                icon={<PlayCircleOutlined />}
-                disabled={Boolean(unavailableReason) || profileRunning}
-                title={profileRunning ? '指标统计正在运行' : unavailableReason}
-                onClick={() => void openExplore(record)}
-              >
-                {profileRunning ? '统计中' : unavailableReason ? '暂不可用' : '开始指标统计'}
-              </Button>
-            )}
-            <Button type="link" icon={<ClockCircleOutlined />} onClick={() => void showRuns(record)}>
-              运行记录
-            </Button>
-            <Button
-              type="link"
-              icon={<EyeOutlined />}
-              onClick={() => {
-                const query = new URLSearchParams({ dataSourceId: String(record.id) });
-                if (record.dbType) query.set('dbType', record.dbType);
-                history.push(`/data-exploration/results?${query.toString()}`);
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  ...(record.sampleDataSupported ? [{
+                    key: 'sample',
+                    icon: <ExperimentOutlined />,
+                    label: <span title={unavailableReason}>{sampleRunning ? '采集中' : '样例采集'}</span>,
+                    disabled: Boolean(unavailableReason) || sampleRunning,
+                    onClick: () => void triggerSampleCollection(record),
+                  }] : []),
+                  ...(record.profilerSupported ? [{
+                    key: 'profile',
+                    icon: <PlayCircleOutlined />,
+                    label: <span title={unavailableReason}>{profileRunning ? '统计中' : '指标统计'}</span>,
+                    disabled: Boolean(unavailableReason) || profileRunning,
+                    onClick: () => void openExplore(record),
+                  }] : []),
+                  { key: 'runs', icon: <ClockCircleOutlined />, label: '运行记录', onClick: () => void showRuns(record) },
+                ],
               }}
             >
-              查看结果
-            </Button>
+              <Button type="text" icon={<MoreOutlined />} aria-label={`更多探查操作 ${record.name || ''}`}>
+                更多
+              </Button>
+            </Dropdown>
           </Space>
         );
       },
     },
-  ], [load, scanningIds, trackingSamples]);
+  ], [load, location.pathname, location.search, scanningIds, trackingSamples]);
 
   return (
     <div className="data-exploration-page data-exploration-tasks flex h-full min-h-0 flex-col overflow-hidden px-6 py-5">
-      {/* <Alert
-        className="exploration-task-schedule-hint mt-3"
-        type="info"
-        showIcon
-        message="Metadata、Profiler 和 AutoClassification 三个 agent 由系统自动调度。新建数据源会自动进行首次扫描；扫描完成后可按需统计指标或采集样例。"
-      /> */}
+      <div className="exploration-inventory-strip" aria-label="当前单位与业务系统范围底数" aria-busy={summaryLoading}>
+        {[
+          ['数据源', summary?.dataSourceCount],
+          ['数据库', summary?.databaseCount],
+          ['数据表', summary?.tableCount],
+          ['已探查表', summary?.profiledTableCount],
+          ['已统计行数', summary?.knownRowCount],
+          ['已统计体积', summary ? formatDataSize(summary.knownSizeInByte) : undefined],
+        ].map(([label, value]) => (
+          <span key={label}><span>{label}</span><strong>{value?.toLocaleString('zh-CN') ?? '—'}</strong></span>
+        ))}
+        {summaryError && <span role="status">底数暂不可用</span>}
+      </div>
 
       <Card className="exploration-panel exploration-filter-panel" size="small">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="exploration-overview-filters">
           <Input
             allowClear
             prefix={<SearchOutlined />}
             placeholder="搜索数据源名称"
             value={keyword}
-            className="w-[240px]"
             onChange={(event) => {
               setKeyword(event.target.value);
               resetPage();
             }}
           />
           <Select
-            className="w-[190px]"
             value={category}
             options={EXPLORATION_TASK_CATEGORIES.map((item) => ({
               label: item.label,
@@ -877,7 +917,6 @@ const DataExplorationTasksPage: React.FC = () => {
             showSearch
             optionFilterProp="label"
             placeholder="全部单位"
-            className="w-[190px]"
             value={unitId}
             options={unitOptions.map((item) => ({
               label: item.unitName,
@@ -895,7 +934,6 @@ const DataExplorationTasksPage: React.FC = () => {
             optionFilterProp="label"
             placeholder={unitId ? '全部业务系统' : '请先选择单位'}
             disabled={!unitId}
-            className="w-[210px]"
             value={businessSystemId}
             options={businessSystemOptions.map((item) => ({
               label: item.systemName,
@@ -909,7 +947,6 @@ const DataExplorationTasksPage: React.FC = () => {
           <Select
             allowClear
             placeholder="全部生命周期状态"
-            className="w-[190px]"
             value={status}
             options={DATA_SOURCE_STATUS_OPTIONS}
             onChange={(value) => {
@@ -917,9 +954,9 @@ const DataExplorationTasksPage: React.FC = () => {
               resetPage();
             }}
           />
-          <div className="ml-auto flex items-center gap-3">
+          <div className="exploration-overview-refresh">
             <span className="text-sm text-[var(--st-color-text-muted)]">共 {pagination.total} 个数据源</span>
-            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
+            <Button icon={<ReloadOutlined aria-hidden />} loading={loading || summaryLoading} onClick={() => void Promise.all([load(), loadSummary()])}>
               刷新
             </Button>
           </div>
@@ -956,7 +993,7 @@ const DataExplorationTasksPage: React.FC = () => {
             columns={columns}
             dataSource={records}
             pagination={false}
-            scroll={{ x: '100%' }}
+            scroll={{ x: 1030 }}
             tableLayout="fixed"
             locale={{ emptyText: listError ? '请重试加载列表' : '暂无符合条件的数据源' }}
           />

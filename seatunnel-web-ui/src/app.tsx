@@ -135,6 +135,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
       const currentBusinessPath = stripLayoutPrefix(currentPath);
       const isCurrent = Boolean(itemPath && (currentPath === itemPath
         || (menuItemProps.path === '/lake/file-resources' && currentBusinessPath === '/sync/file-resources')));
+      const isDataSourceTab = menuItemProps.path === '/data-source'
+        && ['/data-source/source-connection', '/data-source/target-connection'].includes(currentBusinessPath);
       const isOnlineIngestionSection = menuItemProps.path === ONLINE_INGESTION_PATH
         && findOnlineIngestionTab(currentBusinessPath);
       // Always keep link semantics, including the current item: rendering the current item as a
@@ -143,7 +145,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
         <Link
           to={itemPath}
           target={menuItemProps.target}
-          aria-current={isCurrent ? 'page' : isOnlineIngestionSection ? 'location' : undefined}
+          aria-current={isCurrent ? 'page' : (isOnlineIngestionSection || isDataSourceTab) ? 'location' : undefined}
         >
           {defaultDom}
         </Link>

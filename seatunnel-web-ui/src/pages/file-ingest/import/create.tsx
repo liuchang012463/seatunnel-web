@@ -11,7 +11,7 @@ import {
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import { dataSourceCatalogApi } from '@/pages/data-source/service';
 import { uploadFileResources } from '@/pages/file-resources/service';
-import { generateDataSourceOptions, type DataSourceType } from '@/pages/batch-link-up/DataSourceSelect';
+import { generateDataSourceOptions, generateTaskTargetDataSourceOptions, type DataSourceType } from '@/pages/batch-link-up/DataSourceSelect';
 import IconRightArrow from '@/pages/batch-link-up/IconRightArrow';
 import BottomActionBar from '@/pages/batch-link-up/detail/components/BottomActionBar';
 import PageHeader from '@/pages/batch-link-up/detail/components/PageHeader';
@@ -117,7 +117,7 @@ const CreateOfflineImportPage: React.FC = () => {
   const isKingbaseDmp = importType === 'KINGBASE_DMP';
   const needsTargetDatabase = category === 'SQL' || isDatapack || isKingbaseDmp;
   const accept = isDatapack ? '.datapack' : category === 'DMP' ? '.dmp' : '.sql';
-  const defaultTargetDbType = isDatapack ? 'MYSQL' : offlineImportTargetDbType(importType);
+  const defaultTargetDbType = isDatapack ? 'ZEONEDB' : offlineImportTargetDbType(importType);
   const [targetType, setTargetType] = useState<any>(() => toTargetType(getTargetOption(defaultTargetDbType)));
   const targetDbType = isDatapack
     ? String(targetType?.dbType || defaultTargetDbType)
@@ -125,7 +125,7 @@ const CreateOfflineImportPage: React.FC = () => {
   const targetOption = useMemo(() => getTargetOption(targetDbType), [targetDbType]);
   const targetTypeChoices = useMemo(() => {
     if (!isDatapack) return [{ value: targetOption.value, label: targetOption.rawLabel || targetOption.value }];
-    return generateDataSourceOptions()
+    return generateTaskTargetDataSourceOptions()
       .filter((option) => supportsDatabaseScope(option.value))
       .map((option) => ({ value: option.value, label: option.rawLabel || option.value }));
   }, [isDatapack, targetOption]);

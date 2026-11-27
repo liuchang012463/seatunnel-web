@@ -24,13 +24,11 @@ const businessRoutes = [
   ['/data-source/source-connection', './data-source'],
   ['/data-source/target-connection', './data-source'],
   ['/data-source/master-data', './master-data'],
-  ['/data-exploration/overview', './data-exploration/overview'],
-  ['/data-exploration/tasks', './data-exploration/tasks'],
+  ['/data-exploration/overview', './data-exploration/tasks'],
   ['/data-exploration/results', './data-exploration/results'],
   ['/client', './client'],
   ['/operations/metadata-engine', './operations/metadata-engine'],
   ['/operations/unified-users', './operations/unified-users'],
-  ['/resources/data-discovery', './data-exploration/overview'],
   [ONLINE_INGESTION_PATH, './batch-link-up'],
   ['/sync/batch-link-up', './batch-link-up'],
   ['/sync/file-ingest', './file-ingest'],
@@ -58,6 +56,9 @@ const businessRoutes = [
       : []),
   ],
   hideInMenu: true,
+  ...(path === '/data-source/source-connection' || path === '/data-source/target-connection'
+    ? { parentKeys: ['/data-source'] }
+    : {}),
 }));
 
 const hiddenRoutes = [
@@ -101,6 +102,11 @@ const hiddenRoutes = [
 const framedRoutes = [
   ...businessRoutes,
   ...hiddenRoutes,
+  ...['/data-exploration/tasks', '/resources/data-discovery'].map((path) => ({
+    path,
+    component: './data-exploration/OverviewRedirect',
+    hideInMenu: true,
+  })),
   {
     path: '/sync/file-resources',
     component: './file-resources',

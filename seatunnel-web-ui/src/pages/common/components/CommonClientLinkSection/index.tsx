@@ -7,8 +7,9 @@ import {
   DataSourceOperateType,
 } from "@/pages/data-source/types";
 import {
-  generateDataSourceOptions,
+  generateTaskTargetDataSourceOptions,
   generateSourceDataSourceOptions,
+  withCurrentDataSourceType,
 } from "@/pages/batch-link-up/DataSourceSelect";
 import {
   CheckCircleOutlined,
@@ -492,8 +493,8 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
     [customSourceTypeOptions],
   );
   const targetDataSourceTypeOptions = useMemo(
-    () => customTargetTypeOptions ?? generateDataSourceOptions(),
-    [customTargetTypeOptions],
+    () => withCurrentDataSourceType(customTargetTypeOptions ?? generateTaskTargetDataSourceOptions(), targetType?.dbType),
+    [customTargetTypeOptions, targetType?.dbType],
   );
 
   const [sourceDataSources, setSourceDataSources] = useState<any[]>([]);

@@ -50,3 +50,14 @@ describe('data-source submit payload', () => {
     expect(prod.environment).toBe('PROD');
   });
 });
+
+it.each(['FTP', 'SFTP', 'S3', 'MINIO', 'DAMENG', 'KINGBASE'])('permits %s as the pinned target of a dedicated workflow only', (dbType) => {
+  const values = { name: '验收数据源', environment: 'DEVELOP', usages: ['SINK' as const] };
+  expect(buildSubmitPayload(dbType, values, {}).sinkEnabled).toBe(false);
+  expect(buildSubmitPayload(dbType, values, {}, undefined, dbType).sinkEnabled).toBe(true);
+  expect(buildSubmitPayload(dbType, values, {}, undefined, 'POSTGRE_SQL').sinkEnabled).toBe(false);
+});
+
+it('does not permit a pinned workflow to mark a source-only connector as writable', () => {
+  expect(buildSubmitPayload('HTTP', { name: '来源', environment: 'DEVELOP', usages: ['SINK'] }, {}, undefined, 'HTTP').sinkEnabled).toBe(false);
+});

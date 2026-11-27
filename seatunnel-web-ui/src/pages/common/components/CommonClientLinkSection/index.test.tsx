@@ -7,9 +7,11 @@ jest.mock('@/pages/client/components/AddClientModal', () => () => null);
 jest.mock('@/pages/data-source/components/AddOrEditDataSourceModal', () => ({
   __esModule: true, default: jest.requireActual('react').forwardRef(() => null),
 }));
+jest.mock('@/pages/data-source/icon/DatabaseIcons', () => () => null);
 jest.mock('@/pages/data-source/service', () => ({ fetchDataSourceOptions: jest.fn() }));
 jest.mock('@/pages/batch-link-up/DataSourceSelect', () => ({
-  generateDataSourceOptions: () => [{ label: 'MySQL', value: 'MYSQL' }],
+  ...jest.requireActual('@/pages/batch-link-up/DataSourceSelect'),
+  generateTaskTargetDataSourceOptions: () => [{ label: 'MySQL', value: 'MYSQL' }],
   generateSourceDataSourceOptions: () => [{ label: 'MySQL', value: 'MYSQL' }],
 }));
 
@@ -29,7 +31,7 @@ test('keeps both prefilled endpoint ids while their options load asynchronously'
     return React.createElement(React.Fragment, null,
       React.createElement('output', { 'data-testid': 'selection' }, `${source}/${target}`),
       React.createElement(CommonClientLinkSection, {
-        activeStep: 'client', sourceType: { dbType: 'MYSQL' }, targetType: { dbType: 'MYSQL' },
+        activeStep: 'client', sourceType: { dbType: 'MYSQL' }, targetType: { dbType: 'POSTGRE_SQL' },
         sourceLabel: '来源', targetLabel: '去向', clientId: undefined, setClientId: noop,
         handleSourceChange: noop, handleTargetChange: noop,
         sourceDataSourceId: source, targetDataSourceId: target,
@@ -46,5 +48,6 @@ test('keeps both prefilled endpoint ids while their options load asynchronously'
   });
   await waitFor(() => expect(screen.getByText('入湖来源', { selector: '.ant-select-selection-item' })).toBeTruthy());
   expect(screen.getByText('入湖去向', { selector: '.ant-select-selection-item' })).toBeTruthy();
+  expect(screen.getByText('PostgreSQL')).toBeTruthy();
   expect(screen.getByTestId('selection').textContent).toBe('2/4');
 });

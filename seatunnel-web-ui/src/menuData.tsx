@@ -13,7 +13,6 @@ import {
   FileAddOutlined,
   FolderOpenOutlined,
   LinkOutlined,
-  OrderedListOutlined,
   ProjectOutlined,
   ReadOutlined,
   SafetyCertificateOutlined,
@@ -55,8 +54,7 @@ export const menuData: MenuDataItem[] = [
     name: '数据探查',
     icon: <SearchOutlined />,
     children: [
-      { path: '/data-exploration/overview', name: '探查概览', icon: <BarChartOutlined /> },
-      { path: '/data-exploration/tasks', name: '探查任务配置', icon: <OrderedListOutlined /> },
+      { path: '/data-exploration/overview', name: '探查总览与任务', icon: <BarChartOutlined /> },
       { path: '/data-exploration/results', name: '探查结果展示', icon: <TableOutlined /> },
     ],
   },

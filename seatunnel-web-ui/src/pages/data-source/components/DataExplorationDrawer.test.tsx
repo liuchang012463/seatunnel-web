@@ -49,25 +49,27 @@ it('opens column definitions first and keeps wide sample fields readable', async
   const { container } = render(React.createElement(DataExplorationDrawer, {
     inline: true, open: true, dataSourceId: '42', onClose: () => {},
   }));
-  // 单击仅定位 ER 图，双击才打开列定义和样本 Tab。
+  // 表名一次点击打开详情，关系图仍可从独立页签进入。
   await waitFor(() => expect(service.fetchDataExplorationTables).toHaveBeenCalled());
   const orders = await screen.findByRole('button', { name: /orders/ });
   fireEvent.click(orders);
-  expect(orders.classList.contains('is-highlighted')).toBe(true);
-  expect(screen.queryByRole('tab', { name: /列/ })).toBeNull();
-  fireEvent.doubleClick(orders);
-  const columnsTab = await screen.findByRole('tab', { name: /列/ });
+  expect(orders.classList.contains('is-selected')).toBe(true);
+  const columnsTab = await screen.findByRole('tab', { name: '字段结构' });
   expect(columnsTab.getAttribute('aria-selected')).toBe('true');
   expect(service.previewDataExplorationTable).not.toHaveBeenCalled();
+  const er = screen.getByRole('tab', { name: '表关系（ER 图）' });
+  fireEvent.click(er);
+  expect(er.getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(screen.getByRole('tab', { name: '表详情' }));
 
-  fireEvent.click(screen.getByRole('tab', { name: /样本数据/ }));
+  fireEvent.click(screen.getByRole('tab', { name: '数据样本' }));
   expect(await screen.findByText('the last field value')).toBeTruthy();
   expect(screen.getAllByTitle('VARCHAR(255)').length).toBeGreaterThan(0);
-  const sampleTable = container.querySelector('.ant-tabs-tabpane-active .ant-table-body table') as HTMLElement;
+  const sampleTable = container.querySelector('.exploration-drawer__tabs .ant-tabs-tabpane-active .ant-table-body table') as HTMLElement;
   expect(sampleTable.style.width).toBe('2880px');
 
-  fireEvent.doubleClick(screen.getByRole('button', { name: /customers/ }));
-  await waitFor(() => expect(screen.getByRole('tab', { name: /列/ }).getAttribute('aria-selected')).toBe('true'));
+  fireEvent.click(screen.getByRole('button', { name: /customers/ }));
+  await waitFor(() => expect(screen.getByRole('tab', { name: '字段结构' }).getAttribute('aria-selected')).toBe('true'));
   expect(service.previewDataExplorationTable).toHaveBeenCalledTimes(1);
 });
 
@@ -126,13 +128,13 @@ it('shows a readable failure notice for an unsuccessful metadata completion resu
   render(React.createElement(DataExplorationDrawer, {
     inline: true, open: true, dataSourceId: '42', onClose: () => {},
   }));
-  // 双击表名打开表详情 Tab。
+  // 单击表名打开表详情。
   await waitFor(() => expect(service.fetchDataExplorationTables).toHaveBeenCalled());
-  fireEvent.doubleClick(await screen.findByRole('button', { name: /orders/ }));
-  await screen.findByRole('tab', { name: /列/ });
-  fireEvent.click(screen.getByRole('tab', { name: /样本数据/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /orders/ }));
+  await screen.findByRole('tab', { name: '字段结构' });
+  fireEvent.click(screen.getByRole('tab', { name: '数据样本' }));
   expect(await screen.findByText('sample order')).toBeTruthy();
-  fireEvent.doubleClick(screen.getByRole('button', { name: /customers/ }));
+  fireEvent.click(screen.getByRole('button', { name: /customers/ }));
   expect(await screen.findByText('详情 customers')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: /补全元数据/ }));
 

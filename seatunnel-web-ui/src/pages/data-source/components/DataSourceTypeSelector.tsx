@@ -6,7 +6,7 @@ import DatabaseIcons from '../icon/DatabaseIcons';
 import {
   DATA_SOURCE_REGISTRY,
   getConnectorTypeLabel,
-  supportsDataSourceUsage,
+  supportsManagedDataSourceUsage,
 } from '../dataSourceRegistry';
 import type { DataSourceGroup } from '../types';
 
@@ -32,7 +32,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
       ...group,
       datasourceList: group.datasourceList.filter((item) => {
         const connector = DATA_SOURCE_REGISTRY.find((entry) => entry.dbType === item.dbType);
-        return supportsDataSourceUsage(connector, defaultUsage);
+        return supportsManagedDataSourceUsage(connector, defaultUsage);
       }),
     })).filter((group) => group.datasourceList.length > 0);
   }, [dataSourceGroups, defaultUsage]);
@@ -161,7 +161,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
                       className="datasource-type-option-title truncate"
                       title={item.label}
                     >
-                      {item.label?.toUpperCase()}
+                      {item.label}
                     </div>
 
                     <div className="datasource-type-option-meta mt-1 truncate">

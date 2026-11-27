@@ -1,3 +1,5 @@
+import { ENABLE_ALL_TARGET_DATASOURCES } from '../../config/featureFlags';
+
 /**
  * 数据源分类。
  * 图数据库、时序数据库尚未接入 SeaTunnel 连接器：见 PLANNED_DATA_SOURCE_CATEGORIES。
@@ -105,6 +107,26 @@ export const DEFAULT_REALTIME_SOURCE_TYPE = {
  */
 export const TASK_TARGET_DB_TYPES = ['ZEONEDB', 'VASTBASE'] as const;
 
+export function availableTargetDataSourceTypes(
+  enableAll = ENABLE_ALL_TARGET_DATASOURCES,
+): DataSourceRegistryItem[] {
+  const writable = DATA_SOURCE_REGISTRY.filter((item) => item.sink === true);
+  if (enableAll) return writable;
+  return TASK_TARGET_DB_TYPES.flatMap((dbType) => writable.filter((item) => item.dbType === dbType));
+}
+
+export function supportsManagedDataSourceUsage(
+  item: DataSourceRegistryItem | undefined,
+  usage: DataSourceUsageRole,
+  pinnedSinkDbType?: string,
+): boolean {
+  // 专用向导可内联创建已指定协议的去向，但不扩大数据源管理页的开放范围。
+  if (usage !== 'SINK' || (pinnedSinkDbType && pinnedSinkDbType === item?.dbType)) {
+    return supportsDataSourceUsage(item, usage);
+  }
+  return availableTargetDataSourceTypes().some((type) => type.dbType === item?.dbType);
+}
+
 export const DEFAULT_TASK_TARGET_DATASOURCE_TYPE = {
   dbType: 'ZEONEDB',
   connectorType: 'Jdbc',
@@ -206,4 +228,9 @@ export function groupDataSourcesByCategory<T extends { dbType?: string }>(
     category,
     records: buckets.get(category.key) || [],
   })).filter((group) => group.records.length > 0);
+}
+
+/** 展示注册表中的产品名称，不直接输出内部枚举（如 POSTGRE_SQL）。 */
+export function dataSourceTypeLabel(dbType?: string): string {
+  return DATA_SOURCE_REGISTRY.find((item) => item.dbType === dbType)?.label || dbType || '未知类型';
 }

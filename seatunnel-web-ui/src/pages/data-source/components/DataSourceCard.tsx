@@ -1,6 +1,7 @@
 import { Dropdown } from 'antd';
 import React from 'react';
 import StatusChip from '@/components/StatusChip';
+import { dataSourceTypeLabel } from '../dataSourceRegistry';
 import DatabaseIcons from '../icon/DatabaseIcons';
 import type { DataSourceLifecycleStatus, DataSourceRecord } from '../types';
 import CatalogText from './CatalogText';
@@ -12,42 +13,28 @@ import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetE
 interface DataSourceCardProps {
   record: DataSourceRecord;
   onEdit: (record: DataSourceRecord) => void;
-  /** 管理页隐藏目标端后不再提供「编辑连接用途」 */
-  onEditUsage?: (record: DataSourceRecord) => void;
   onDelete: (record: DataSourceRecord) => void;
   onTestConnection: (record: DataSourceRecord) => void;
   onViewExploration: (record: DataSourceRecord) => void;
   onStatusChange: (record: DataSourceRecord, status: DataSourceLifecycleStatus) => void;
-  onOpenWarehouse: () => void;
 }
 
 const DataSourceCard: React.FC<DataSourceCardProps> = ({
   record,
   onEdit,
-  onEditUsage,
   onDelete,
   onTestConnection,
   onViewExploration,
   onStatusChange,
-  onOpenWarehouse,
 }) => {
   const currentStatus = record.status || 'ENABLED';
   const isRevoked = currentStatus === 'REVOKED';
   const isDeleting = isRevoked || record.metadataSyncStatus === 'DELETING';
   const nextStatus = currentStatus === 'DISABLED' ? 'ENABLED' : 'DISABLED';
   const statusActionLabel = currentStatus === 'DISABLED' ? '启用' : '停用';
-  const isSystemManaged = Boolean(record.systemManaged);
   const assetStatus = isAssetExplorationDbType(record.dbType)
     ? assetExplorationStatus(record) : undefined;
   const profileStatus = profileStatusConfig(record.profileStatus);
-
-  const handleDetail = () => {
-    if (isSystemManaged) {
-      onOpenWarehouse();
-      return;
-    }
-    onEdit(record);
-  };
 
   return (
     <div className="datasource-card">
@@ -58,29 +45,23 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
       <div className="datasource-card-body">
         <div className="datasource-card-header">
           <CatalogText text={record.name || '-'} className="datasource-card-title" multiline />
-          {isSystemManaged ? (
-            <span
-              style={{
-                flexShrink: 0,
-                fontSize: 14,
-                lineHeight: '20px',
-                color: 'var(--st-color-text-muted)',
-              }}
-            >
-              系统内置 · 只读
-            </span>
-          ) : null}
           <button
             type="button"
             className="datasource-card-detail-link"
-            disabled={isDeleting && !isSystemManaged}
-            onClick={handleDetail}
+            disabled={isDeleting}
+            onClick={() => onEdit(record)}
           >
-            {isSystemManaged ? '数据湖管理 >' : '查看详情 >'}
+            编辑
           </button>
         </div>
 
         <CatalogText text={record.jdbcUrl || '-'} className="datasource-card-jdbc-url" />
+
+        <div className="datasource-card-owner">
+          <CatalogText text={dataSourceTypeLabel(record.dbType)} />
+          <CatalogText text={record.unitName || record.dataSourceUnit || '未绑定单位'} />
+          <CatalogText text={record.businessSystemName || record.systemName || '未绑定业务系统'} />
+        </div>
 
         <div className="datasource-card-status">
           <DataSourceStatus status={record.connStatus} />
@@ -109,64 +90,44 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
             disabled={isDeleting}
             onClick={() => onViewExploration(record)}
           >
-            探查结果
+            立即探查
           </button>
 
-          {isSystemManaged ? (
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [
+                {
+                  key: 'lifecycle',
+                  label: statusActionLabel,
+                  disabled: isDeleting,
+                  onClick: () => onStatusChange(record, nextStatus),
+                },
+                {
+                  key: 'revoke',
+                  label: '注销',
+                  disabled: isDeleting || isRevoked,
+                  onClick: () => onStatusChange(record, 'REVOKED'),
+                },
+                { type: 'divider' },
+                {
+                  key: 'delete',
+                  label: '删除',
+                  danger: true,
+                  disabled: isDeleting,
+                  onClick: () => onDelete(record),
+                },
+              ],
+            }}
+          >
             <button
               type="button"
               className="datasource-card-action datasource-card-action--neutral"
-              onClick={onOpenWarehouse}
+              disabled={isDeleting}
             >
-              数据湖管理
+              更多
             </button>
-          ) : (
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  ...(onEditUsage
-                    ? [
-                        {
-                          key: 'usage',
-                          label: '编辑连接用途',
-                          disabled: isDeleting,
-                          onClick: () => onEditUsage(record),
-                        },
-                      ]
-                    : []),
-                  {
-                    key: 'lifecycle',
-                    label: statusActionLabel,
-                    disabled: isDeleting,
-                    onClick: () => onStatusChange(record, nextStatus),
-                  },
-                  {
-                    key: 'revoke',
-                    label: '注销',
-                    disabled: isDeleting || isRevoked,
-                    onClick: () => onStatusChange(record, 'REVOKED'),
-                  },
-                  { type: 'divider' },
-                  {
-                    key: 'delete',
-                    label: '删除',
-                    danger: true,
-                    disabled: isDeleting,
-                    onClick: () => onDelete(record),
-                  },
-                ],
-              }}
-            >
-              <button
-                type="button"
-                className="datasource-card-action datasource-card-action--neutral"
-                disabled={isDeleting}
-              >
-                更多
-              </button>
-            </Dropdown>
-          )}
+          </Dropdown>
         </div>
       </div>
     </div>

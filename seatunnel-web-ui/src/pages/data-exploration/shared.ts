@@ -166,8 +166,7 @@ export const EXPLORATION_TASK_CATEGORIES: readonly ExplorationTaskCategory[] = [
   })),
 ];
 
-/** Default matches the probe page's database-first workflow. */
-export const DEFAULT_EXPLORATION_TASK_CATEGORY: ExplorationTaskCategoryKey = 'RELATIONAL';
+export const DEFAULT_EXPLORATION_TASK_CATEGORY: ExplorationTaskCategoryKey = 'ALL';
 
 export function getExplorationTaskCategory(
   key: ExplorationTaskCategoryKey = DEFAULT_EXPLORATION_TASK_CATEGORY,

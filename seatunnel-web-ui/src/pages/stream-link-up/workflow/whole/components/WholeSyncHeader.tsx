@@ -2,7 +2,7 @@ import React from "react";
 import { Breadcrumb } from "antd";
 
 import type { DbType } from "../types";
-import DataSourceSelect, { generateDataSourceOptions } from "@/pages/batch-link-up/DataSourceSelect";
+import DataSourceSelect, { generateDataSourceOptions, generateTaskTargetDataSourceOptions } from "@/pages/batch-link-up/DataSourceSelect";
 import IconRightArrow from "@/pages/batch-link-up/IconRightArrow";
 
 interface Props {
@@ -59,7 +59,7 @@ const WholeSyncHeader: React.FC<Props> = ({
             placeholder="去向"
             prefix="去向: "
             width="48%"
-            dataSourceOptions={generateDataSourceOptions()}
+            dataSourceOptions={generateTaskTargetDataSourceOptions()}
           />
         </div>
       </div>

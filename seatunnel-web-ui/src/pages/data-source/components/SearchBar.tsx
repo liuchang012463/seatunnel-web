@@ -69,7 +69,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
             label: system.systemName,
             value: String(system.id),
           }))}
-          placeholder="按业务系统筛选"
+          placeholder={selectedUnit === undefined ? "请先选择单位" : "按业务系统筛选"}
           aria-label="按业务系统筛选"
           className="datasource-filter-select"
           optionFilterProp="label"
@@ -82,8 +82,8 @@ const SearchBar: React.FC<SearchBarProps> = ({
           allowClear
           value={selectedStatus}
           options={DATA_SOURCE_STATUS_OPTIONS}
-          placeholder="按生命周期状态筛选"
-          aria-label="按生命周期状态筛选"
+          placeholder="按状态筛选"
+          aria-label="按状态筛选"
           className="datasource-filter-select"
           onChange={onStatusChange}
         />
