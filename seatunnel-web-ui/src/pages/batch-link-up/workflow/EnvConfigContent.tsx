@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import { InputNumber, Select } from "antd";
 import { Activity, Gauge } from "lucide-react";
 
@@ -12,13 +13,6 @@ interface EnvConfigContentProps {
   onChange?: React.Dispatch<React.SetStateAction<any>>;
 }
 
-const JOB_MODE_OPTIONS = [
-  {
-    label: "BATCH",
-    value: "BATCH",
-  },
-];
-
 const PRIORITY_OPTIONS = [
   { label: "高", value: "HIGH" },
   { label: "中", value: "MEDIUM" },
@@ -29,7 +23,6 @@ export default function EnvConfigContent({
   value,
   onChange,
 }: EnvConfigContentProps) {
-  const jobMode = value?.jobMode || "BATCH";
   const parallelism = value?.parallelism ?? 1;
 
   const handleFieldChange = (field: string, fieldValue: any) => {
@@ -51,13 +44,10 @@ export default function EnvConfigContent({
               运行环境
             </div>
             <div className="mt-1 text-[14px] leading-5 text-slate-600">
-              配置任务运行模式与并行度，发布后将写入 Env 配置。
+              调整任务并行度和传输优先级。
             </div>
           </div>
 
-          <div className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[14px] font-medium text-slate-600">
-            Env
-          </div>
         </div>
 
         <div className="rounded-2xl bg-slate-50 px-4 py-3">
@@ -65,13 +55,6 @@ export default function EnvConfigContent({
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-slate-500 shadow-sm">
                 <Activity size={16} strokeWidth={1.9} />
-              </div>
-
-              <div className="min-w-0">
-                <div className="text-[14px] text-slate-600">Job Mode</div>
-                <div className="mt-1 text-[15px] font-semibold text-slate-900">
-                  {jobMode}
-                </div>
               </div>
             </div>
 
@@ -82,21 +65,6 @@ export default function EnvConfigContent({
         </div>
 
         <div className="space-y-4">
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">运行模式</div>
-            <Select
-              value={jobMode}
-              options={JOB_MODE_OPTIONS}
-              onChange={(nextValue) =>
-                handleFieldChange("jobMode", nextValue)
-              }
-              className="w-full"
-            />
-            <div className="mt-1.5 text-[14px] leading-5 text-slate-600">
-              BATCH 适合离线批处理任务，STREAMING 适合持续运行的流式任务。
-            </div>
-          </div>
-
           <div>
             <div className="mb-1 text-[14px] text-slate-600">并行度</div>
             <InputNumber
@@ -116,34 +84,38 @@ export default function EnvConfigContent({
                 className="mt-[3px] shrink-0"
               />
               <span>
-                并行度会影响 Source/Sink 的执行并发，建议先使用较小值验证链路稳定性。
+                并行度会影响来源与去向的并发，建议先使用较小值验证任务稳定性。
               </span>
             </div>
           </div>
 
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">带宽限额（字节/秒·每线程）</div>
-            <InputNumber
-              min={0}
-              precision={0}
-              placeholder="空表示不限速"
-              value={value?.readLimitBytesPerSecond ?? null}
-              onChange={(v) => handleFieldChange("readLimitBytesPerSecond", v)}
-              className="w-full"
-            />
-          </div>
+          <AdvancedConfig>
+            <div className="space-y-4">
+              <div>
+                <div className="mb-1 text-[14px] text-slate-600">带宽限额（字节/秒·每线程）</div>
+                <InputNumber
+                  min={0}
+                  precision={0}
+                  placeholder="空表示不限速"
+                  value={value?.readLimitBytesPerSecond ?? null}
+                  onChange={(v) => handleFieldChange("readLimitBytesPerSecond", v)}
+                  className="w-full"
+                />
+              </div>
 
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">带宽限额（行/秒·每线程）</div>
-            <InputNumber
-              min={0}
-              precision={0}
-              placeholder="空表示不限速"
-              value={value?.readLimitRowsPerSecond ?? null}
-              onChange={(v) => handleFieldChange("readLimitRowsPerSecond", v)}
-              className="w-full"
-            />
-          </div>
+              <div>
+                <div className="mb-1 text-[14px] text-slate-600">带宽限额（行/秒·每线程）</div>
+                <InputNumber
+                  min={0}
+                  precision={0}
+                  placeholder="空表示不限速"
+                  value={value?.readLimitRowsPerSecond ?? null}
+                  onChange={(v) => handleFieldChange("readLimitRowsPerSecond", v)}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </AdvancedConfig>
 
           <div>
             <div className="mb-1 text-[14px] text-slate-600">传输优先级</div>

@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import { FileOutlined, FolderOpenOutlined, UploadOutlined } from '@ant-design/icons';
 import { App, Button, Input, InputNumber, Radio, Select, Space, Switch } from 'antd';
 import { FileUp, FolderUp, Trash2, UploadCloud } from 'lucide-react';
@@ -478,43 +479,48 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
               ]}
             />
           </div>
-          <div className="workflow-panel__field workflow-panel__field--full mt-3">
-            <div className="mb-1 text-sm text-slate-500">文件名正则</div>
-            <Input
-              value={config.fileFilterPattern}
-              placeholder=".*"
-              onChange={(event) => updateConfig({ fileFilterPattern: event.target.value })}
-            />
-          </div>
-          <div className="workflow-panel__field workflow-panel__field--full mt-3">
-            <div className="mb-1 text-sm text-slate-500">扩展名过滤</div>
-            <Input
-              value={config.filenameExtension}
-              placeholder="zip,bin"
-              onChange={(event) => updateConfig({ filenameExtension: event.target.value })}
-            />
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div>
-              <div className="mb-1 text-sm text-slate-500">分块字节数</div>
-              <InputNumber
-                className="!w-full"
-                min={1024}
-                value={config.binaryChunkSize}
-                onChange={(value) => updateConfig({ binaryChunkSize: value })}
+          <AdvancedConfig className="mt-3">
+            <div className="workflow-panel__field workflow-panel__field--full mt-3">
+              <div className="mb-1 text-sm text-slate-500">文件名正则</div>
+              <Input
+                value={config.fileFilterPattern}
+                placeholder=".*"
+                onChange={(event) => updateConfig({ fileFilterPattern: event.target.value })}
               />
             </div>
-            <div>
-              <div className="mb-1 text-sm text-slate-500">完整文件模式</div>
-              <Switch
-                checked={isWebUpload ? false : config.binaryCompleteFileMode !== false}
-                onChange={(checked) => {
-                  if (!isWebUpload) updateConfig({ binaryCompleteFileMode: checked });
-                }}
-                disabled={isWebUpload}
+            <div className="workflow-panel__field workflow-panel__field--full mt-3">
+              <div className="mb-1 text-sm text-slate-500">扩展名过滤</div>
+              <Input
+                value={config.filenameExtension}
+                placeholder="zip,bin"
+                onChange={(event) => updateConfig({ filenameExtension: event.target.value })}
               />
             </div>
-          </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div>
+                <div className="mb-1 text-sm text-slate-500">分块大小（MB）</div>
+                <InputNumber
+                  className="!w-full"
+                  min={1 / 1024}
+                  precision={10}
+                  value={config.binaryChunkSize == null ? config.binaryChunkSize : config.binaryChunkSize / (1024 ** 2)}
+                  onChange={(value) => updateConfig({
+                    binaryChunkSize: value == null ? value : Math.round(value * (1024 ** 2)),
+                  })}
+                />
+              </div>
+              <div>
+                <div className="mb-1 text-sm text-slate-500">完整文件模式</div>
+                <Switch
+                  checked={isWebUpload ? false : config.binaryCompleteFileMode !== false}
+                  onChange={(checked) => {
+                    if (!isWebUpload) updateConfig({ binaryCompleteFileMode: checked });
+                  }}
+                  disabled={isWebUpload}
+                />
+              </div>
+            </div>
+          </AdvancedConfig>
           {isRemote && config.syncType === 'INCREMENTAL' && (
             <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-600">
               增量模式要求来源与去向为同一数据源；S3 / MinIO 还要求 SeaTunnel Engine 3.0.0。

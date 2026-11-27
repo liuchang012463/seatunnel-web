@@ -7,7 +7,7 @@ import { EnvConfig } from "../../workflow/components/ScheduleConfigContent/types
 import CodeBlockWithCopy from "../../workflow/operator/CodeBlockWithCopy";
 import RightConfigPanel from "../../workflow/RightConfigPanel";
 import WholeSyncForm from "./components/MultiSyncForm";
-import MultiWorkflowParamConfig from "./components/MultiWorkflowParamConfig";
+import MultiWorkflowParamConfig, { advancedParameterNames } from "./components/MultiWorkflowParamConfig";
 import ReferenceTablePanel from "./components/ReferenceTablePanel";
 import TableTransferPanel from "./components/TableTransferPanel";
 import { useMultiWorkflowState } from "./hooks/useMultiWorkflowState";
@@ -43,6 +43,7 @@ export default function MultiWorkflow({
   envConfig,
   setEnvConfig,
 }: EnhancedMultiWorkflowProps) {
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const [form] = Form.useForm();
 
   const { rightWidth, handleResizeStart } = useResizablePanel(520);
@@ -87,7 +88,8 @@ export default function MultiWorkflow({
     basicConfig,
     scheduleConfig,
     envConfig,
-  } as any);
+    onAdvancedRequired: () => setAdvancedOpen(true),
+  });
 
   const jobState = normalizeJobDefinitionState(params?.state);
 
@@ -202,7 +204,7 @@ export default function MultiWorkflow({
 
             <div>
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                逻辑关系配置（多表实时任务）
+                同步配置
               </div>
             </div>
           </div>
@@ -240,7 +242,7 @@ export default function MultiWorkflow({
                           <CodeBlockWithCopy
                             content={previewContent}
                             height={670}
-                            title="HOCON Preview"
+                            title="脚本预览（高级）"
                             onClose={() => setPreviewOpen(false)}
                           />
                         </div>
@@ -289,6 +291,13 @@ export default function MultiWorkflow({
                     <Form
                       form={form}
                       initialValues={{ matchMode: "1" }}
+                      onFieldsChange={(changed) => {
+                        // 既有连接缺少必填参数时，校验仍指向可操作的字段。
+                        if (changed.some((field) => field.errors?.length
+                          && advancedParameterNames.has(String(field.name[0])))) {
+                          setAdvancedOpen(true);
+                        }
+                      }}
                       layout="vertical"
                       onValuesChange={(changedValues) => {
                         if ("sinkId" in changedValues) {
@@ -337,7 +346,7 @@ export default function MultiWorkflow({
                         )}
                       </div>
 
-                      <MultiWorkflowParamConfig sourceType={sourceType} />
+                      <MultiWorkflowParamConfig sourceType={sourceType} advancedOpen={advancedOpen} onAdvancedOpenChange={setAdvancedOpen} />
                     </Form>
                   </div>
                 </div>

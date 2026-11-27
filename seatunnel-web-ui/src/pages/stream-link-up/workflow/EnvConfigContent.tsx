@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import { InputNumber, Select } from "antd";
 import { Activity, Gauge, TimerReset } from "lucide-react";
 
@@ -13,13 +14,6 @@ interface EnvConfigContentProps {
   onChange?: React.Dispatch<React.SetStateAction<any>>;
 }
 
-const JOB_MODE_OPTIONS = [
-  {
-    label: "STREAMING",
-    value: "STREAMING",
-  },
-];
-
 const PRIORITY_OPTIONS = [
   { label: "高", value: "HIGH" },
   { label: "中", value: "MEDIUM" },
@@ -30,7 +24,6 @@ export default function EnvConfigContent({
   value,
   onChange,
 }: EnvConfigContentProps) {
-  const jobMode = value?.jobMode || "STREAMING";
   const parallelism = value?.parallelism ?? 1;
   const checkpointInterval = value?.checkpointInterval ?? 30000;
 
@@ -54,9 +47,6 @@ export default function EnvConfigContent({
             </div>
           </div>
 
-          <div className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[14px] font-medium text-slate-600">
-            Env
-          </div>
         </div>
 
         <div className="rounded-2xl bg-slate-50 px-4 py-3">
@@ -64,13 +54,6 @@ export default function EnvConfigContent({
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-slate-500 shadow-sm">
                 <Activity size={16} strokeWidth={1.9} />
-              </div>
-
-              <div className="min-w-0">
-                <div className="text-[14px] text-slate-600">Job Mode</div>
-                <div className="mt-1 text-[15px] font-semibold text-slate-900">
-                  {jobMode}
-                </div>
               </div>
             </div>
 
@@ -80,26 +63,13 @@ export default function EnvConfigContent({
               </div>
 
               <div className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[14px] font-medium text-slate-500">
-                Checkpoint {checkpointInterval}ms
+                检查点间隔 {checkpointInterval / 1000} 秒
               </div>
             </div>
           </div>
         </div>
 
         <div className="space-y-4">
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">运行模式</div>
-            <Select
-              value={jobMode}
-              options={JOB_MODE_OPTIONS}
-              onChange={(nextValue) => handleFieldChange("jobMode", nextValue)}
-              className="w-full"
-            />
-            <div className="mt-1.5 text-[14px] leading-5 text-slate-600">
-              BATCH 适合离线批处理任务，STREAMING 适合持续运行的流式任务。
-            </div>
-          </div>
-
           <div>
             <div className="mb-1 text-[14px] text-slate-600">并行度</div>
             <InputNumber
@@ -119,24 +89,24 @@ export default function EnvConfigContent({
                 className="mt-[3px] shrink-0"
               />
               <span>
-                并行度会影响 Source/Sink 的执行并发，建议先使用较小值验证链路稳定性。
+                并行度会影响来源与去向的并发，建议先使用较小值验证任务稳定性。
               </span>
             </div>
           </div>
 
           <div>
             <div className="mb-1 text-[14px] text-slate-600">
-              Checkpoint 间隔
+              检查点间隔
             </div>
             <InputNumber
-              min={1000}
-              max={86_400_000}
-              step={1000}
-              precision={0}
-              suffix="ms"
-              value={checkpointInterval}
+              min={1}
+              max={86400}
+              step={1}
+              precision={3}
+              suffix="秒"
+              value={checkpointInterval / 1000}
               onChange={(nextValue) =>
-                handleFieldChange("checkpointInterval", nextValue || 30000)
+                handleFieldChange("checkpointInterval", nextValue ? Math.round(nextValue * 1000) : 30000)
               }
               className="w-full"
             />
@@ -150,34 +120,38 @@ export default function EnvConfigContent({
                 className="mt-[3px] shrink-0"
               />
               <span>
-                Checkpoint 间隔用于控制流式任务状态快照频率，默认 30000ms，建议根据数据量与资源情况调整。
+                检查点间隔用于控制流式任务状态快照频率，默认 30 秒，建议根据数据量与资源情况调整。
               </span>
             </div>
           </div>
 
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">带宽限额（字节/秒·每线程）</div>
-            <InputNumber
-              min={0}
-              precision={0}
-              placeholder="空表示不限速"
-              value={value?.readLimitBytesPerSecond ?? null}
-              onChange={(v) => handleFieldChange("readLimitBytesPerSecond", v)}
-              className="w-full"
-            />
-          </div>
+          <AdvancedConfig>
+            <div className="space-y-4">
+              <div>
+                <div className="mb-1 text-[14px] text-slate-600">带宽限额（字节/秒·每线程）</div>
+                <InputNumber
+                  min={0}
+                  precision={0}
+                  placeholder="空表示不限速"
+                  value={value?.readLimitBytesPerSecond ?? null}
+                  onChange={(v) => handleFieldChange("readLimitBytesPerSecond", v)}
+                  className="w-full"
+                />
+              </div>
 
-          <div>
-            <div className="mb-1 text-[14px] text-slate-600">带宽限额（行/秒·每线程）</div>
-            <InputNumber
-              min={0}
-              precision={0}
-              placeholder="空表示不限速"
-              value={value?.readLimitRowsPerSecond ?? null}
-              onChange={(v) => handleFieldChange("readLimitRowsPerSecond", v)}
-              className="w-full"
-            />
-          </div>
+              <div>
+                <div className="mb-1 text-[14px] text-slate-600">带宽限额（行/秒·每线程）</div>
+                <InputNumber
+                  min={0}
+                  precision={0}
+                  placeholder="空表示不限速"
+                  value={value?.readLimitRowsPerSecond ?? null}
+                  onChange={(v) => handleFieldChange("readLimitRowsPerSecond", v)}
+                  className="w-full"
+                />
+              </div>
+            </div>
+          </AdvancedConfig>
 
           <div>
             <div className="mb-1 text-[14px] text-slate-600">传输优先级</div>

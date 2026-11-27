@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import React, { useEffect } from "react";
 import { Checkbox, Form, InputNumber, Radio, Select, Space } from "antd";
 
@@ -84,156 +85,158 @@ const ScheduleStrategySection: React.FC<Props> = ({
             </div>
           ) : null}
 
-          <Form.Item
-            style={formItemStyle}
-            label={<span style={labelNodeStyle}>实例生成方式</span>}
-            required
-            name="instanceGenerateMode"
-          >
-            <Radio.Group>
-              <Space size={16} wrap>
-                <Radio value="nextDay">T+1次日生成</Radio>
-                <Radio value="immediately">发布后即时生成</Radio>
-              </Space>
-            </Radio.Group>
-          </Form.Item>
-
-          {isAuto ? (
+          <AdvancedConfig label="高级调度策略">
             <Form.Item
               style={formItemStyle}
-              label={<span style={labelNodeStyle}>调度类型</span>}
+              label={<span style={labelNodeStyle}>实例生成方式</span>}
               required
-              name="scheduleRunType"
+              name="instanceGenerateMode"
             >
               <Radio.Group>
                 <Space size={16} wrap>
-                  <Radio value="normal">正常调度</Radio>
-                  <Radio value="pause">暂停调度</Radio>
-                  <Radio value="empty">空跑调度</Radio>
+                  <Radio value="nextDay">次日生成</Radio>
+                  <Radio value="immediately">发布后即时生成</Radio>
                 </Space>
               </Radio.Group>
             </Form.Item>
-          ) : null}
 
-          <Form.Item
-            style={formItemStyle}
-            label={<span style={labelNodeStyle}>超时定义</span>}
-            required
-          >
-            <Space size={12} wrap align="center">
-              <Form.Item name="timeoutMode" noStyle>
+            {isAuto ? (
+              <Form.Item
+                style={formItemStyle}
+                label={<span style={labelNodeStyle}>调度类型</span>}
+                required
+                name="scheduleRunType"
+              >
                 <Radio.Group>
                   <Space size={16} wrap>
-                    <Radio value="system">系统默认</Radio>
-                    <Radio value="custom">自定义</Radio>
+                    <Radio value="normal">正常调度</Radio>
+                    <Radio value="pause">暂停调度</Radio>
+                    <Radio value="empty">空跑调度</Radio>
                   </Space>
                 </Radio.Group>
               </Form.Item>
+            ) : null}
 
-              <Form.Item
-                noStyle
-                shouldUpdate={(prev, cur) =>
-                  prev.timeoutMode !== cur.timeoutMode
-                }
-              >
-                {({ getFieldValue }) =>
-                  getFieldValue("timeoutMode") === "custom" ? (
-                    <Space size={8} align="center">
-                      <Form.Item name="timeoutValue" noStyle>
-                        <InputNumber
-                          min={1}
-                          precision={0}
-                          controls
-                          size="small"
-                          style={{ width: 72 }}
-                        />
-                      </Form.Item>
-
-                      <Form.Item name="timeoutUnit" noStyle>
-                        <Select
-                          options={timeoutUnitOptions}
-                          style={{ width: 88 }}
-                          size="small"
-                        />
-                      </Form.Item>
+            <Form.Item
+              style={formItemStyle}
+              label={<span style={labelNodeStyle}>超时定义</span>}
+              required
+            >
+              <Space size={12} wrap align="center">
+                <Form.Item name="timeoutMode" noStyle>
+                  <Radio.Group>
+                    <Space size={16} wrap>
+                      <Radio value="system">系统默认</Radio>
+                      <Radio value="custom">自定义</Radio>
                     </Space>
-                  ) : null
-                }
-              </Form.Item>
-            </Space>
-          </Form.Item>
+                  </Radio.Group>
+                </Form.Item>
 
-          <Form.Item
-            style={formItemStyle}
-            label={<span style={labelNodeStyle}>重跑属性</span>}
-            required
-            name="rerunPolicy"
-          >
-            <Select
-              size="small"
-              className="w-[380px] max-w-full"
-              options={[
-                {
-                  label: "运行成功或失败后皆可重跑",
-                  value: "success_or_fail",
-                },
-                {
-                  label: "仅运行失败后可重跑",
-                  value: "fail_only",
-                },
-                {
-                  label: "禁止重跑",
-                  value: "disabled",
-                },
-              ]}
-            />
-          </Form.Item>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev.timeoutMode !== cur.timeoutMode
+                  }
+                >
+                  {({ getFieldValue }) =>
+                    getFieldValue("timeoutMode") === "custom" ? (
+                      <Space size={8} align="center">
+                        <Form.Item name="timeoutValue" noStyle>
+                          <InputNumber
+                            min={1}
+                            precision={0}
+                            controls
+                            size="small"
+                            style={{ width: 72 }}
+                          />
+                        </Form.Item>
 
-          <Form.Item
-            style={formItemStyle}
-            label={<span style={labelNodeStyle}>失败自动重跑</span>}
-            name="autoRetry"
-            valuePropName="checked"
-          >
-            <Checkbox />
-          </Form.Item>
+                        <Form.Item name="timeoutUnit" noStyle>
+                          <Select
+                            options={timeoutUnitOptions}
+                            style={{ width: 88 }}
+                            size="small"
+                          />
+                        </Form.Item>
+                      </Space>
+                    ) : null
+                  }
+                </Form.Item>
+              </Space>
+            </Form.Item>
 
-          <Form.Item
-            noStyle
-            shouldUpdate={(prev, cur) => prev.autoRetry !== cur.autoRetry}
-          >
-            {({ getFieldValue }) =>
-              getFieldValue("autoRetry") ? (
-                <>
-                  <Form.Item
-                    style={formItemStyle}
-                    label={<span style={labelNodeStyle}>重跑次数</span>}
-                  >
-                    <Space size={8} align="center">
-                      <Form.Item name="retryTimes" noStyle>
-                        <StepNumberInput min={1} width={48} />
-                      </Form.Item>
-                      <span style={{ color: "var(--st-color-text-primary)", fontSize: 14 }}>次</span>
-                    </Space>
-                  </Form.Item>
+            <Form.Item
+              style={formItemStyle}
+              label={<span style={labelNodeStyle}>重跑属性</span>}
+              required
+              name="rerunPolicy"
+            >
+              <Select
+                size="small"
+                className="w-[380px] max-w-full"
+                options={[
+                  {
+                    label: "运行成功或失败后皆可重跑",
+                    value: "success_or_fail",
+                  },
+                  {
+                    label: "仅运行失败后可重跑",
+                    value: "fail_only",
+                  },
+                  {
+                    label: "禁止重跑",
+                    value: "disabled",
+                  },
+                ]}
+              />
+            </Form.Item>
 
-                  <Form.Item
-                    style={formItemStyle}
-                    label={<span style={labelNodeStyle}>重跑间隔</span>}
-                  >
-                    <Space size={8} align="center">
-                      <Form.Item name="retryInterval" noStyle>
-                        <StepNumberInput min={1} width={48} />
-                      </Form.Item>
-                      <span style={{ color: "var(--st-color-text-primary)", fontSize: 14 }}>
-                        分钟
-                      </span>
-                    </Space>
-                  </Form.Item>
-                </>
-              ) : null
-            }
-          </Form.Item>
+            <Form.Item
+              style={formItemStyle}
+              label={<span style={labelNodeStyle}>失败自动重跑</span>}
+              name="autoRetry"
+              valuePropName="checked"
+            >
+              <Checkbox />
+            </Form.Item>
+
+            <Form.Item
+              noStyle
+              shouldUpdate={(prev, cur) => prev.autoRetry !== cur.autoRetry}
+            >
+              {({ getFieldValue }) =>
+                getFieldValue("autoRetry") ? (
+                  <>
+                    <Form.Item
+                      style={formItemStyle}
+                      label={<span style={labelNodeStyle}>重跑次数</span>}
+                    >
+                      <Space size={8} align="center">
+                        <Form.Item name="retryTimes" noStyle>
+                          <StepNumberInput min={1} width={48} />
+                        </Form.Item>
+                        <span style={{ color: "var(--st-color-text-primary)", fontSize: 14 }}>次</span>
+                      </Space>
+                    </Form.Item>
+
+                    <Form.Item
+                      style={formItemStyle}
+                      label={<span style={labelNodeStyle}>重跑间隔</span>}
+                    >
+                      <Space size={8} align="center">
+                        <Form.Item name="retryInterval" noStyle>
+                          <StepNumberInput min={1} width={48} />
+                        </Form.Item>
+                        <span style={{ color: "var(--st-color-text-primary)", fontSize: 14 }}>
+                          分钟
+                        </span>
+                      </Space>
+                    </Form.Item>
+                  </>
+                ) : null
+              }
+            </Form.Item>
+          </AdvancedConfig>
         </Form>
       </div>
     </div>

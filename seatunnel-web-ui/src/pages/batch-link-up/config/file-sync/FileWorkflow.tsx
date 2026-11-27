@@ -694,7 +694,7 @@ export default function FileWorkflow({
 
             <div>
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                逻辑关系配置（{isFileTransfer ? '文件同步' : '离线文件导入'}任务）
+                {isFileTransfer ? '同步配置' : '导入配置'}
               </div>
             </div>
           </div>
@@ -746,7 +746,7 @@ export default function FileWorkflow({
                           <CodeBlockWithCopy
                             content={previewContent}
                             height={670}
-                            title="HOCON Preview"
+                            title="脚本预览（高级）"
                             onClose={() => setPreviewOpen(false)}
                           />
                         </div>

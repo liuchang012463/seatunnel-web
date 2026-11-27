@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import { LockOutlined, ReloadOutlined, SaveOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
@@ -37,6 +38,8 @@ const UnifiedUsersPage: React.FC = () => {
   const [form] = Form.useForm<FormValues>();
   const oidcEnabled = Form.useWatch('enabled', form);
   const ticketEnabled = Form.useWatch('ticketEnabled', form);
+  const [oidcExpanded, setOidcExpanded] = useState(true);
+  const [ticketExpanded, setTicketExpanded] = useState(true);
   const [config, setConfig] = useState<UnifiedAuthConfig>({});
   const [identities, setIdentities] = useState<UnifiedAuthIdentity[]>([]);
   const [users, setUsers] = useState<UnifiedAuthLocalUser[]>([]);
@@ -134,12 +137,12 @@ const UnifiedUsersPage: React.FC = () => {
         clientId: values.clientId,
       } as UnifiedAuthConfigPayload);
       if (result.data?.connected) {
-        message.success(result.data.message || 'OIDC Provider 连接正常');
+        message.success(result.data.message || '单点登录连接正常');
       } else {
-        message.error(result.data?.message || 'OIDC Provider 连接失败');
+        message.error(result.data?.message || '单点登录连接失败');
       }
     } catch (_error) {
-      message.error('OIDC Provider 连接失败');
+      message.error('单点登录连接失败');
     } finally {
       setTesting(false);
     }
@@ -184,116 +187,136 @@ const UnifiedUsersPage: React.FC = () => {
         <Col className="unified-users-page__column" span={11}>
         <Card
           className="unified-users-page__card unified-users-page__card--config"
-          title={<Space><SafetyCertificateOutlined /><span>OIDC Provider</span></Space>}
+          title={<Space><SafetyCertificateOutlined /><span>登录方式配置</span></Space>}
           extra={<Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新</Button>}
         >
           <Form<FormValues> form={form} layout="vertical" onFinish={save}>
-            <Form.Item
-              label="Issuer"
-              name="issuer"
-              extra={(
-                <Typography.Text style={{ fontSize: 14 }}>
-                  Discovery 与 ID Token 的 Issuer 按字符串精确匹配；修改末尾斜杠不会迁移既有身份映射。
-                </Typography.Text>
-              )}
-              rules={oidcEnabled ? [{ required: true, message: '请输入 OIDC Issuer' }] : []}
-            >
-              <Input placeholder="https://identity.example.com" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="Client ID"
-              name="clientId"
-              rules={oidcEnabled ? [{ required: true, message: '请输入 Client ID' }] : []}
-            >
-              <Input autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="Client Secret"
-              name="clientSecret"
-              extra={config.clientSecretConfigured ? '已配置，留空可保留当前密钥' : '启用 OIDC 时需要 Client Secret；使用服务端数据源主密钥加密保存'}
-              rules={config.clientSecretConfigured || !oidcEnabled ? [] : [{ required: true, message: '请输入 Client Secret' }]}
-            >
-              <Input.Password autoComplete="new-password" placeholder={config.clientSecretConfigured ? '已配置' : '请输入 Client Secret'} />
-            </Form.Item>
-            <Form.Item label="Redirect URI" name="redirectUri" extra="请将此固定回调地址登记为 OIDC Provider 的 Redirect URI">
-              <Input readOnly />
-            </Form.Item>
-            <Form.Item name="enabled" valuePropName="checked" label="启用统一用户">
-              <Switch checkedChildren="启用" unCheckedChildren="停用" />
-            </Form.Item>
-            <Form.Item name="autoProvisionGeneralUser" valuePropName="checked" label="自动创建普通用户">
-              <Switch checkedChildren="自动创建" unCheckedChildren="仅待绑定" />
-            </Form.Item>
-            <Form.Item
-              name="ticketEnabled"
-              valuePropName="checked"
-              label="启用外部单次 ticket"
-              extra="外部 ticket 可独立使用；关闭 OIDC 时无需填写 OIDC Issuer、Client ID 或 Client Secret。"
-            >
-              <Switch checkedChildren="启用" unCheckedChildren="停用" />
-            </Form.Item>
-            <Form.Item
-              label="ticket 验证地址"
-              name="ticketValidationEndpoint"
-              rules={ticketEnabled ? [{ required: true, message: '请输入外部 ticket 验证地址' }] : []}
-              extra="验证请求会在服务端发送，ticket 不会写入日志或转发给浏览器。"
-            >
-              <Input placeholder="https://identity.example.com/api/ticket/validate" autoComplete="off" />
-            </Form.Item>
-            <Form.Item label="验证方法" name="ticketValidationMethod">
-              <Select options={[{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }]} />
-            </Form.Item>
-            <Form.Item
-              label="外部登录入口地址（可选）"
-              name="ticketLoginEntryUrl"
-              extra="由管理员维护的可信门户 URL；生产使用 HTTPS，本机回环地址可用 HTTP 测试。门户回跳仍使用 /api/v1/unified-auth/sso/entry?ticket=...。留空时仍可接受外部门户主动发起的 ticket 回调。"
-            >
-              <Input placeholder="https://login.example.com/" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="Ticket Issuer"
-              name="ticketIssuer"
-              rules={ticketEnabled ? [{ required: true, message: '请输入稳定的外部 Issuer' }] : []}
-              extra="用于隔离外部身份命名空间，必须是稳定的 HTTPS Issuer 地址。"
-            >
-              <Input placeholder="https://identity.example.com" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="验证请求参数名"
-              name="ticketParameterName"
-              rules={ticketEnabled ? [{ required: true, message: '请输入 ticket 参数名' }] : []}
-            >
-              <Input placeholder="ticket" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="验证成功字段"
-              name="ticketSuccessField"
-              rules={ticketEnabled ? [{ required: true, message: '请输入成功标记字段路径' }] : []}
-              extra="使用点分隔 JSON 路径，例如 success 或 data.valid。"
-            >
-              <Input placeholder="success" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="验证成功值"
-              name="ticketSuccessValue"
-              rules={ticketEnabled ? [{ required: true, message: '请输入成功标记值' }] : []}
-            >
-              <Input placeholder="true" autoComplete="off" />
-            </Form.Item>
-            <Form.Item
-              label="用户名字段路径"
-              name="ticketUsernameField"
-              rules={ticketEnabled ? [{ required: true, message: '请输入用户字段路径' }] : []}
-              extra="该值作为外部 subject；同一 Issuer 下必须稳定且唯一，例如 data.username。"
-            >
-              <Input placeholder="username" autoComplete="off" />
-            </Form.Item>
-            <Form.Item label="Email JSON Pointer" name="ticketResultEmailPointer">
-              <Input placeholder="/email" />
-            </Form.Item>
-            <Form.Item label="显示名称 JSON Pointer" name="ticketResultDisplayNamePointer">
-              <Input placeholder="/name" />
-            </Form.Item>
+            <section aria-label="OIDC 单点登录配置" className="mb-4">
+              <h3>OIDC 单点登录配置</h3>
+                <Form.Item name="enabled" valuePropName="checked" label="启用统一用户">
+                  <Switch onChange={setOidcExpanded} checkedChildren="启用" unCheckedChildren="停用" />
+                </Form.Item>
+              <AdvancedConfig
+                label="单点登录参数"
+                open={Boolean(oidcEnabled) && oidcExpanded}
+                disabled={!oidcEnabled}
+                onOpenChange={setOidcExpanded}
+              >
+                <Form.Item
+                  label="签发方地址（Issuer）"
+                  name="issuer"
+                  extra={(
+                    <Typography.Text style={{ fontSize: 14 }}>
+                      Discovery 与 ID Token 的 Issuer 按字符串精确匹配；修改末尾斜杠不会迁移既有身份映射。
+                    </Typography.Text>
+                  )}
+                  rules={oidcEnabled ? [{ required: true, message: '请输入 OIDC Issuer' }] : []}
+                >
+                  <Input placeholder="https://identity.example.com" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="应用标识"
+                  name="clientId"
+                  rules={oidcEnabled ? [{ required: true, message: '请输入 Client ID' }] : []}
+                >
+                  <Input autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="应用密钥"
+                  name="clientSecret"
+                  extra={config.clientSecretConfigured ? '已配置，留空可保留当前密钥' : '启用 OIDC 时需要 Client Secret；使用服务端数据源主密钥加密保存'}
+                  rules={config.clientSecretConfigured || !oidcEnabled ? [] : [{ required: true, message: '请输入 Client Secret' }]}
+                >
+                  <Input.Password autoComplete="new-password" placeholder={config.clientSecretConfigured ? '已配置' : '请输入 Client Secret'} />
+                </Form.Item>
+                <Form.Item label="登录回调地址" name="redirectUri" extra="请将此固定回调地址登记到单点登录服务的回调地址配置中">
+                  <Input readOnly />
+                </Form.Item>
+                <Form.Item name="autoProvisionGeneralUser" valuePropName="checked" label="自动创建普通用户">
+                  <Switch checkedChildren="自动创建" unCheckedChildren="仅待绑定" />
+                </Form.Item>
+              </AdvancedConfig>
+            </section>
+            <section aria-label="外部单次 Ticket 配置" className="mb-4">
+              <h3>外部单次 Ticket 配置</h3>
+                <Form.Item
+                  name="ticketEnabled"
+                  valuePropName="checked"
+                  label="启用外部单次票据"
+                  extra="外部 ticket 可独立使用；关闭 OIDC 时无需填写 OIDC Issuer、Client ID 或 Client Secret。"
+                >
+                  <Switch onChange={setTicketExpanded} checkedChildren="启用" unCheckedChildren="停用" />
+                </Form.Item>
+              <AdvancedConfig
+                label="票据验证参数"
+                open={Boolean(ticketEnabled) && ticketExpanded}
+                disabled={!ticketEnabled}
+                onOpenChange={setTicketExpanded}
+              >
+                <Form.Item
+                  label="ticket 验证地址"
+                  name="ticketValidationEndpoint"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入外部 ticket 验证地址' }] : []}
+                  extra="验证请求会在服务端发送，ticket 不会写入日志或转发给浏览器。"
+                >
+                  <Input placeholder="https://identity.example.com/api/ticket/validate" autoComplete="off" />
+                </Form.Item>
+                <Form.Item label="验证方法" name="ticketValidationMethod">
+                  <Select options={[{ value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' }]} />
+                </Form.Item>
+                <Form.Item
+                  label="外部登录入口地址（可选）"
+                  name="ticketLoginEntryUrl"
+                  extra="由管理员维护的可信门户 URL；生产使用 HTTPS，本机回环地址可用 HTTP 测试。门户回跳仍使用 /api/v1/unified-auth/sso/entry?ticket=...。留空时仍可接受外部门户主动发起的 ticket 回调。"
+                >
+                  <Input placeholder="https://login.example.com/" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="票据签发方地址"
+                  name="ticketIssuer"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入稳定的外部 Issuer' }] : []}
+                  extra="用于隔离外部身份命名空间，必须是稳定的 HTTPS Issuer 地址。"
+                >
+                  <Input placeholder="https://identity.example.com" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="验证请求参数名"
+                  name="ticketParameterName"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入 ticket 参数名' }] : []}
+                >
+                  <Input placeholder="ticket" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="验证成功字段"
+                  name="ticketSuccessField"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入成功标记字段路径' }] : []}
+                  extra="使用点分隔 JSON 路径，例如 success 或 data.valid。"
+                >
+                  <Input placeholder="success" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="验证成功值"
+                  name="ticketSuccessValue"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入成功标记值' }] : []}
+                >
+                  <Input placeholder="true" autoComplete="off" />
+                </Form.Item>
+                <Form.Item
+                  label="用户名字段路径"
+                  name="ticketUsernameField"
+                  rules={ticketEnabled ? [{ required: true, message: '请输入用户字段路径' }] : []}
+                  extra="该值作为外部 subject；同一 Issuer 下必须稳定且唯一，例如 data.username。"
+                >
+                  <Input placeholder="username" autoComplete="off" />
+                </Form.Item>
+                <Form.Item label="邮箱字段位置" name="ticketResultEmailPointer">
+                  <Input placeholder="/email" />
+                </Form.Item>
+                <Form.Item label="显示名称字段位置" name="ticketResultDisplayNamePointer">
+                  <Input placeholder="/name" />
+                </Form.Item>
+              </AdvancedConfig>
+            </section>
             <Space wrap>
               <Button
                 icon={<LockOutlined />}
@@ -301,7 +324,7 @@ const UnifiedUsersPage: React.FC = () => {
                 disabled={!oidcEnabled}
                 onClick={() => void testConnection()}
               >
-                测试 OIDC Provider
+                测试单点登录
               </Button>
               <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving}>保存配置</Button>
               {config.enabled && <a href="/api/v1/unified-auth/oidc/start">使用统一用户登录</a>}

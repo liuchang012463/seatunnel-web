@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import {
   DeleteOutlined,
   EyeOutlined,
@@ -571,15 +572,17 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                   placeholder="留空读取第一个工作表"
                 />
               </label>
-              <label className="text-sm text-slate-600">
-                <span className="mb-1 block">Excel 引擎</span>
-                <Select
-                  className="w-full"
-                  value={sourceConfig?.excelEngine ?? 'POI'}
-                  options={[{ value: 'POI', label: 'POI' }, { value: 'EasyExcel', label: 'EasyExcel' }]}
-                  onChange={(value) => onChange({ excelEngine: value })}
-                />
-              </label>
+              <AdvancedConfig>
+                <label className="text-sm text-slate-600">
+                  <span className="mb-1 block">Excel 引擎</span>
+                  <Select
+                    className="w-full"
+                    value={sourceConfig?.excelEngine ?? 'POI'}
+                    options={[{ value: 'POI', label: 'POI' }, { value: 'EasyExcel', label: 'EasyExcel' }]}
+                    onChange={(value) => onChange({ excelEngine: value })}
+                  />
+                </label>
+              </AdvancedConfig>
             </>
           ) : null}
         </div>
@@ -699,14 +702,16 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                   placeholder="orders 或 main.orders"
                 />
               </label>
-              <Alert
-                type="info"
-                showIcon
-                message="SeaTunnel Engine 运行要求"
-                description={format === 'sqlite'
-                  ? 'Engine 每个节点需预装 DuckDB JDBC 驱动、httpfs 和 sqlite_scanner 扩展；MinIO 凭据与挂载 SQL 随任务配置发送。'
-                  : 'Engine 每个节点需预装 DuckDB JDBC 驱动和 httpfs 扩展；初始化 SQL 随任务配置发送，无需 Web 与 Engine 共享目录。'}
-              />
+              <AdvancedConfig label="高级配置 · 数据库文件运行要求">
+                <Alert
+                  type="info"
+                  showIcon
+                  message="数据库文件读取环境"
+                  description={format === 'sqlite'
+                    ? '引擎各节点需预装 DuckDB JDBC 驱动、httpfs 和 sqlite_scanner 扩展；MinIO 凭据与挂载 SQL 随任务配置发送。'
+                    : '引擎各节点需预装 DuckDB JDBC 驱动和 httpfs 扩展；初始化 SQL 随任务配置发送，无需 Web 与 Engine 共享目录。'}
+                />
+              </AdvancedConfig>
             </>
           ) : null}
 

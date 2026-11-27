@@ -70,7 +70,7 @@ export default function CustomKVList(props: {
                           required: true,
                           message: intl.formatMessage({
                             id: "pages.datasource.form.other.keyRequired",
-                            defaultMessage: "key can not be null",
+                            defaultMessage: "请输入参数名",
                           }),
                         },
                       ]}
@@ -78,7 +78,7 @@ export default function CustomKVList(props: {
                       <Input
                         placeholder={intl.formatMessage({
                           id: "pages.datasource.form.other.keyPlaceholder",
-                          defaultMessage: "key",
+                          defaultMessage: "参数名",
                         })}
                       />
                     </Form.Item>
@@ -92,7 +92,7 @@ export default function CustomKVList(props: {
                           required: true,
                           message: intl.formatMessage({
                             id: "pages.datasource.form.other.valueRequired",
-                            defaultMessage: "value can not be null",
+                            defaultMessage: "请输入参数值",
                           }),
                         },
                       ]}
@@ -100,7 +100,7 @@ export default function CustomKVList(props: {
                       <ValueInput
                         placeholder={configuredSecret ? "已设置，留空保持不变" : intl.formatMessage({
                           id: "pages.datasource.form.other.valuePlaceholder",
-                          defaultMessage: "value",
+                          defaultMessage: "参数值",
                         })}
                       />
                     </Form.Item>

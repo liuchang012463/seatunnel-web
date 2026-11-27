@@ -30,6 +30,7 @@ interface UseMultiWorkflowStateProps {
   basicConfig: any;
   scheduleConfig: any;
   envConfig: any;
+  onAdvancedRequired: () => void;
 }
 
 const resolveWorkflow = (params?: any) => {
@@ -176,6 +177,7 @@ export function useMultiWorkflowState({
   basicConfig,
   scheduleConfig,
   envConfig,
+  onAdvancedRequired,
 }: UseMultiWorkflowStateProps) {
   const [activeTab, setActiveTab] = useState<any>(null);
 
@@ -700,6 +702,7 @@ export function useMultiWorkflowState({
     if (isMySqlCdc(sourceType) && serverIdMode === 'MANUAL') {
       const result = validateServerIdRange(serverId);
       if (!result.valid) {
+        onAdvancedRequired();
         message.warning(result.message);
         return false;
       }

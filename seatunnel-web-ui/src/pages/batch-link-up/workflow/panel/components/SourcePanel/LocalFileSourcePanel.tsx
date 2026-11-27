@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Button, Input, InputNumber, Select, Switch, message } from 'antd';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FC } from 'react';
@@ -285,7 +286,7 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
           </div>
           {assets.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-sm text-slate-500">
-              单表模式只上传一个文件；文件名后缀需与所选格式一致。
+              单表全量只上传一个文件；文件名后缀需与所选格式一致。
             </div>
           ) : (
             <div className="space-y-2">
@@ -322,7 +323,7 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
             <div className="workflow-panel__group space-y-3">
               <div className="workflow-panel__group-kicker">Excel 参数</div>
               <Input addonBefore="工作表" placeholder="例如 Sheet1" value={config.sheetName ?? ''} onChange={(event) => setConfigValue('sheetName', event.target.value)} />
-              <Select value={config.excelEngine ?? 'POI'} options={[{ value: 'POI' }, { value: 'EasyExcel' }]} onChange={(value) => setConfigValue('excelEngine', value)} className="w-full" />
+
               <div className="flex items-center justify-between text-sm text-slate-600">
                 <span>首行作为表头（开启后跳过首行）</span>
                 {/* SeaTunnel 3.0.0 FileBase 的通用 skip_header_row_number 参数也适用于 Excel。 */}
@@ -331,7 +332,13 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
                   onChange={(checked) => setConfigValue('skipHeaderRowNumber', checked ? 1 : 0)}
                 />
               </div>
-              <div className="text-sm leading-5 text-slate-500">POI 适合普通工作簿；超过约 65,000 行时建议使用 EasyExcel。</div>
+              <AdvancedConfig>
+                <div className="space-y-2">
+                  <label htmlFor="file-excel-engine">Excel 读取引擎</label>
+                  <Select id="file-excel-engine" value={config.excelEngine ?? 'POI'} options={[{ value: 'POI' }, { value: 'EasyExcel' }]} onChange={(value) => setConfigValue('excelEngine', value)} className="w-full" />
+                  <div className="text-sm leading-5 text-slate-500">POI 适合普通工作簿；超过约 65,000 行时建议使用 EasyExcel。</div>
+                </div>
+              </AdvancedConfig>
             </div>
           </>
         )}

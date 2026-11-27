@@ -1,3 +1,4 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import HttpUtils from '@/utils/HttpUtils';
 import { InfoCircleOutlined, LoadingOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
@@ -55,6 +56,7 @@ const DynamicDataSourceForm: React.FC<DynamicDataSourceFormProps> = ({
 }) => {
   const intl = useIntl();
 
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [formConfig, setFormConfig] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const authenticationType = Form.useWatch('authenticationType', configForm);
@@ -146,7 +148,7 @@ const DynamicDataSourceForm: React.FC<DynamicDataSourceFormProps> = ({
           // 检查是否需要安装插件
           if (data.installRequired) {
             setNeedInstall(true);
-            setLoadErrMsg(data.installHint || '请先安装数据源插件');
+            setLoadErrMsg(data.installHint || '请先启用此数据源类型');
             setFormConfig([]);
             configForm.resetFields();
             return;
@@ -393,6 +395,54 @@ const renderFieldLabel = (field: any): React.ReactNode => {
     });
   };
 
+  const isAdvancedField = (field: (typeof formConfig)[number]) =>
+    field.key === 'driverLocation' || field.type === 'CUSTOM_SELECT';
+
+  const renderConnectionField = (field: (typeof formConfig)[number]) => {
+    if (!isFieldVisible(field, { authenticationType })) {
+      return null;
+    }
+
+    if (field.type === 'CUSTOM_SELECT') {
+      return (
+        <CustomKVList
+          key={field.key}
+          intl={intl}
+          field={field}
+          configForm={configForm}
+          configuredSecretFields={configuredSecretFields}
+          savedSecretFields={savedSecretFields}
+        />
+      );
+    }
+
+    const configuredSecret = configuredSecretFields.includes(field.key);
+    const savedSecret = savedSecretFields.includes(field.key);
+
+    return (
+      <Form.Item
+        key={field.key}
+        label={renderFieldLabel(field)}
+        name={field.key}
+        preserve={false}
+        extra={
+          dbType === 'DAMENG' && ['database', 'schemaName'].includes(field.key)
+            ? undefined
+            : field.description || undefined
+        }
+        rules={
+          field.type === 'PASSWORD' && (configuredSecret || savedSecret || allowExistingPassword)
+            ? fieldRules(field).filter((rule) => !rule.required)
+            : fieldRules(field)
+        }
+        validateTrigger={['onChange', 'onBlur']}
+        className="!mb-[18px]"
+      >
+        {renderFormItem(field)}
+      </Form.Item>
+    );
+  };
+
   if (usageOnly) {
     return (
       <div className="datasource-form-panel p-5">
@@ -525,7 +575,7 @@ const renderFieldLabel = (field: any): React.ReactNode => {
       {needInstall && (
         <div className="datasource-form-notice mb-5 px-4 py-3.5">
           <div className="mb-2.5 text-[14px] leading-[22px] text-slate-600">
-            当前插件配置暂不可用，可能尚未安装。请先安装对应插件后，再继续填写连接参数。
+            当前连接参数暂不可用。启用此数据源类型后即可继续填写。
           </div>
 
           {loadErrMsg ? <div className="mb-3 text-sm leading-5 text-slate-400">{loadErrMsg}</div> : null}
@@ -540,7 +590,7 @@ const renderFieldLabel = (field: any): React.ReactNode => {
               <span>
                 {intl.formatMessage({
                   id: 'pages.datasource.form.installPlugin',
-                  defaultMessage: 'Install Plugin',
+                  defaultMessage: '启用数据源类型',
                 })}
               </span>
 
@@ -568,55 +618,23 @@ const renderFieldLabel = (field: any): React.ReactNode => {
 
         <Form
           form={configForm}
+          onFieldsChange={(changed) => {
+            if (changed.some((item) => item.errors?.length
+              && formConfig.some((field) => field.key === item.name[0] && isAdvancedField(field)))) {
+              setAdvancedOpen(true);
+            }
+          }}
           component={false}
           labelCol={{ flex: '200px' }}
           wrapperCol={{ flex: '1' }}
           labelAlign="left"
         >
-          {formConfig.map((field) => {
-            if (!isFieldVisible(field, { authenticationType })) {
-              return null;
-            }
-
-            if (field.type === 'CUSTOM_SELECT') {
-              return (
-                <CustomKVList
-                  key={field.key}
-                  intl={intl}
-                  field={field}
-                  configForm={configForm}
-                  configuredSecretFields={configuredSecretFields}
-                  savedSecretFields={savedSecretFields}
-                />
-              );
-            }
-
-            const configuredSecret = configuredSecretFields.includes(field.key);
-            const savedSecret = savedSecretFields.includes(field.key);
-
-            return (
-              <Form.Item
-                key={field.key}
-                label={renderFieldLabel(field)}
-                name={field.key}
-                preserve={false}
-                extra={
-                  dbType === 'DAMENG' && ['database', 'schemaName'].includes(field.key)
-                    ? undefined
-                    : field.description || undefined
-                }
-                rules={
-                  field.type === 'PASSWORD' && (configuredSecret || savedSecret || allowExistingPassword)
-                    ? fieldRules(field).filter((rule) => !rule.required)
-                    : fieldRules(field)
-                }
-                validateTrigger={['onChange', 'onBlur']}
-                className="!mb-[18px]"
-              >
-                {renderFormItem(field)}
-              </Form.Item>
-            );
-          })}
+          {formConfig.filter((field) => !isAdvancedField(field)).map(renderConnectionField)}
+          {formConfig.some((field) => isAdvancedField(field) && isFieldVisible(field, { authenticationType })) && (
+            <AdvancedConfig open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              {formConfig.filter(isAdvancedField).map(renderConnectionField)}
+            </AdvancedConfig>
+          )}
         </Form>
       </div>
     </div>

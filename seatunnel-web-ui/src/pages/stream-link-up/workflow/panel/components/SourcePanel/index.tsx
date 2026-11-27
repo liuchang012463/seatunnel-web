@@ -1,17 +1,19 @@
+import AdvancedConfig from "@/components/AdvancedConfig";
 import QualityDetail from "@/pages/batch-link-up/DataViewSQL";
 import { validateServerIdRange } from "@/pages/stream-link-up/config/serverId";
 import {
   Button,
   Divider,
+  DatePicker,
   Input,
   InputNumber,
-  Radio,
   Segmented,
   Select,
   Tooltip,
 } from "antd";
 import { BarChart3, Database, Eye, Info } from "lucide-react";
 import { memo, useRef } from "react";
+import dayjs from "dayjs";
 import PanelShell from "../PanelShell";
 import ExtraParamsConfig from "./ExtraParamsConfig";
 import { useSourcePanelLogic } from "./hooks/useSourcePanelLogic";
@@ -106,7 +108,6 @@ function SourcePanel({
     sourceConfig.startupSpecificOffsetFile || "";
   const startupSpecificOffsetPos = sourceConfig.startupSpecificOffsetPos;
   const startupTimestamp = sourceConfig.startupTimestamp;
-  const serverIdMode = sourceConfig.serverIdMode || "MANUAL";
   const serverId = sourceConfig.serverId || sourceConfig["server-id"] || "";
   const serverTimeZone = sourceConfig.serverTimeZone || "";
   const slotName = sourceConfig.slotName || sourceConfig["slot.name"] || "";
@@ -193,14 +194,14 @@ function SourcePanel({
           {isElasticsearch && (
             <>
               <div className="workflow-panel__divider" />
-              <div className="workflow-panel__group">
+              <AdvancedConfig>
                 <ExtraParamsConfig
                   params={extraParams}
                   onParamsChange={(params) => updateNode({ extraParams: params })}
                   selectedNode={selectedNode}
                   hideHeader
                 />
-              </div>
+              </AdvancedConfig>
             </>
           )}
         </section>
@@ -352,9 +353,6 @@ function SourcePanel({
                   label: (
                     <div className="flex h-[54px] flex-col items-center justify-center">
                       <div className="text-[14px] font-semibold">
-                        {item.label}
-                      </div>
-                      <div className="text-[14px] text-slate-400">
                         {item.shortDesc}
                       </div>
                     </div>
@@ -383,115 +381,114 @@ function SourcePanel({
             )}
 
             {!isPostgresCdc && startupMode === "timestamp" && (
-              <InputNumber
-                value={startupTimestamp}
-                style={{ width: "100%" }}
-                placeholder="timestamp"
-                onChange={(v) => updateNode({ startupTimestamp: v })}
+              <DatePicker
+                aria-label="开始读取时间"
+                showTime
+                format="YYYY-MM-DD HH:mm:ss"
+                value={startupTimestamp == null ? null : dayjs(Number(startupTimestamp))}
+                className="w-full"
+                placeholder="选择开始读取时间"
+                onChange={(value) => updateNode({ startupTimestamp: value?.valueOf() ?? null })}
               />
             )}
           </div>
 
           <div className="h-px bg-slate-100" />
 
-          {isPostgresCdc ? (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <div className="text-[14px] font-semibold text-slate-400 tracking-wide">Replication slot</div>
-                <Input
-                  value={slotName}
-                  placeholder="aircas_orders"
-                  onChange={(e) => updateNode({ slotName: e.target.value, "slot.name": e.target.value.trim() || undefined })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
-                  <span className="mr-1 text-rose-500">*</span>Publication
+          {isPostgresCdc && publicationMissing && (
+            <p className="m-0 text-sm text-[var(--st-color-warning)]">请在高级配置填写复制发布名称后再保存。</p>
+          )}
+          <AdvancedConfig>
+            <div className="space-y-3">
+              {isPostgresCdc ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <div className="text-[14px] font-semibold text-slate-400 tracking-wide">逻辑复制槽</div>
+                    <Input
+                      value={slotName}
+                      placeholder="orders_sync"
+                      onChange={(e) => updateNode({ slotName: e.target.value, "slot.name": e.target.value.trim() || undefined })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
+                      <span className="mr-1 text-rose-500">*</span>复制发布名称
+                    </div>
+                    <Input
+                      value={publicationName}
+                      placeholder="orders_sync_pub"
+                      status={publicationMissing ? "error" : undefined}
+                      onChange={(e) => updateNode({ publicationName: e.target.value })}
+                    />
+                    {publicationMissing && (
+                      <div className="text-sm text-rose-500">请填写 复制发布名称</div>
+                    )}
+                  </div>
+                  <div className="col-span-2 text-sm text-slate-400">
+                    使用预先创建的逻辑复制槽与复制发布；任务不会自动创建或删除它们。
+                  </div>
+                </div>
+              ) : (
+              <div className="space-y-3">
+                <div className="flex items-center gap-1.5">
+                  <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
+                    读取端编号
+                  </div>
+
+                  <Tooltip title="同一 MySQL 集群内必须保证 server-id 唯一，避免多个 CDC 任务冲突">
+                    <Info
+                      size={14}
+                      className="text-slate-400 cursor-pointer hover:text-slate-600 transition"
+                    />
+                  </Tooltip>
                 </div>
                 <Input
-                  value={publicationName}
-                  placeholder="aircas_orders_pub"
-                  status={publicationMissing ? "error" : undefined}
-                  onChange={(e) => updateNode({ publicationName: e.target.value })}
-                />
-                {publicationMissing && (
-                  <div className="text-sm text-rose-500">请填写 Publication</div>
-                )}
-              </div>
-              <div className="col-span-2 text-sm text-slate-400">
-                使用预先创建的 pgoutput slot 与 publication；任务不会自动创建或删除它们。
-              </div>
-            </div>
-          ) : (
-          <div className="space-y-3">
-            <div className="flex items-center gap-1.5">
-              <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
-                ServerId
-              </div>
-
-              <Tooltip title="同一 MySQL 集群内必须保证 server-id 唯一，避免多个 CDC 任务冲突">
-                <Info
-                  size={14}
-                  className="text-slate-400 cursor-pointer hover:text-slate-600 transition"
-                />
-              </Tooltip>
-            </div>
-            <Radio.Group
-              value={serverIdMode}
-              onChange={(e) => updateNode({ serverIdMode: e.target.value })}
-              className="flex gap-3"
-            >
-              <Radio value="MANUAL">手动指定</Radio>
-              <Radio value="AUTO" disabled>
-                自动分配
-              </Radio>
-            </Radio.Group>
-
-            <Input
-              value={serverId}
-              disabled={serverIdMode === "AUTO"}
-              placeholder="5400 或 5400-5408"
-              status={
-                validateServerIdRange(serverId).valid ? undefined : "error"
-              }
-              onChange={(e) =>
-                updateNode({
-                  serverId: e.target.value,
-                  "server-id": e.target.value.trim() || undefined,
-                })
-              }
-              allowClear
-            />
-          </div>
-          )}
-
-          <div className="space-y-1.5">
-            <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
-              Server 时区
-            </div>
-            <Tooltip title="数据库服务器时区（server-time-zone），引擎默认 UTC；跨时区部署时建议显式指定">
-              <div>
-                <Input
-                  value={serverTimeZone}
-                  placeholder="例如 Asia/Shanghai"
+                  value={serverId}
+                  placeholder="5400 或 5400-5408"
+                  status={
+                    validateServerIdRange(serverId).valid ? undefined : "error"
+                  }
                   onChange={(e) =>
-                    updateNode({ serverTimeZone: e.target.value.trim() || undefined })
+                    updateNode({
+                      serverIdMode: "MANUAL",
+                      serverId: e.target.value,
+                      "server-id": e.target.value.trim() || undefined,
+                    })
                   }
                   allowClear
                 />
               </div>
-            </Tooltip>
-          </div>
+              )}
 
-          <div className="h-px bg-slate-100" />
+              <div className="space-y-1.5">
+                <div className="text-[14px] font-semibold text-slate-400 tracking-wide">
+                  数据库时区
+                </div>
+                <Tooltip title="数据库服务器时区（server-time-zone），引擎默认 UTC；跨时区部署时建议显式指定">
+                  <div>
+                    <Input
+                      value={serverTimeZone}
+                      placeholder="例如 Asia/Shanghai"
+                      onChange={(e) =>
+                        updateNode({ serverTimeZone: e.target.value.trim() || undefined })
+                      }
+                      allowClear
+                    />
+                  </div>
+                </Tooltip>
+              </div>
 
-          {/* ================= Extra Params ================= */}
-          <ExtraParamsConfig
-            params={extraParams}
-            onParamsChange={(params) => updateNode({ extraParams: params })}
-            selectedNode={selectedNode}
-            hideHeader
-          />
+              <div className="h-px bg-slate-100" />
+
+              {/* ================= Extra Params ================= */}
+              <ExtraParamsConfig
+                params={extraParams}
+                onParamsChange={(params) => updateNode({ extraParams: params })}
+                selectedNode={selectedNode}
+                hideHeader
+              />
+            </div>
+          </AdvancedConfig>
         </section>
       </PanelShell>
 
