@@ -285,6 +285,7 @@ const Index: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (editingRecord?.type === "time" && editingRecord.variableSource === "SYSTEM") return;
     try {
       const values = await form.validateFields();
       setSubmitting(true);

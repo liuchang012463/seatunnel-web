@@ -146,3 +146,33 @@
     font-weight: 600;
   }
 }
+
+.open-api-detail {
+  display: grid;
+  gap: 18px;
+  font-size: 14px;
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 16px;
+  }
+
+  code,
+  &__description {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  &__example {
+    max-height: 360px;
+    overflow: auto;
+    margin: 6px 0;
+    padding: 12px;
+    border: 1px solid var(--st-color-border);
+    border-radius: 6px;
+    color: var(--st-color-text-primary);
+    background: var(--st-color-bg-control);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,6 +1,7 @@
 import { Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import React from "react";
+import CatalogText from "@/pages/data-source/components/CatalogText";
 import { BORDER_COLOR } from "../../constants/ui";
 import { ParamItem } from "../../types";
 import type { ParamTableProps } from "./index";
@@ -12,21 +13,6 @@ const pillStyle: React.CSSProperties = {
   paddingInline: 10,
   fontSize: 14,
   lineHeight: "20px",
-};
-
-const softCodeStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  maxWidth: "100%",
-  padding: "2px 10px",
-  borderRadius: 10,
-  background: "var(--st-color-bg-control)",
-  border: "1px solid var(--st-color-line)",
-  color: "var(--st-color-text-primary)",
-  fontSize: 14,
-  lineHeight: "20px",
-  fontFamily:
-    'ui-monospace, SFMono-Regular, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
 };
 
 const actionStyle: React.CSSProperties = {
@@ -53,7 +39,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "连接器类型",
       dataIndex: "connectorName",
       key: "connectorName",
-      width: 170,
+      width: 122,
       render: (_, record) => {
         if (record.type !== "connector") {
           return <Text type="secondary">-</Text>;
@@ -84,7 +70,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "参数名",
       dataIndex: "paramName",
       key: "paramName",
-      width: 170,
+      width: 146,
       render: (_, record) => (
         <div className="min-w-0">
           <div
@@ -104,19 +90,15 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "说明",
       dataIndex: "paramDesc",
       key: "paramDesc",
+      width: 180,
       ellipsis: true,
-      responsive: ["xxl"],
-      render: (value: string) => (
-        <Text className="text-[14px] leading-6 text-[var(--st-color-text-secondary)]">
-          {value || "-"}
-        </Text>
-      ),
+      render: (value: string) => <CatalogText text={value || "-"} />,
     },
     {
       title: "类型",
       dataIndex: "paramType",
       key: "paramType",
-      width: 130,
+      width: 82,
       render: (_, record) =>
         record.type === "connector" ? (
           <Tag
@@ -141,7 +123,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "是否必填",
       dataIndex: "required",
       key: "required",
-      width: 120,
+      width: 76,
       render: (_, record) =>
         record.type === "connector" ? (
           record.required ? (
@@ -184,14 +166,11 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "默认值",
       dataIndex: "defaultValue",
       key: "defaultValue",
-      width: 180,
+      width: 102,
       ellipsis: true,
-      responsive: ["xxl"],
       render: (value?: string) =>
         value ? (
-          <span style={softCodeStyle} title={value}>
-            {value}
-          </span>
+          <CatalogText text={value} className="knowledge-page__code" />
         ) : (
           <Text type="secondary">-</Text>
         ),
@@ -200,14 +179,11 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "示例值",
       dataIndex: "exampleValue",
       key: "exampleValue",
-      width: 170,
+      width: 102,
       ellipsis: true,
-      responsive: ["xxl"],
       render: (value?: string) =>
         value ? (
-          <span style={softCodeStyle} title={value}>
-            {value}
-          </span>
+          <CatalogText text={value} className="knowledge-page__code" />
         ) : (
           <Text type="secondary">-</Text>
         ),
@@ -215,7 +191,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
     {
       title: "操作",
       key: "action",
-      width: 130,
+      width: 112,
       render: (_: unknown, record: ParamItem) => (
         <Space size={8}>
           <button
@@ -264,32 +240,10 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
         dataSource={dataSource}
         pagination={false}
         locale={{ emptyText }}
-        scroll={{ x: "100%", y: "100%" }}
+        scroll={{ x: 922, y: "100%" }}
         tableLayout="fixed"
-        rowClassName={() => "connector-param-table-row"}
       />
 
-      <style>
-        {`
-          .ant-table-wrapper .ant-table-thead > tr > th {
-            background: var(--st-color-bg-elevated);
-            color: var(--st-color-text-primary);
-            font-weight: 600;
-            font-size: 14px;
-            border-bottom: 1px solid var(--st-color-line);
-          }
-
-          .ant-table-wrapper .ant-table-tbody > tr > td {
-            border-bottom: 1px solid var(--st-color-line);
-            vertical-align: middle;
-          }
-
-          .ant-table-wrapper .connector-param-table-row:hover > td {
-            background: var(--st-color-bg-hover) !important;
-          }
-
-        `}
-      </style>
     </div>
   );
 };

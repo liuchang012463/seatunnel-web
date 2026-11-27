@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { OpenApiParameter, OpenApiReference, OpenApiRequestBody, OpenApiResponse } from "./operation-details";
 
 export type HttpMethod =
   | "GET"
@@ -19,6 +20,9 @@ export interface OpenApiOperation {
   summary?: string;
   description?: string;
   operationId?: string;
+  parameters?: (OpenApiParameter | OpenApiReference)[];
+  requestBody?: OpenApiRequestBody | OpenApiReference;
+  responses?: Record<string, OpenApiResponse | OpenApiReference>;
 }
 
 export interface OpenApiPathItem {
@@ -29,6 +33,7 @@ export interface OpenApiPathItem {
   patch?: OpenApiOperation;
   options?: OpenApiOperation;
   head?: OpenApiOperation;
+  parameters?: (OpenApiParameter | OpenApiReference)[];
 }
 
 export interface OpenApiSpec {
@@ -40,6 +45,7 @@ export interface OpenApiSpec {
   };
   tags?: OpenApiTag[];
   paths?: Record<string, OpenApiPathItem>;
+  components?: Record<string, unknown>;
 }
 
 export interface ControllerItem {
@@ -57,6 +63,8 @@ export interface ApiItem {
   desc: string;
   controller: string;
   operationId?: string;
+  operation: OpenApiOperation;
+  pathParameters?: OpenApiPathItem["parameters"];
 }
 
 export interface ParsedOpenApiResult {
@@ -67,7 +75,7 @@ export interface ParsedOpenApiResult {
   apis: ApiItem[];
 }
 
-const METHOD_MAP: Record<string, HttpMethod> = {
+const METHOD_MAP = {
   get: "GET",
   post: "POST",
   put: "PUT",
@@ -75,10 +83,55 @@ const METHOD_MAP: Record<string, HttpMethod> = {
   patch: "PATCH",
   options: "OPTIONS",
   head: "HEAD",
+} as const;
+
+const businessGroups: Record<string, string> = {
+  BATCH_JOB_DEFINITION_TAG: "批量任务配置",
+  BATCH_JOB_INSTANCE_TAG: "批量任务实例",
+  STREAMING_JOB_DEFINITION_TAG: "实时任务配置",
+  STREAMING_JOB_INSTANCE_TAG: "实时任务实例",
+  STREAMING_JOB_EXECUTOR_TAG: "实时任务执行",
+  JOB_EXECUTOR_TAG: "批量任务执行",
+  JOB_SCHEDULE_TAG: "任务调度",
+  JOB_METRICS_TAG: "运行指标",
+  JOB_LOG_TAG: "任务日志",
+  ALARM_TAG: "告警管理",
+  CONNECTOR_PARAM_META_TAG: "连接器参数字典",
+  TIME_VARIABLE_TAG: "时间变量",
+  DATA_SOURCE_TAG: "数据源管理",
+  DATA_SOURCE_CATALOG_TAG: "数据源目录",
+  DATA_SOURCE_UNIT_TAG: "数据源单位",
+  DATA_SOURCE_PLUGIN_TAG: "数据源插件",
+  DATA_SOURCE_TOPOLOGY_TAG: "数据拓扑",
+  DATA_EXPLORATION_TAG: "数据探查",
+  DATA_INVENTORY_TAG: "数据资产",
+  BUSINESS_SYSTEM_TAG: "业务系统",
+  OFFLINE_IMPORT_TASK_TAG: "离线导入",
+  FILE_RESOURCE_TAG: "文件资源库",
+  FILE_UPLOAD_TAG: "文件上传",
+  LAKE_WAREHOUSE_TAG: "数据湖集群",
+  OPENMETADATA_SERVER_TAG: "探查引擎",
+  METADATA_INTEGRATION_TAG: "元数据集成",
+  MESSAGE_TAG: "消息通知",
+  "unified-auth-controller": "统一用户认证",
+  "users-controller": "用户管理",
+  "login-controller": "登录认证",
+  "seatunnel-client-controller": "引接引擎",
+  "sea-tunnel-client-controller": "引接引擎",
+  "lake-logical-catalog-query-controller": "数据湖目录查询",
+  "lake-ods-database-controller": "物理入湖管理",
+  "lake-physical-table-inventory-controller": "物理入湖清单",
+  "lake-unmanaged-table-binding-controller": "入湖表绑定",
+  "lake-lifecycle-policy-controller": "生命周期策略",
+  "lake-lifecycle-apply-controller": "生命周期策略应用",
+  "lake-lifecycle-validation-controller": "生命周期策略校验",
+  "lake-lifecycle-retention-preview-controller": "生命周期保留预览",
+  "lake-resource-operation-controller": "入湖操作记录",
 };
 
-function normalizeTagKey(tagName: string): string {
-  return tagName || "default";
+function groupName(tag?: string) {
+  return tag && Object.prototype.hasOwnProperty.call(businessGroups, tag) ? businessGroups[tag]
+    : tag && /[\u3400-\u9fff]/.test(tag) ? tag : "其他接口";
 }
 
 export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
@@ -87,20 +140,17 @@ export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
   const apis: ApiItem[] = [];
 
   (spec.tags || []).forEach((tag) => {
-    tagMetaMap.set(normalizeTagKey(tag.name), tag.description || "");
+    if (tag.description && /[\u3400-\u9fff]/.test(tag.description)) {
+      tagMetaMap.set(groupName(tag.name), tag.description);
+    }
   });
 
   Object.entries(spec.paths || {}).forEach(([path, pathItem]) => {
-    Object.entries(pathItem || {}).forEach(([methodKey, operation]) => {
-      const method = METHOD_MAP[methodKey.toLowerCase()];
-      if (!method || !operation) return;
-
-      const rawTags =
-        operation.tags && operation.tags.length > 0
-          ? operation.tags
-          : ["default"];
-
-      const controllerName = normalizeTagKey(rawTags[0]);
+    (Object.keys(METHOD_MAP) as Array<keyof typeof METHOD_MAP>).forEach((methodKey) => {
+      const operation = pathItem?.[methodKey];
+      if (!operation) return;
+      const method = METHOD_MAP[methodKey];
+      const controllerName = groupName(operation.tags?.[0]);
 
       controllerCountMap.set(
         controllerName,
@@ -110,14 +160,14 @@ export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
       apis.push({
         id: `${method}-${path}-${operation.operationId || ""}`,
         name:
-          operation.summary ||
-          operation.operationId ||
-          "未命名接口",
+          operation.summary || `${method} ${path}`,
         path,
         method,
         desc: operation.description || operation.summary || "暂无描述",
         controller: controllerName,
         operationId: operation.operationId,
+        operation,
+        pathParameters: pathItem.parameters,
       });
     });
   });
@@ -125,7 +175,7 @@ export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
   const controllers: ControllerItem[] = [
     {
       key: "all",
-      name: "全部 Controller",
+      name: "全部接口",
       desc: "查看所有接口",
       count: apis.length,
     },
@@ -134,7 +184,7 @@ export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
       .map(([name, count]) => ({
         key: name,
         name,
-        desc: tagMetaMap.get(name) || "OpenAPI 自动解析分组",
+        desc: tagMetaMap.get(name) || "",
         count,
       })),
   ];
@@ -142,7 +192,7 @@ export function parseOpenApiSpec(spec: OpenApiSpec): ParsedOpenApiResult {
   return {
     title: spec.info?.title || "接口管理",
     description:
-      spec.info?.description || "统一查看 Controller 与接口定义",
+      spec.info?.description || "按业务分组查看接口定义",
     version: spec.info?.version || "",
     controllers,
     apis,

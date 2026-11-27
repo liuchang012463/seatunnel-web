@@ -3,10 +3,10 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Input, Pagination, Skeleton, Tag } from "antd";
-import { history } from "@umijs/max";
 import React, { useEffect, useMemo, useState } from "react";
+import ApiDetailsDrawer from "./ApiDetailsDrawer";
 import MethodSegmented, { type FilterMethod } from "./MethodSegmented";
-import { HttpMethod, useOpenApiData } from "./openapi-parser";
+import { type HttpMethod, useOpenApiData } from "./openapi-parser";
 import "./index.less";
 
 const methodColorMap: Record<HttpMethod, string> = {
@@ -22,7 +22,7 @@ const methodColorMap: Record<HttpMethod, string> = {
 const OPEN_API_URL = "/v3/api-docs";
 
 const ApiManagementPage: React.FC = () => {
-  const { loading, error, controllers, apis, reload } =
+  const { loading, error, controllers, apis, rawSpec, reload } =
     useOpenApiData(OPEN_API_URL);
 
   const [activeController, setActiveController] = useState<string>("all");
@@ -30,10 +30,9 @@ const ApiManagementPage: React.FC = () => {
   const [keyword, setKeyword] = useState("");
   const [pageNo, setPageNo] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-
-  const currentController = useMemo(() => {
-    return controllers.find((item) => item.key === activeController);
-  }, [controllers, activeController]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const selectedApi = apis.find((item) => item.id === selectedId);
 
   const methodOptions = useMemo(() => {
     const usedMethods = Array.from(new Set(apis.map((item) => item.method)));
@@ -70,6 +69,11 @@ const ApiManagementPage: React.FC = () => {
     setPageNo(1);
   }, [activeController, method, keyword]);
 
+  useEffect(() => {
+    if (!methodOptions.includes(method)) setMethod("ALL");
+    if (!loading && !controllers.some((item) => item.key === activeController)) setActiveController("all");
+  }, [activeController, controllers, loading, method, methodOptions]);
+
   return (
     <div className="open-api-page">
       <div className="open-api-body">
@@ -88,10 +92,10 @@ const ApiManagementPage: React.FC = () => {
           <aside className="open-api-panel open-api-controllers">
             <div className="open-api-panel__heading">
               <div className="text-[16px] font-semibold text-[var(--st-color-text-primary)]">
-                Controller 列表
+                接口分组
               </div>
               <div className="text-[14px] text-[var(--st-color-text-muted)]">
-                共 {Math.max(controllers.length - 1, 0)} 个控制器
+                共 {Math.max(controllers.length - 1, 0)} 个分组
               </div>
             </div>
 
@@ -173,7 +177,7 @@ const ApiManagementPage: React.FC = () => {
                 />
               </div>
 
-              <MethodSegmented method={method} setMethod={setMethod} />
+              <MethodSegmented method={method} setMethod={setMethod} methodOptions={methodOptions} />
             </div>
 
             <div className="mt-5 space-y-3">
@@ -223,15 +227,10 @@ const ApiManagementPage: React.FC = () => {
                           {item.desc}
                         </div>
 
-                        {item.operationId ? (
-                          <div className="mt-2 text-[14px] text-[var(--st-color-text-muted)]">
-                            operationId: {item.operationId}
-                          </div>
-                        ) : null}
                       </div>
 
                       <div className="shrink-0">
-                        <Button>
+                        <Button onClick={() => { setSelectedId(item.id); setDetailsOpen(true); }}>
                           查看详情
                         </Button>
                       </div>
@@ -244,7 +243,7 @@ const ApiManagementPage: React.FC = () => {
                     暂无匹配接口
                   </div>
                   <div className="mt-2 text-[14px] text-[var(--st-color-text-muted)]">
-                    可以试试切换 Controller、请求方式，或者修改搜索关键字
+                    可以试试切换接口分组、请求方式，或者修改搜索关键字
                   </div>
                 </div>
               )}
@@ -268,6 +267,9 @@ const ApiManagementPage: React.FC = () => {
           </section>
         </div>
       </div>
+      {selectedApi && rawSpec && (
+        <ApiDetailsDrawer api={selectedApi} spec={rawSpec} open={detailsOpen} onClose={() => setDetailsOpen(false)} />
+      )}
     </div>
   );
 };

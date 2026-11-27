@@ -1,80 +1,41 @@
-import React from "react";
 import { Segmented } from "antd";
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  PencilLine,
-  Trash2,
-  Waypoints,
-} from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, PencilLine, Trash2, Waypoints } from "lucide-react";
 import type { HttpMethod } from "./openapi-parser";
-import "./index.less"
 
 export type FilterMethod = "ALL" | HttpMethod;
 
-interface MethodSegmentedProps {
+const methodIcons = {
+  ALL: Waypoints,
+  GET: ArrowDownToLine,
+  POST: ArrowUpFromLine,
+  PUT: PencilLine,
+  PATCH: PencilLine,
+  DELETE: Trash2,
+};
+
+export default function MethodSegmented({ method, setMethod, methodOptions }: {
   method: FilterMethod;
   setMethod: (value: FilterMethod) => void;
-}
-
-const MethodSegmented: React.FC<MethodSegmentedProps> = ({
-  method,
-  setMethod,
-}) => {
+  methodOptions: FilterMethod[];
+}) {
   return (
     <Segmented
       value={method}
-      onChange={(value) => setMethod(value as FilterMethod)}
+      onChange={setMethod}
+      aria-label="请求方式"
       className="method-segmented"
-      options={[
-        {
+      options={methodOptions.map((value) => {
+        const Icon = methodIcons[value as keyof typeof methodIcons];
+        return {
+          value,
           label: (
             <div className="method-option">
-              <Waypoints size={14} />
-              <span className="method-option__title">全部</span>
+              {Icon && <Icon size={14} />}
+              <span className="method-option__title">{value === "ALL" ? "全部" : value}</span>
             </div>
           ),
-          value: "ALL",
-        },
-        {
-          label: (
-            <div className="method-option">
-              <ArrowDownToLine size={14} />
-              <span className="method-option__title">GET</span>
-            </div>
-          ),
-          value: "GET",
-        },
-        {
-          label: (
-            <div className="method-option">
-              <ArrowUpFromLine size={14} />
-              <span className="method-option__title">POST</span>
-            </div>
-          ),
-          value: "POST",
-        },
-        {
-          label: (
-            <div className="method-option">
-              <PencilLine size={14} />
-              <span className="method-option__title">PUT</span>
-            </div>
-          ),
-          value: "PUT",
-        },
-        {
-          label: (
-            <div className="method-option">
-              <Trash2 size={14} />
-              <span className="method-option__title">DELETE</span>
-            </div>
-          ),
-          value: "DELETE",
-        },
-      ]}
+        };
+      })}
     />
   );
-};
-
-export default MethodSegmented;
+}

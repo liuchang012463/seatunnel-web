@@ -10,7 +10,7 @@
 
 .knowledge-page__shell {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -58,6 +58,14 @@
 
 .knowledge-page__table .ant-typography code {
   font-size: 14px;
+}
+
+.knowledge-page__table :is(.ant-table-thead, .ant-table-tbody) > tr > .ant-table-cell {
+  padding-inline: 8px;
+}
+
+.knowledge-page__code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .knowledge-page__pagination {

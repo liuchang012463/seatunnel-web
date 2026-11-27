@@ -82,14 +82,7 @@ const TimeParamModal: React.FC<Props> = ({
       centered
       maskClosable={false}
       onCancel={onCancel}
-      onOk={onSubmit}
-      confirmLoading={submitting}
       destroyOnHidden
-      okText="保存"
-      cancelText="取消"
-      okButtonProps={{
-        disabled: isSystem,
-      }}
       styles={{
         header: {
           padding: "20px 24px 16px",
@@ -131,6 +124,7 @@ const TimeParamModal: React.FC<Props> = ({
         </div>
       }
       footer={
+        isSystem ? <Button onClick={onCancel}>关闭</Button> : (
         <div className="flex items-center justify-between gap-3">
           <div
             className="text-[14px] leading-5"
@@ -153,6 +147,7 @@ const TimeParamModal: React.FC<Props> = ({
             </Button>
           </div>
         </div>
+        )
       }
     >
       <Form<FormValues> form={form} layout="vertical" disabled={isSystem}>

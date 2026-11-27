@@ -1,6 +1,7 @@
 import { Button, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import React from "react";
+import CatalogText from "@/pages/data-source/components/CatalogText";
 import { BORDER_COLOR } from "../../constants/ui";
 import { ParamItem, TimeParamItem } from "../../types";
 import type { ParamTableProps } from "./index";
@@ -29,7 +30,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "变量名",
       dataIndex: "paramName",
       key: "paramName",
-      width: 220,
+      width: 142,
       render: (value: string, record) => {
         const item = record as TimeParamItem;
 
@@ -89,16 +90,15 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "说明",
       dataIndex: "paramDesc",
       key: "paramDesc",
+      width: 188,
       ellipsis: true,
-      render: (value: string) => (
-        <Text type="secondary">{value || "-"}</Text>
-      ),
+      render: (value: string) => <CatalogText text={value || "-"} />,
     },
     {
       title: "取值方式",
       dataIndex: "valueType",
       key: "valueType",
-      width: 130,
+      width: 90,
       render: (value: string) => (
         <Tag color={value === "DYNAMIC" ? "success" : "default"}>
           {valueTypeTextMap[value] || value || "-"}
@@ -109,7 +109,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "格式",
       dataIndex: "timeFormat",
       key: "timeFormat",
-      width: 180,
+      width: 130,
       render: (value?: string) =>
         value ? (
           <Tag color="processing">
@@ -123,33 +123,33 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "默认值",
       dataIndex: "defaultValue",
       key: "defaultValue",
-      width: 180,
+      width: 104,
       ellipsis: true,
       render: (value?: string) =>
-        value ? <Text code>{value}</Text> : <Text type="secondary">-</Text>,
+        value ? <CatalogText text={value} className="knowledge-page__code" /> : <Text type="secondary">-</Text>,
     },
     {
       title: "动态表达式",
       dataIndex: "expression",
       key: "expression",
-      width: 220,
+      width: 124,
       ellipsis: true,
       render: (value?: string) =>
-        value ? <Text code>{value}</Text> : <Text type="secondary">-</Text>,
+        value ? <CatalogText text={value} className="knowledge-page__code" /> : <Text type="secondary">-</Text>,
     },
     {
       title: "示例值",
       dataIndex: "exampleValue",
       key: "exampleValue",
-      width: 180,
+      width: 104,
       ellipsis: true,
       render: (value?: string) =>
-        value ? <Text code>{value}</Text> : <Text type="secondary">-</Text>,
+        value ? <CatalogText text={value} className="knowledge-page__code" /> : <Text type="secondary">-</Text>,
     },
     {
       title: "操作",
       key: "action",
-      width: 140,
+      width: 90,
       fixed: "right",
       render: (_: unknown, record: ParamItem) => {
         const item = record as TimeParamItem;
@@ -188,7 +188,8 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
         dataSource={dataSource}
         pagination={false}
         locale={{ emptyText }}
-        scroll={{ x: 1300, y: "100%" }}
+        tableLayout="fixed"
+        scroll={{ x: 972, y: "100%" }}
       />
     </div>
   );
