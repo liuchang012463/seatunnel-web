@@ -1,7 +1,7 @@
 import { PlusOutlined } from '@ant-design/icons';
 import { history } from '@umijs/max';
 import { App, Button } from 'antd';
-import FileTaskList from '../file-ingest/TaskListAdapter';
+import SyncTaskList from '../batch-link-up/components/SyncTaskList';
 import { fileTransferTaskApi } from '../file-ingest/api';
 import { FILE_RESOURCE_SOURCE, fileTaskDraftKey } from '../file-ingest/types';
 
@@ -32,28 +32,20 @@ const FileTransferPage: React.FC = () => {
     }
   };
 
-  const editTask = (id: string, item?: any) => {
+  const editTask = (id: string) => {
     if (!id) {
       message.warning('任务定义 ID 不能为空');
       return;
     }
 
-    if (String(item?.sourceType || '').toUpperCase() === 'WEB_UPLOAD') {
-      // The local-upload tasks are configured on the shared file-sync page; `from` tells it which
-      // list to return to, otherwise the operator would land on the file link-up list.
-      history.push(`/sync/file-link-up/${id}/config/file-sync?scene=edit&from=file-transfer`);
-      return;
-    }
-
-    history.push(`/sync/file-transfer/${id}/config/file-sync?scene=edit`);
+    history.push(`/sync/file-transfer/${encodeURIComponent(id)}/config/file-sync?scene=edit`);
   };
 
   return (
     <div className="task-list-page-shell">
-      <FileTaskList
+      <SyncTaskList
         taskType="FILE_TRANSFER"
         mode="FILE_SYNC"
-        fileMode
         createAction={(
           <Button
             type="primary"
@@ -64,7 +56,7 @@ const FileTransferPage: React.FC = () => {
             创建任务
           </Button>
         )}
-        goDetail={(id, item) => editTask(String(id), item)}
+        goDetail={(id) => editTask(String(id))}
         emptyDescription="暂无文件同步任务"
       />
     </div>

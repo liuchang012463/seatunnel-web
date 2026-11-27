@@ -123,7 +123,13 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
         createDataSourceOption("HTTP", "HTTP"),
       ];
 
-  const sourceDataSourceOptions = sourceOptions || defaultDataSourceOptions;
+  const sourceDataSourceOptions = sourceOptions || (fileMode
+    ? [
+        createDataSourceOption("文件资源库", "FILE_RESOURCE"),
+        createDataSourceOption("本地文件", "WEB_UPLOAD"),
+        ...defaultDataSourceOptions,
+      ]
+    : defaultDataSourceOptions);
   const sinkDataSourceOptions = sinkOptions || defaultDataSourceOptions;
 
   const statusOptions = [

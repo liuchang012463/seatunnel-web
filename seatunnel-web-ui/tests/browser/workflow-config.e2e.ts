@@ -380,3 +380,65 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
   }
   expect(errors).toEqual([]);
 });
+
+test('shows a selectable file-transfer list and opens legacy uploads in the unified editor', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const id = '90331';
+  const legacyAsset = { relativePath: 'original/test.txt', fileResourceId: '201', size: 30 };
+  await page.route('**/api/v1/job/batch-definition/page', (route) => {
+    const filters = route.request().postDataJSON();
+    const data = filters.taskType === 'FILE_TRANSFER'
+      ? [{ id, jobName: '历史本地文件', mode: 'FILE_SYNC', sourceType: 'WEB_UPLOAD', releaseState: 'OFFLINE' }]
+      : [];
+    return route.fulfill({ json: { code: 0, data: { bizData: data, pagination: { total: data.length } } } });
+  });
+  await page.route(`**/api/v1/job/batch-definition/${id}/edit-detail`, (route) => route.fulfill({
+    json: { code: 0, data: {
+      id, basic: { jobName: '历史本地文件', clientId: '1' }, state: { releaseState: 'OFFLINE' },
+      workflow: {
+        nodes: [
+          { id: 'legacy-file', type: 'custom', position: { x: 80, y: 160 }, data: {
+            nodeType: 'source', sourceMode: 'WEB_UPLOAD', config: {
+              dbType: 'MINIO', sourceMode: 'WEB_UPLOAD', uploadedAssets: [legacyAsset], pluginOutput: 'legacy-file',
+            },
+          } },
+          { id: 'target-file', type: 'custom', position: { x: 480, y: 160 }, data: {
+            nodeType: 'sink', config: { dbType: 'FTP', dataSourceId: '101', pluginName: 'FtpFile', path: '/output' },
+          } },
+        ],
+        edges: [{ id: 'legacy-edge', source: 'legacy-file', target: 'target-file' }],
+      },
+    } },
+  }));
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/file-transfer');
+    const row = page.getByRole('row', { name: /历史本地文件/ });
+    await row.getByRole('checkbox').check();
+    await expect(page.getByText(/已选择.*1.*条/)).toBeVisible();
+    await row.getByRole('button', { name: /更多任务操作/ }).click();
+    await page.getByRole('menuitem', { name: '编辑配置' }).click();
+    await expect(page).toHaveURL(new RegExp(`/sync/file-transfer/${id}/config/file-sync`));
+    const source = page.locator('.react-flow__node[data-id="legacy-file"]');
+    await expect(source.getByText('本地文件', { exact: true })).toBeVisible();
+    await source.click();
+    await expect(page.getByText(legacyAsset.relativePath, { exact: true })).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('keeps all five offline-ingest cards and reports only usable entries', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/file-ingest/select');
+    await expect(page.getByRole('article')).toHaveCount(5);
+    await expect(page.getByLabel('5 种导入类型，11 个可用数据入口')).toBeVisible();
+    const columns = await page.locator('.import-select-page__grid')
+      .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+    expect(columns).toBe(5);
+    await page.getByRole('button', { name: '返回任务列表' }).click();
+    await expect(page).toHaveURL(/\/sync\/file-ingest(?:\?|$)/);
+  }
+  expect(errors).toEqual([]);
+});

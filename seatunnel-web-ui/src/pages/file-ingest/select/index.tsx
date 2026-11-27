@@ -1,4 +1,4 @@
-import { ArrowRightOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { App } from 'antd';
 import { useMemo } from 'react';
 import background from '@/assets/offline-import/background.png';
@@ -13,7 +13,7 @@ import dmpDivider from '@/assets/offline-import/divider-dmp.png';
 import sqlDivider from '@/assets/offline-import/divider-sql.png';
 import packageDivider from '@/assets/offline-import/divider-package.png';
 import duckdbDivider from '@/assets/offline-import/divider-duckdb.png';
-import { openFromTrigger, useRestoreTriggerFocus } from '@/pages/common/utils/returnFocus';
+import { openFromTrigger, returnToTrigger, useRestoreTriggerFocus } from '@/pages/common/utils/returnFocus';
 import { fileIngestTaskApi } from '../api';
 import { FILE_RESOURCE_SOURCE, fileTaskDraftKey } from '../types';
 import type { FileFormat } from '../types';
@@ -196,6 +196,7 @@ const ImportSelectPage: React.FC = () => {
       },
     ];
   }, []);
+  const availableEntryCount = choices.flatMap((choice) => choice.entries).filter((entry) => entry.action && !entry.disabled).length;
 
   const handleEntry = async (entry: ImportEntry, buttonId: string) => {
     if (entry.disabled || !entry.action) return;
@@ -211,19 +212,22 @@ const ImportSelectPage: React.FC = () => {
       <main className="import-select-page__body" aria-label="离线数据导入类型">
         <div className="import-select-page__hero">
           <div className="import-select-page__heading">
+            <button type="button" className="import-select-page__back" onClick={() => returnToTrigger('/sync/file-ingest')}>
+              <ArrowLeftOutlined /> 返回任务列表
+            </button>
             <h1 className="import-select-page__title">离线数据导入</h1>
             <p className="import-select-page__subtitle">多格式文件 · 多类型数据库 · 一个统一的数据入口</p>
           </div>
 
           <img className="import-select-page__network" src={network} alt="" />
 
-          <div className="import-select-page__stats" aria-label="5 种导入类型，12 个数据入口">
+          <div className="import-select-page__stats" aria-label={`${choices.length} 种导入类型，${availableEntryCount} 个可用数据入口`}>
             <div className="import-select-page__stat">
-              <strong>05</strong>
+              <strong>{String(choices.length).padStart(2, '0')}</strong>
               <span>导入类型</span>
             </div>
             <div className="import-select-page__stat">
-              <strong>12</strong>
+              <strong>{availableEntryCount}</strong>
               <span>数据入口</span>
             </div>
           </div>

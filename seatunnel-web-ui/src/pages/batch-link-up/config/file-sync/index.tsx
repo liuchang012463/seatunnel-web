@@ -8,7 +8,6 @@ import {
   EnvConfig,
   ScheduleConfig,
 } from '../../workflow/components/ScheduleConfigContent/types';
-import { resolveFileSyncBackPath } from './backPath';
 import FileWorkflow from './FileWorkflow';
 
 type PageScene = 'create' | 'edit';
@@ -199,15 +198,12 @@ const FileSyncWorkflowPage: React.FC = () => {
   const goBack = () => {
     // The same page serves batch, file link-up and file transfer; return to the list it was opened
     // from. The path may carry the /iframe namespace, so compare the layout-stripped path.
-    history.push(resolveFileSyncBackPath(location.pathname, location.search));
+    history.push("/sync/batch-link-up");
   };
 
   const goPreviousStep = () => {
     if (id) {
-      const path = location.pathname.includes('/file-link-up/')
-        ? `/sync/file-link-up/${id}/detail?step=client`
-        : `/sync/batch-link-up/${id}/detail?step=client`;
-      history.push(path);
+      history.push(`/sync/batch-link-up/${id}/detail?step=client`);
       return;
     }
     goBack();

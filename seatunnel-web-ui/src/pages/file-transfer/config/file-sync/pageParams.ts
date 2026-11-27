@@ -61,8 +61,9 @@ export const sameEndpointSelection = (page: any, selection: any) =>
 const sourceTypeFromData = (data: any) => {
   const sourceNode = data?.workflow?.nodes?.find((node: any) => node?.data?.nodeType === 'source');
   const sourceConfig = sourceNode?.data?.config || {};
-  const sourceMode = String(sourceConfig?.sourceMode || '').toUpperCase();
-  if (sourceMode === 'WEB_UPLOAD' || sourceMode === 'FILE_RESOURCE') return FILE_RESOURCE_SOURCE;
+  const sourceMode = String(sourceConfig?.sourceMode || sourceNode?.data?.sourceMode || '').toUpperCase();
+  if (sourceMode === 'WEB_UPLOAD') return { ...FILE_RESOURCE_SOURCE, dbType: 'WEB_UPLOAD' };
+  if (sourceMode === 'FILE_RESOURCE') return FILE_RESOURCE_SOURCE;
   return data?.workflow?.sourceType || {
     dbType: sourceConfig?.dbType || 'FTP',
     connectorType: sourceConfig?.connectorType || 'FtpFile',

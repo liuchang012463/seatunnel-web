@@ -852,7 +852,7 @@ const App: React.FC<Props> = ({
               type="error"
               showIcon
               className="task-list-error"
-              message="离线任务列表加载失败"
+              message={mode === "FILE_SYNC" ? "文件同步任务列表加载失败" : "批量引接任务列表加载失败"}
               description={listError}
               action={<Button type="link" onClick={() => void fetchTaskList()}>重试</Button>}
             />

@@ -1,6 +1,24 @@
 import { normalizeWorkflowGraph } from './runtime';
 
 describe('normalizeWorkflowGraph', () => {
+  it('keeps legacy upload objects when editing a file transfer job', () => {
+    const uploadedAssets = [
+      { relativePath: 'upload/a.csv', fileResourceId: '201' },
+      { relativePath: 'upload/b.csv', fileResourceId: '202' },
+    ];
+    const workflow = {
+      nodes: [{
+        id: 'source', data: {
+          nodeType: 'source', sourceMode: 'WEB_UPLOAD',
+          config: { uploadedAssets, readMode: 'upload', dbType: 'MINIO' },
+        },
+      }],
+      edges: [],
+    };
+    const result = normalizeWorkflowGraph(workflow, 'FILE_TRANSFER', { dbType: 'WEB_UPLOAD' }, { dbType: 'FTP' });
+    expect(result.nodes[0].data.config).toMatchObject({ sourceMode: 'WEB_UPLOAD', uploadedAssets, readMode: 'upload' });
+  });
+
   it('preserves the selected remote source and connection references when editing', () => {
     const workflow = {
       nodes: [

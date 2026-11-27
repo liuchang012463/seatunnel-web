@@ -73,6 +73,8 @@ const normalizeResourceSourceConfig = (rawConfig: any, taskType: FileTaskType) =
   const databaseFileSource = taskType === 'FILE_INGEST'
     && isDatabaseFileFormat(config.fileFormatType);
   const legacyUpload = String(config.sourceMode || '').toUpperCase() === 'WEB_UPLOAD';
+  // Previously uploaded files still use their original object keys and upload references.
+  if (legacyUpload && taskType === 'FILE_TRANSFER') return config;
   const resourceMode = taskType === 'FILE_INGEST' || legacyUpload || String(config.sourceMode || '').toUpperCase() === 'FILE_RESOURCE';
 
   if (!resourceMode) {
@@ -123,7 +125,9 @@ export const normalizeWorkflowGraph = (
         const isSource = node?.data?.nodeType === 'source';
         const syncFileTransferSelection = taskType === 'FILE_TRANSFER' && syncEndpointSelection;
         const selectedSourceIsResource = sourceType?.dbType === 'FILE_RESOURCE';
-        const existingConfig = node?.data?.config || {};
+        const existingConfig = isSource
+          ? { sourceMode: node?.data?.sourceMode, ...node?.data?.config }
+          : node?.data?.config || {};
         const baseConfig = isSource
           ? normalizeResourceSourceConfig(
               syncFileTransferSelection
