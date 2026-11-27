@@ -16,7 +16,7 @@ import {
   CloseCircleOutlined,
   LoadingOutlined,
 } from "@ant-design/icons";
-import { Button, Form, message, Popover, Select } from "antd";
+import { Alert, Button, Form, message, Popover, Select } from "antd";
 import { PlusCircleIcon } from "lucide-react";
 import React, {
   useCallback,
@@ -77,6 +77,7 @@ interface CommonClientLinkSectionProps {
   setSourceTestStatus: (status: ConnectivityStatus) => void;
   setTargetTestStatus: (status: ConnectivityStatus) => void;
 
+  showConnectivityGuard?: boolean;
   sectionRef?: React.RefObject<HTMLDivElement>;
 
   clientLabel?: string;
@@ -452,6 +453,7 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
   handleSourceChange,
   handleTargetChange,
   sectionRef,
+  showConnectivityGuard = false,
 
   sourceDataSourceId,
   targetDataSourceId,
@@ -1189,6 +1191,22 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
     );
   };
 
+  const missingConnections = [
+    !clientId && "引擎节点",
+    !sourceManaged && !sourceDataSourceId && "来源数据源",
+    !targetDataSourceId && "去向数据源",
+  ].filter(Boolean).join("、");
+  const needsVerification = (!sourceManaged && sourceTestStatus !== "success") || targetTestStatus !== "success";
+  const verifyingConnections = sourceTestStatus === "loading" || targetTestStatus === "loading";
+  const verifyAll = async () => {
+    const options = { triggerMode: "MANUAL", forceRefresh: true } as const;
+    // Each end has an independent request sequence and stale-response protection.
+    await Promise.all([
+      ...(sourceManaged ? [] : [runConnectivityTest("source", sourceDataSourceId, options)]),
+      runConnectivityTest("target", targetDataSourceId, options),
+    ]);
+  };
+
   return (
     <>
       <div
@@ -1196,6 +1214,15 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
         className="common-client-link-section bg-white px-4 py-6 md:px-6 lg:px-8"
       >
         <div className="mx-auto w-full max-w-[1480px] space-y-6">
+          {showConnectivityGuard && needsVerification && (
+            <Alert
+              showIcon
+              type="warning"
+              message={missingConnections ? `请先选择${missingConnections}` : "请先通过连接测试，再进入配置"}
+              action={<Button disabled={Boolean(missingConnections)} loading={verifyingConnections}
+                onClick={() => void verifyAll()}>一键测试全部连接</Button>}
+            />
+          )}
           <div className="common-client-link-section__route overflow-hidden rounded-[28px] border border-slate-200 bg-gradient-to-b from-slate-50 to-white px-4 py-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6 md:py-5">
             <div className="overflow-x-auto">
               <div className="flex min-w-[760px] items-center justify-center gap-4 text-sm text-slate-700">

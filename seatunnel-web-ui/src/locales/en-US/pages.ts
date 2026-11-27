@@ -384,7 +384,7 @@ export default {
 
   "pages.job.history.tip.last3days": "Only show your run history from the past three days",
   "pages.job.history.status.placeholder": "Filter by status",
-  "pages.job.history.search.placeholder": "Search by job name",
+  "pages.job.history.search.placeholder": "Search by run ID",
   "pages.job.history.refresh": "Refresh",
 
   "pages.job.history.status.all": "All Status",

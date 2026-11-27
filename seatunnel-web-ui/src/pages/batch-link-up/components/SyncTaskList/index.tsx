@@ -12,7 +12,7 @@ import useTaskListAutoRefresh, {
   TASK_LIST_REQUEST_TIMEOUT,
 } from "@/pages/common/hooks/useTaskListAutoRefresh";
 import type { TaskSortField, TaskSortOrder } from "@/pages/common/components/TaskSortControls";
-import { TASK_TABLE_COLUMN_WIDTHS } from "@/pages/common/components/taskTableLayout";
+import { getTaskTableScrollWidth, TASK_TABLE_COLUMN_WIDTHS } from "@/pages/common/components/taskTableLayout";
 import CatalogText from "@/pages/data-source/components/CatalogText";
 import { batchJobExecutorApi } from "../../type";
 import ActionColumn from "./components/ActionColumn";
@@ -875,7 +875,7 @@ const App: React.FC<Props> = ({
                   active.order === "ascend" ? "asc" : "desc",
                 );
               }}
-              scroll={{ x: "100%" }}
+              scroll={{ x: getTaskTableScrollWidth(baseColumns, true) }}
               className="task-table"
               locale={{
                 emptyText: (

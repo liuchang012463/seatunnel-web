@@ -10,9 +10,19 @@ export const TASK_TABLE_COLUMN_WIDTHS = {
   name: 208,
   status: 112,
   plan: 198,
-  execution: 156,
+  execution: 232,
   schedule: 154,
-  createTime: 164,
-  updateTime: 164,
+  createTime: 174,
+  updateTime: 174,
   action: 240,
+  realtimeAction: 320,
 } as const;
+
+/** Enforce column widths with horizontal scrolling instead of compressing cells into unreadable fragments. */
+export function getTaskTableScrollWidth(
+  columns: ReadonlyArray<{ width?: string | number }>,
+  selectable = false,
+): number {
+  return columns.reduce((total, column) => total + (typeof column.width === 'number' ? column.width : 0),
+    selectable ? TASK_TABLE_COLUMN_WIDTHS.selection : 0);
+}

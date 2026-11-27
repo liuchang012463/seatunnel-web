@@ -1,15 +1,20 @@
 import { history, useLocation, useParams } from "@umijs/max";
 import { Form, message } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import useTaskConfig from "@/pages/common/hooks/useTaskConfig";
 import {
   DEFAULT_REALTIME_SOURCE_TYPE,
   DEFAULT_TASK_TARGET_DATASOURCE_TYPE,
 } from "../../../data-source/dataSourceRegistry";
+import { seatunnelJobDefinitionApi } from "../../api";
 import { buildDefaultJobName, getDbLabel } from "../constants";
-import type { DetailFormValues, SourceTargetType, StepKey } from "../types";
+import type { DetailFormValues, SourceTargetType, StepKey, SyncMode } from "../types";
 
 const defaultSourceType: SourceTargetType = { ...DEFAULT_REALTIME_SOURCE_TYPE };
 const defaultTargetType: SourceTargetType = { ...DEFAULT_TASK_TARGET_DATASOURCE_TYPE };
+const readSide = (side: string | SourceTargetType | undefined, fallback: SourceTargetType) =>
+  typeof side === "string" && side ? { dbType: side } : typeof side === "object" && side?.dbType ? side : fallback;
+const readId = (value?: string | number) => value === undefined || value === null || value === "" ? undefined : String(value);
 
 const readStepFromSearch = (search?: string): StepKey => {
   const step = new URLSearchParams(search || "").get("step");
@@ -34,7 +39,8 @@ export default function useDetailPage() {
   const [targetClientId, setTargetClientId] = useState<string>();
   const [clientId, setClientId] = useState<string>();
 
-  const [mode, setMode] = useState<any>("GUIDE_SINGLE");
+  const [mode, setMode] = useState<SyncMode>("GUIDE_SINGLE");
+  const [savedConfig, setSavedConfig] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const baseSectionRef = useRef<HTMLDivElement>(null);
@@ -66,37 +72,48 @@ export default function useDetailPage() {
     setActiveStep(readStepFromSearch(location.search));
   }, [location.search]);
 
-  useEffect(() => {
-    if (!id) return;
-
-    const cache = sessionStorage.getItem(`stream-link-up-detail-${id}`);
-    if (!cache) return;
-
-    const data = JSON.parse(cache);
+  const initialize = useCallback((data: any, scene: "create" | "edit") => {
+    const basic = data.basic || {};
+    const workflow = data.workflow || {};
+    const persisted = scene === "edit" || data.__pageScene === "edit";
+    setSavedConfig(persisted);
     setParams(data);
 
-    const nextSource = data?.sourceType || defaultSourceType;
-    const nextTarget = data?.targetType || defaultTargetType;
-    if (data?.sourceType) setSourceType(data.sourceType);
-    if (data?.targetType) setTargetType(data.targetType);
+    const nextSource = readSide(workflow.sourceType ?? data.sourceType ?? basic.sourceType, defaultSourceType);
+    const nextTarget = readSide(workflow.targetType ?? data.targetType ?? basic.targetType, defaultTargetType);
+    setSourceType(nextSource);
+    setTargetType(nextTarget);
 
-    const currentMode = data?.mode || "GUIDE_SINGLE";
+    const currentMode = data.mode || basic.mode || "GUIDE_SINGLE";
     const defaultName = buildDefaultJobName(nextSource, nextTarget);
-    const jobName = data?.jobName || defaultName;
-    autoJobNameRef.current = data?.jobName ? jobName : defaultName;
+    const jobName = data.jobName || basic.jobName || defaultName;
+    autoJobNameRef.current = defaultName;
 
     form.setFieldsValue({
       jobName,
-      description: data?.description || "",
+      description: data.description ?? basic.jobDesc ?? "",
       mode: currentMode,
     });
 
     setMode(currentMode);
 
-    setSourceClientId(data?.sourceClientId);
-    setTargetClientId(data?.targetClientId);
-    setClientId(data?.clientId);
-  }, [id, form]);
+    setSourceClientId(readId(data.sourceClientId ?? basic.sourceClientId));
+    setTargetClientId(readId(data.targetClientId ?? basic.targetClientId));
+    setClientId(readId(data.clientId ?? basic.clientId));
+    setSourceDataSourceId(readId(data.sourceDataSourceId ?? workflow.sourceDataSourceId ?? basic.sourceDataSourceId));
+    setTargetDataSourceId(readId(data.targetDataSourceId ?? workflow.targetDataSourceId ?? basic.targetDataSourceId));
+    setSourceTestStatus(data.sourceTestStatus === "success" ? "success" : "idle");
+    setTargetTestStatus(data.targetTestStatus === "success" ? "success" : "idle");
+  }, [form]);
+  const { status: configStatus, retry: retryConfig } = useTaskConfig({
+    id,
+    scene: "cached-or-saved",
+    draftKey: `stream-link-up-detail-${id}`,
+    fallBackFromUnreadableDraft: true,
+    readSaved: seatunnelJobDefinitionApi.selectEditDetail,
+    readReleaseState: seatunnelJobDefinitionApi.selectById,
+    initialize,
+  });
 
   const sourceLabel = useMemo(() => getDbLabel(sourceType), [sourceType]);
   const targetLabel = useMemo(() => getDbLabel(targetType), [targetType]);
@@ -130,8 +147,8 @@ export default function useDetailPage() {
   };
 
   const handleModeChange = (value: string) => {
-    setMode(value);
-    form.setFieldValue("mode", value);
+    setMode(value as SyncMode);
+    form.setFieldValue("mode", value as SyncMode);
   };
 
   const goStep = async (step: StepKey) => {
@@ -192,6 +209,7 @@ export default function useDetailPage() {
         targetDataSourceId,
         sourceTestStatus,
         targetTestStatus,
+        __pageScene: savedConfig ? "edit" : "create",
       };
 
       if (id) {
@@ -200,20 +218,9 @@ export default function useDetailPage() {
           JSON.stringify(merged)
         );
 
-        if (currentMode === "GUIDE_SINGLE") {
-          history.push(`/sync/stream-link-up/${id}/config/single?scene=create`);
-          return;
-        }
-
-        if (currentMode === "GUIDE_MULTI") {
-          history.push(`/sync/stream-link-up/${id}/config/multi?scene=create`);
-          return;
-        }
-
-        if (currentMode === "SCRIPT") {
-          history.push(`/sync/stream-link-up/${id}/config/script?scene=create`);
-          return;
-        }
+        const editor = currentMode === "GUIDE_MULTI" ? "multi" : currentMode === "SCRIPT" ? "script" : "single";
+        history.push(`/sync/stream-link-up/${id}/config/${editor}?scene=${savedConfig ? "edit" : "create"}`);
+        return;
       }
 
       message.success("配置已保存");
@@ -225,6 +232,9 @@ export default function useDetailPage() {
   return {
     form,
     params,
+    configStatus,
+    retryConfig,
+    savedConfig,
     sourceType,
     targetType,
     activeStep,

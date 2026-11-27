@@ -88,6 +88,7 @@ const FileTransferConfigPage: React.FC = () => {
         pageScene={scene}
         contextKey={workflowContextKey}
         params={params}
+        goPreviousStep={scene === "create" && id ? () => history.push(`/sync/file-transfer/${id}/detail?step=client`) : undefined}
         goBack={goBack}
         basicConfig={basicConfig}
         setBasicConfig={setBasicConfig}

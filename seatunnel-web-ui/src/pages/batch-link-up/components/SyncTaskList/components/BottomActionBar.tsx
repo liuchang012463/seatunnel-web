@@ -64,8 +64,11 @@ const BottomActionBar: React.FC<BottomActionBarProps> = ({
   stopDisabled = false,
   startTooltip,
   stopTooltip,
+  onlineTooltip,
   onlineDisabled = false,
+  offlineTooltip,
   offlineDisabled = false,
+  deleteTooltip,
   deleteDisabled = false,
 }) => {
   const finalStartDisabled = disabled || startDisabled;
@@ -80,10 +83,10 @@ const BottomActionBar: React.FC<BottomActionBarProps> = ({
   if (selectedCount <= 0) return null;
 
   const moreItems = [
-    { key: "online", label: "上线", icon: <CloudUploadOutlined />, disabled: finalOnlineDisabled, onClick: onOnline },
-    { key: "offline", label: "下线", icon: <CloudDownloadOutlined />, disabled: finalOfflineDisabled, onClick: onOffline },
+    { key: "online", title: onlineTooltip, label: "上线", icon: <CloudUploadOutlined />, disabled: finalOnlineDisabled, onClick: onOnline },
+    { key: "offline", title: offlineTooltip, label: "下线", icon: <CloudDownloadOutlined />, disabled: finalOfflineDisabled, onClick: onOffline },
     { type: "divider" as const },
-    { key: "delete", label: "删除", icon: <DeleteOutlined />, danger: true, disabled: finalDeleteDisabled, onClick: onDelete },
+    { key: "delete", title: deleteTooltip, label: "删除", icon: <DeleteOutlined />, danger: true, disabled: finalDeleteDisabled, onClick: onDelete },
   ];
 
   return (

@@ -1,8 +1,10 @@
+import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button, Col, Form, message, Popover, Row, Space, Tooltip } from "antd";
-import { Blocks, Braces, Database, Eye, Save } from "lucide-react";
+import { Blocks, Braces, Database, Eye } from "lucide-react";
 import {
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -62,6 +64,12 @@ const getInitialWorkflowGraph = (params?: any) => {
   };
 };
 
+// React Flow measures and selects nodes after mount. These fields are UI state, not edits.
+const sanitizeWorkflow = ({ nodes, edges }: { nodes: any[]; edges: any[] }) => ({
+  nodes: nodes.map(({ width, height, measured, positionAbsolute, selected, dragging, resizing, ...node }) => node),
+  edges: edges.map(({ selected, ...edge }) => edge),
+});
+
 const buildDirtySignature = (data: {
   basicConfig: BasicConfig;
   envConfig: EnvConfig;
@@ -73,10 +81,7 @@ const buildDirtySignature = (data: {
   return JSON.stringify({
     basic: data.basicConfig,
     env: data.envConfig,
-    workflow: {
-      nodes: data.workflowGraph?.nodes || [],
-      edges: data.workflowGraph?.edges || [],
-    },
+    workflow: sanitizeWorkflow(data.workflowGraph),
   });
 };
 
@@ -173,7 +178,6 @@ export default function Workflow({
 
   const [baselineSignature, setBaselineSignature] = useState<string>("");
 
-  const [publishLoading, setPublishLoading] = useState(false);
 
   const currentSignature = useMemo(() => {
     return buildDirtySignature({
@@ -328,10 +332,7 @@ export default function Workflow({
   };
 
   const buildWorkflowData = () => {
-    return {
-      nodes: workflowGraph.nodes,
-      edges: workflowGraph.edges,
-    };
+    return sanitizeWorkflow(workflowGraph);
   };
 
   const buildBasicData = () => {
@@ -371,13 +372,11 @@ export default function Workflow({
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (combined = false) => {
     try {
       if (!validateChecklistBeforeAction() || !validateServerIdBeforeAction()) {
         return;
       }
-
-      setPublishLoading(true);
 
       const nextBasic = buildBasicData();
       const nextWorkflow = buildWorkflowData();
@@ -394,6 +393,7 @@ export default function Workflow({
         finalPayload
       );
 
+      if (res?.code !== 0) throw new Error(res?.message || res?.msg || "保存配置失败");
       const saveData = getSaveResponseData(res);
       const nextJobDefinitionId = saveData.id ?? finalPayload.id;
 
@@ -430,36 +430,18 @@ export default function Workflow({
         clientId: nextBasic?.clientId ?? prev?.clientId,
       }));
 
-      message.success("配置已保存，请返回任务列表上线并运行。", 5);
+      if (!combined) message.success("配置已保存，请返回任务列表上线并运行。", 5);
+      return nextJobDefinitionId;
     } catch (error: any) {
+      if (combined) throw error;
       message.error(error?.message || "保存配置失败");
-    } finally {
-      setPublishLoading(false);
     }
   };
 
-  const handleWorkflowChange = (nextGraph: { nodes: any[]; edges: any[] }) => {
-    setWorkflowGraph((prev) => {
-      const prevSignature = JSON.stringify({
-        nodes: prev?.nodes || [],
-        edges: prev?.edges || [],
-      });
-
-      const nextSignature = JSON.stringify({
-        nodes: nextGraph?.nodes || [],
-        edges: nextGraph?.edges || [],
-      });
-
-      if (prevSignature === nextSignature) {
-        return prev;
-      }
-
-      return {
-        nodes: nextGraph?.nodes || [],
-        edges: nextGraph?.edges || [],
-      };
-    });
-  };
+  const handleWorkflowChange = useCallback((nextGraph: { nodes: any[]; edges: any[] }) => {
+    const normalized = sanitizeWorkflow(nextGraph);
+    setWorkflowGraph((prev) => JSON.stringify(sanitizeWorkflow(prev)) === JSON.stringify(normalized) ? prev : normalized);
+  }, []);
 
   const actionChipClass =
     "inline-flex h-[34px] cursor-pointer select-none items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-3.5 text-[14px] font-medium leading-none text-slate-500 transition-colors duration-200 hover:border-slate-300 hover:bg-white/80 hover:text-slate-700 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05)] active:translate-y-0";
@@ -508,7 +490,7 @@ export default function Workflow({
           <div className="flex h-full min-w-0 items-stretch">
             <div className="h-full min-w-0 flex-1 overflow-hidden">
               <div className="flex h-full flex-col overflow-hidden rounded-lg bg-white shadow-[0_4px_18px_rgba(15,23,42,0.03)]">
-                <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
+                <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
                   <div className="text-[15px] font-semibold text-slate-800">
                     任务配置
                   </div>
@@ -561,15 +543,12 @@ export default function Workflow({
                       </span>
                     </Tooltip>
 
-                    <Button
-                      type="default"
-                      icon={<Save size={15} strokeWidth={1.9} />}
-                      onClick={handleSave}
-                      loading={publishLoading}
-                      className="!inline-flex !h-[34px] !items-center !justify-center !rounded-full !border !border-[var(--st-color-primary)] !bg-[var(--st-color-primary)] !px-3.5 !text-[14px] !font-medium !text-white shadow-[0_6px_16px_rgba(33,135,168,0.2)] transition-all duration-200 hover:!border-[var(--st-color-accent)] hover:!bg-[var(--st-color-accent)] hover:!text-[var(--st-color-bg-primary)] hover:shadow-[0_8px_20px_rgba(77,210,255,0.24)] active:translate-y-px disabled:!cursor-not-allowed disabled:!border-[var(--st-color-border)] disabled:!bg-[rgba(102,111,117,0.18)] disabled:!text-[var(--st-color-text-muted)] disabled:!shadow-none"
-                    >
-                      保存配置
-                    </Button>
+                    <SaveAndActivateControls
+                      save={handleSave}
+                      online={seatunnelJobDefinitionApi.online}
+                      onSuccess={goBack}
+                      isDirty={isDirty}
+                    />
                   </Space>
                 </div>
 

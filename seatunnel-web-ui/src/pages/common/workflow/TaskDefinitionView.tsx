@@ -2,11 +2,18 @@ import { apiPrefix as batchDefinitions } from '@/pages/batch-link-up/api';
 import { apiPrefix as streamingDefinitions } from '@/pages/stream-link-up/api';
 import HttpUtils from '@/utils/HttpUtils';
 import { BizError } from '@/utils/request';
-import { history, useParams } from '@umijs/max';
+import { history, useLocation, useParams } from '@umijs/max';
 import { Alert, Button, Card, Descriptions, Spin } from 'antd';
 import { useEffect, useState } from 'react';
 
 export type TaskKind = 'BATCH' | 'STREAMING';
+type TaskList = 'batch-link-up' | 'stream-link-up' | 'file-transfer' | 'file-ingest';
+const taskLists = new Set<TaskList>(['batch-link-up', 'stream-link-up', 'file-transfer', 'file-ingest']);
+
+export function taskDefinitionPath(kind: TaskKind, id: string | number, list: TaskList) {
+  const page = kind === 'STREAMING' ? 'stream-link-up' : 'batch-link-up';
+  return `/sync/${page}/${encodeURIComponent(id)}/detail?view=definition&from=${list}`;
+}
 
 interface TaskDefinition {
   jobName?: string;
@@ -42,10 +49,14 @@ const modes: Record<string, string> = {
   GUIDE_SINGLE_INCREMENTAL: '单表增量',
   GUIDE_MULTI: '多表同步',
   SCRIPT: '脚本模式',
+  FILE_SYNC: '文件同步',
 };
 
 export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
   const { id } = useParams<{ id: string }>();
+  const { search } = useLocation();
+  const from = new URLSearchParams(search).get('from') as TaskList | null;
+  const list = from && taskLists.has(from) ? from : null;
   const [definition, setDefinition] = useState<TaskDefinition | null>();
   const [failed, setFailed] = useState(false);
 
@@ -65,7 +76,9 @@ export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
     <div style={{ padding: 24 }}>
       <Card
         title={kind === 'STREAMING' ? '实时任务定义' : '批量任务定义'}
-        extra={<Button onClick={() => history.push('/sync/topology')}>返回数据拓扑</Button>}
+        extra={<Button onClick={() => history.push(list ? `/sync/${list}` : '/sync/topology')}>
+          {list ? '返回任务列表' : '返回数据拓扑'}
+        </Button>}
       >
         {failed || !id ? <Alert showIcon type="error" message="无法读取任务定义" />
           : definition === undefined ? <Spin aria-label="正在读取任务定义" />

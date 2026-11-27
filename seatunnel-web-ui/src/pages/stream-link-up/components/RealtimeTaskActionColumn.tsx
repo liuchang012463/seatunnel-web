@@ -2,6 +2,7 @@ import {
   CloudDownloadOutlined,
   CloudUploadOutlined,
   DeleteOutlined,
+  DashboardOutlined,
   DownOutlined,
   EditOutlined,
   EyeOutlined,
@@ -12,9 +13,11 @@ import {
   SyncOutlined,
 } from "@ant-design/icons";
 import { App, Dropdown, Popconfirm, Space } from "antd";
+import { history } from "@umijs/max";
 import React, { useState } from "react";
 
 import { isRunningLikeStatus } from "@/pages/common/utils/jobStatus";
+import { taskDefinitionPath } from "@/pages/common/workflow/TaskDefinitionView";
 
 export interface StreamingJobDefinitionVO {
   id: string | number;
@@ -47,6 +50,7 @@ export interface StreamingJobDefinitionVO {
 interface RealtimeTaskActionColumnProps {
   record: StreamingJobDefinitionVO;
 
+  onView?: (record: StreamingJobDefinitionVO) => void;
   onDetail?: (record: StreamingJobDefinitionVO) => void;
   onEdit?: (record: StreamingJobDefinitionVO) => void;
   onRun?: (record: StreamingJobDefinitionVO) => Promise<void> | void;
@@ -86,6 +90,7 @@ const isRunningStatus = isRunningLikeStatus;
 
 const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
   record,
+  onView,
   onDetail,
   onEdit,
   onRun,
@@ -348,6 +353,19 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
     <Space size={6} className="stream-link-row-actions whitespace-nowrap">
       {primaryAction}
       {releaseAction}
+      {onView && (
+        <button
+          type="button"
+          className={hasInstance ? secondaryActionClass : disabledActionClass}
+          disabled={!hasInstance}
+          title={!hasInstance ? "暂无运行记录可监控" : undefined}
+          aria-label={`实时监控 ${record.jobName || ""}`}
+          onClick={(event) => { stopPropagation(event); onView(record); }}
+        >
+          <DashboardOutlined />
+          实时监控
+        </button>
+      )}
 
       <Dropdown
         trigger={["click"]}
@@ -358,6 +376,7 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
               icon: <EyeOutlined />,
               label: "查看详情",
             },
+            ...(isOnline ? [{ key: "definition", icon: <EyeOutlined />, label: "查看配置" }] : []),
             {
               type: "divider" as const,
             },
@@ -413,6 +432,11 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
           ],
           onClick: async (info) => {
             info.domEvent.stopPropagation();
+
+            if (info.key === "definition") {
+              history.push(taskDefinitionPath("STREAMING", record.id, "stream-link-up"));
+              return;
+            }
 
             if (info.key === "view") {
               onDetail?.(record);

@@ -11,6 +11,7 @@ interface Options {
   draftKey: string;
   readSaved: ConfigRequest;
   readReleaseState?: ConfigRequest<{ releaseState?: string | number }>;
+  fallBackFromUnreadableDraft?: boolean;
   initialize: (data: any, scene: ConfigPageScene, id: string) => void;
 }
 
@@ -19,10 +20,10 @@ export function cachedOrSavedScene(scene: string | null): Source {
   return scene === 'create' || scene === 'edit' ? scene : 'cached-or-saved';
 }
 
-export default function useTaskConfig({ id, scene, draftKey, readSaved, readReleaseState, initialize }: Options) {
+export default function useTaskConfig({ id, scene, draftKey, readSaved, readReleaseState, fallBackFromUnreadableDraft, initialize }: Options) {
   const [attempt, setAttempt] = useState(0);
-  const request = useMemo(() => ({ id, scene, draftKey, readSaved, readReleaseState, initialize, attempt }),
-    [id, scene, draftKey, readSaved, readReleaseState, initialize, attempt]);
+  const request = useMemo(() => ({ id, scene, draftKey, readSaved, readReleaseState, fallBackFromUnreadableDraft, initialize, attempt }),
+    [id, scene, draftKey, readSaved, readReleaseState, fallBackFromUnreadableDraft, initialize, attempt]);
   const [result, setResult] = useState<{ request: typeof request; status: TaskConfigStatus }>();
 
   useEffect(() => {
@@ -34,9 +35,24 @@ export default function useTaskConfig({ id, scene, draftKey, readSaved, readRele
       let readingDraft = scene === 'create' || scene === 'cached-or-saved';
       try {
         const draft = readingDraft ? sessionStorage.getItem(draftKey) : null;
-        if (scene === 'create' || draft) {
-          if (!draft) { finish('draft-missing'); return; }
-          initialize(JSON.parse(draft), 'create', id);
+        let parsedDraft: unknown;
+        if (draft) {
+          try {
+            parsedDraft = JSON.parse(draft);
+            if (!parsedDraft || typeof parsedDraft !== 'object' || Array.isArray(parsedDraft)) {
+              throw new TypeError('Invalid task draft');
+            }
+          } catch (error) {
+            if (!request.fallBackFromUnreadableDraft || scene === 'create') throw error;
+            parsedDraft = undefined;
+            console.warn('[task-config] 创建草稿无法读取，尝试服务端配置', { id });
+          }
+        }
+        if (parsedDraft) {
+          initialize(parsedDraft, 'create', id);
+        } else if (scene === 'create') {
+          finish('draft-missing');
+          return;
         } else {
           readingDraft = false;
           const saved = await readTaskConfig(id, readSaved, readReleaseState);

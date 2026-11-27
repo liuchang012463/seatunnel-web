@@ -237,7 +237,7 @@ export function useCustomWorkflowState({
     await loadTemplate();
   };
 
-  const handleSave = async () => {
+  const handleSave = async (combined = false) => {
     try {
       const pass = await validateBeforeSubmit();
       if (!pass) return;
@@ -250,7 +250,7 @@ export function useCustomWorkflowState({
       );
 
       if (res?.code !== 0) {
-        return;
+      throw new Error(res?.message || res?.msg || "保存配置失败");
       }
 
       const saveData = getSaveResponseData(res);
@@ -298,8 +298,10 @@ export function useCustomWorkflowState({
         return nextParams;
       });
 
-      message.success("配置已保存，请返回任务列表上线并运行。", 5);
+      if (!combined) message.success("配置已保存，请返回任务列表上线并运行。", 5);
+      return jobDefineId;
     } catch (error) {
+      if (combined) throw error;
       console.error(error);
       message.error("发布失败");
     } finally {

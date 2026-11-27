@@ -1,6 +1,5 @@
 import { Modal, Splitter } from "antd";
 import React, { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { useIntl } from "@umijs/max";
 
 import "./sumary.less";
 import TaskDetailPanel from "./TaskDetailPanel";
@@ -13,7 +12,6 @@ interface CreateModalProps {
 }
 
 const TaskViewModal = forwardRef(({}: CreateModalProps, ref) => {
-  const intl = useIntl();
   const [visible, setVisible] = useState<boolean>(false);
   const [jobItem, setJobItem] = useState<any>(null);
   const [instanceItem, setInstanceItem] = useState<any>(null);
@@ -73,16 +71,6 @@ const TaskViewModal = forwardRef(({}: CreateModalProps, ref) => {
         className="flex min-h-0 flex-1 flex-col"
         style={{ padding: 16 }}
       >
-        <div
-          className="mb-4 shrink-0"
-          style={{ fontSize: 18, fontWeight: 600 }}
-        >
-          {intl.formatMessage({
-            id: "pages.job.history.title",
-            defaultMessage: "Run History",
-          })}
-        </div>
-
         <div className="min-h-0 flex-1">
           <Splitter
             style={{

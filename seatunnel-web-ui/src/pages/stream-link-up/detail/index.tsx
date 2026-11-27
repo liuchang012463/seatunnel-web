@@ -1,7 +1,8 @@
-import { openPrettyNotification } from "@/utils/prettyNotification";
+import { useState } from "react";
+import TaskConfigStatusPanel from "@/pages/common/components/TaskConfigStatusPanel";
 import TaskDefinitionView from "@/pages/common/workflow/TaskDefinitionView";
-import { useLocation } from "@umijs/max";
-import { Button, Form } from "antd";
+import { history, useLocation, useParams } from "@umijs/max";
+import { Button, Descriptions, Form, Space } from "antd";
 import BaseInfoSection from "./components/BaseInfoSection";
 import BottomActionBar from "./components/BottomActionBar";
 import ClientLinkSection from "./components/ClientLinkSection";
@@ -12,9 +13,13 @@ import useDetailPage from "./hooks/useDetailPage";
 export type ConnectivityStatus = "idle" | "loading" | "success" | "error";
 
 const DetailPage = () => {
+  const { id } = useParams<{ id: string }>();
+  const [showConnectivityGuard, setShowConnectivityGuard] = useState(false);
   const {
     form,
-    params,
+    configStatus,
+    retryConfig,
+    savedConfig,
     sourceType,
     targetType,
     activeStep,
@@ -46,29 +51,42 @@ const DetailPage = () => {
     setTargetDataSourceId,
   } = useDetailPage();
 
-  if (!params) {
-    // 深链兜底态：任务数据经列表页缓存进入，缺失时给页壳 + 返回 + 引导（审计 G10）。
+  if (configStatus !== "ready") {
     return (
       <Form form={form} layout="vertical">
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 12,
-          padding: "96px 24px",
-        }}
-      >
-        <strong style={{ fontSize: 16, color: "var(--st-color-text-primary)" }}>
-          未找到任务数据
-        </strong>
-        <span style={{ fontSize: 14, color: "var(--st-color-text-muted)" }}>
-          任务数据在从列表进入时缓存；请回到实时引接任务列表，从任务行「更多 → 查看详情」重新进入。
-        </span>
-        <Button type="primary" onClick={goBack}>
-          返回任务列表
-        </Button>
-      </div>
+        <TaskConfigStatusPanel
+          status={configStatus}
+          onBack={goBack}
+          onRetry={retryConfig}
+          onView={id ? () => history.push(`/sync/stream-link-up/${id}/detail?view=definition`) : undefined}
+        />
+      </Form>
+    );
+  }
+
+  // Persisted jobs keep their existing graph and connector bindings. Edit them in the editor.
+  if (savedConfig && id) {
+    const routeMode = mode === "GUIDE_MULTI" ? "multi" : mode === "SCRIPT" ? "script" : "single";
+    return (
+      <Form form={form} layout="vertical">
+        <PageHeader onBack={goBack} />
+        <div className="mx-auto max-w-5xl p-6">
+          <Descriptions
+            title="已保存的实时引接任务"
+            items={[
+              { key: "name", label: "任务名称", children: form.getFieldValue("jobName") },
+              { key: "source", label: "来源类型", children: sourceLabel },
+              { key: "target", label: "去向类型", children: targetLabel },
+              { key: "desc", label: "任务描述", children: form.getFieldValue("description") || "—" },
+            ]}
+          />
+          <Space className="mt-4">
+            <Button type="primary" onClick={() => history.push(`/sync/stream-link-up/${id}/config/${routeMode}?scene=edit`)}>
+              打开同步配置
+            </Button>
+            <Button onClick={goBack}>返回任务列表</Button>
+          </Space>
+        </div>
       </Form>
     );
   }
@@ -109,34 +127,10 @@ const DetailPage = () => {
 
   const handleNextWithGuard = async () => {
     if (activeStep === "client" && !canGoNextFromClient) {
-      if (sourceTestStatus !== "success" && targetTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成来源和去向的连通性测试，并确保都通过",
-        });
-        return;
-      }
-
-      if (sourceTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成来源的连通性测试，并确保都通过",
-        });
-        return;
-      }
-
-      if (targetTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成去向的连通性测试，并确保都通过",
-        });
-        return;
-      }
+      setShowConnectivityGuard(true);
+      return;
     }
-
+    setShowConnectivityGuard(false);
     await handleNext();
   };
 
@@ -226,6 +220,7 @@ const DetailPage = () => {
           {activeStep === "client" && (
             <div className="overflow-hidden rounded-[4px] border border-[color:var(--st-color-border)] bg-[color:var(--st-color-bg-panel)] shadow-none">
               <ClientLinkSection
+                showConnectivityGuard={showConnectivityGuard}
                 sectionRef={clientSectionRef}
                 activeStep={activeStep}
                 sourceType={sourceType}
@@ -256,7 +251,6 @@ const DetailPage = () => {
         onPrev={isClientStep ? () => setActiveStep("base") : undefined}
         nextText={nextText}
         hintText={hintText}
-        nextDisabled={isClientStep && !canGoNextFromClient}
       />
     </div>
   );

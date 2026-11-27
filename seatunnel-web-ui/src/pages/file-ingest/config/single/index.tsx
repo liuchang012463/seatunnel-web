@@ -167,6 +167,7 @@ const FileIngestConfigPage: React.FC = () => {
         pageScene={scene}
         contextKey={workflowContextKey}
         params={params}
+        goPreviousStep={scene === "create" && id ? () => history.push(`/sync/file-ingest/${id}/detail?step=client`) : undefined}
         goBack={goBack}
         sourceType={params?.sourceType || FILE_RESOURCE_SOURCE}
         setSourceType={() => undefined}

@@ -389,7 +389,7 @@ export default {
 
   "pages.job.history.tip.last3days": "仅展示最近三天的运行历史",
   "pages.job.history.status.placeholder": "按状态筛选",
-  "pages.job.history.search.placeholder": "根据任务名称搜索",
+  "pages.job.history.search.placeholder": "按执行记录 ID 搜索",
   "pages.job.history.refresh": "刷新",
 
   "pages.job.history.status.all": "全部状态",

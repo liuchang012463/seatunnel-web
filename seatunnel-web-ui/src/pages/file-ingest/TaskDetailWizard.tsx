@@ -18,7 +18,6 @@ import CommonClientLinkSection, {
 } from '@/pages/common/components/CommonClientLinkSection';
 import { DATA_SOURCE_REGISTRY, DEFAULT_TASK_TARGET_DATASOURCE_TYPE } from '@/pages/data-source/dataSourceRegistry';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
-import { openPrettyNotification } from '@/utils/prettyNotification';
 import {
   FILE_RESOURCE_SOURCE,
   fileTaskDraftKey,
@@ -106,7 +105,8 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
   const location = useLocation();
   const [form] = Form.useForm();
   const [params, setParams] = useState<any>();
-  const [activeStep, setActiveStep] = useState<'base' | 'client'>('base');
+  const [showConnectivityGuard, setShowConnectivityGuard] = useState(false);
+  const [activeStep, setActiveStep] = useState<'base' | 'client'>(() => new URLSearchParams(location.search).get('step') === 'client' ? 'client' : 'base');
   const [sourceType, setSourceType] = useState<any>(config.defaultSource);
   const [targetType, setTargetType] = useState<any>(config.defaultTarget);
   const [clientId, setClientId] = useState<string>();
@@ -230,29 +230,10 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
     }
 
     if (!canGoNextFromClient) {
-      if (!isSourceManaged && sourceTestStatus !== 'success' && targetTestStatus !== 'success') {
-        openPrettyNotification({
-          type: 'warning',
-          title: '操作警告',
-          description: '请先完成来源和去向的连通性测试，并确保都通过',
-        });
-        return;
-      }
-      if (!isSourceManaged && sourceTestStatus !== 'success') {
-        openPrettyNotification({
-          type: 'warning',
-          title: '操作警告',
-          description: '请先完成来源的连通性测试，并确保都通过',
-        });
-        return;
-      }
-      openPrettyNotification({
-        type: 'warning',
-        title: '操作警告',
-        description: '请先完成去向的连通性测试，并确保通过',
-      });
+      setShowConnectivityGuard(true);
       return;
     }
+    setShowConnectivityGuard(false);
 
     persistDraftAndEnterConfig();
   };
@@ -468,6 +449,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
           {isClientStep && (
             <div className="overflow-hidden rounded-[24px] border border-[#EAECF0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <CommonClientLinkSection
+                  showConnectivityGuard={showConnectivityGuard}
                   activeStep={activeStep}
                   sourceType={sourceType}
                   targetType={targetType}
@@ -510,7 +492,6 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
             ? '先完成基础信息，再选择引接引擎并测试来源与去向连接'
             : '确认引擎连接关系后，将进入导入配置'
         }
-        nextDisabled={isClientStep && !canGoNextFromClient}
       />
     </div>
   );

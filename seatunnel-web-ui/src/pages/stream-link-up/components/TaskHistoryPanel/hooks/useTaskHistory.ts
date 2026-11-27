@@ -24,7 +24,7 @@ export const useTaskHistory = ({
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [timeRangeType, setTimeRangeType] =
-    useState<TimeRangeType>("最近一天");
+    useState<TimeRangeType>("最近一周");
 
   const [customTimeRange, setCustomTimeRange] = useState<CustomHistoryTimeRange>(null);
 
@@ -56,7 +56,8 @@ export const useTaskHistory = ({
         pageNum: 1,
         pageSize: 20,
         jobDefinitionId: selectedItem.id,
-        keyword: debouncedKeyword || undefined,
+        // The existing page API has an exact run ID filter. Keep the string to avoid rounding 64-bit IDs.
+        ...(/^\d+$/.test(debouncedKeyword) ? { id: debouncedKeyword } : { keyword: debouncedKeyword || undefined }),
         jobStatus:
           statusFilter && statusFilter !== "all" ? statusFilter : undefined,
         queryStartTime,

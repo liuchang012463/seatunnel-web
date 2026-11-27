@@ -7,15 +7,14 @@ import CatalogText from "@/pages/data-source/components/CatalogText";
 import TaskNameCell from "@/pages/batch-link-up/components/SyncTaskList/components/TaskNameCell";
 
 import type { TaskSortField, TaskSortOrder } from "@/pages/common/components/TaskSortControls";
-import { TASK_TABLE_COLUMN_WIDTHS } from "@/pages/common/components/taskTableLayout";
-import DataSourceSyncPlan from "@/pages/batch-link-up/components/SyncTaskList/components/DataSourceSyncPlan";
+import { getTaskTableScrollWidth, TASK_TABLE_COLUMN_WIDTHS } from "@/pages/common/components/taskTableLayout";
 import ExecutionStatus from "@/pages/batch-link-up/components/SyncTaskList/components/ExecutionStatus";
 import "@/pages/batch-link-up/components/SyncTaskList/index.less";
 
 import RealtimeTaskActionColumn, {
   StreamingJobDefinitionVO,
 } from "./RealtimeTaskActionColumn";
-import RealtimeMetricsTrend from "./RealtimeMetricsTrend";
+import RealtimeSyncPlan from "./RealtimeSyncPlan";
 import TaskStatus from "./TaskStatus";
 
 interface RealtimeTaskTableProps {
@@ -132,7 +131,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
           <TaskStatus
             status={record?.lastJobStatus}
             errorMessage={record?.lastErrorMessage}
-            showErrorDetailsLink={false}
+            showErrorDetailsLink
           />
         </div>
       ),
@@ -148,21 +147,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
       ellipsis: true,
       render: (_content, record) => (
         <div className="sync-task-plan-cell">
-          <DataSourceSyncPlan record={record} />
-        </div>
-      ),
-    },
-    {
-      key: "metrics",
-      title: intl.formatMessage({
-        id: "pages.job.table.col.metrics",
-        defaultMessage: "负载情况",
-      }),
-      dataIndex: "",
-      width: 370,
-      render: (_content, record) => (
-        <div className="min-w-[350px]">
-          <RealtimeMetricsTrend record={record} onView={onView} />
+          <RealtimeSyncPlan record={record} />
         </div>
       ),
     },
@@ -211,12 +196,13 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
         defaultMessage: "操作",
       }),
       dataIndex: "",
-      width: TASK_TABLE_COLUMN_WIDTHS.action,
+      width: TASK_TABLE_COLUMN_WIDTHS.realtimeAction,
       fixed: "right",
       render: (_content, record) => (
         <RealtimeTaskActionColumn
           record={record}
           onDetail={onDetail}
+          onView={onView}
           onEdit={onEdit}
           onRun={onRun}
           onStop={onStop}
@@ -261,7 +247,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
         }),
       }}
       size="middle"
-      scroll={{ x: "100%" }}
+      scroll={{ x: getTaskTableScrollWidth(columns, true) }}
       className="task-table"
       locale={{ emptyText }}
     />

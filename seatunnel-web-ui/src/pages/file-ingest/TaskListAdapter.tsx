@@ -7,7 +7,7 @@ import { useIntl } from '@umijs/max';
 import { fileIngestTaskApi, fileTransferTaskApi } from './api';
 import type { FileTaskType } from './types';
 import type { TaskSortField, TaskSortOrder } from '@/pages/common/components/TaskSortControls';
-import { TASK_TABLE_COLUMN_WIDTHS } from '@/pages/common/components/taskTableLayout';
+import { getTaskTableScrollWidth, TASK_TABLE_COLUMN_WIDTHS } from '@/pages/common/components/taskTableLayout';
 import CatalogText from '@/pages/data-source/components/CatalogText';
 import TaskListEmpty from '@/pages/batch-link-up/components/SyncTaskList/components/TaskListEmpty';
 import TaskNameCell from '@/pages/batch-link-up/components/SyncTaskList/components/TaskNameCell';
@@ -322,7 +322,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
               });
               setPagination((previous) => ({ ...previous, current: 1 }));
             }}
-            scroll={{ x: '100%' }}
+            scroll={{ x: getTaskTableScrollWidth(columns) }}
             className="task-table"
             locale={{
               emptyText: (

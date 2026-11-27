@@ -132,7 +132,7 @@ function buildInitialGraph(
     {
       id: sinkId,
       type: 'custom',
-      position: { x: 460, y: 180 },
+      position: { x: 640, y: 180 },
       data: {
         nodeType: 'sink',
         title: sinkTitle,

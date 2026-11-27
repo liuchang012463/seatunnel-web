@@ -98,7 +98,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
   const [runs, setRuns] = useState<OfflineImportTaskRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>();
   const [keyword, setKeyword] = useState('');
-  const [timeRangeType, setTimeRangeType] = useState<TimeRangeType>('最近一天');
+  const [timeRangeType, setTimeRangeType] = useState<TimeRangeType>('最近一周');
   const [customTimeRange, setCustomTimeRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(false);
@@ -149,7 +149,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
     setRuns([]);
     setSelectedRunId(undefined);
     setKeyword('');
-    setTimeRangeType('最近一天');
+    setTimeRangeType('最近一周');
     setCustomTimeRange(null);
     setStatusFilter('all');
     setLoadError(undefined);
@@ -184,10 +184,10 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
       const matchesTime = (startTime === undefined || timestamp >= startTime)
         && (endTime === undefined || timestamp <= endTime);
       const matchesKeyword = !normalizedKeyword
-        || String(run.taskName || task?.name || '').toLowerCase().includes(normalizedKeyword);
+        || String(run.id ?? '').includes(normalizedKeyword);
       return matchesTime && matchesKeyword;
     });
-  }, [customTimeRange, keyword, runs, task?.name, timeRangeType]);
+  }, [customTimeRange, keyword, runs, timeRangeType]);
   const statusCountMap = useMemo(() => timeAndKeywordFilteredRuns.reduce((counts, run) => {
     const status = historyJobStatus(run.status);
     if (status === 'FINISHED' || status === 'RUNNING' || status === 'FAILED') {

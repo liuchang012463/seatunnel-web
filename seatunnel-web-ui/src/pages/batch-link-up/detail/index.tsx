@@ -1,4 +1,4 @@
-import { openPrettyNotification } from "@/utils/prettyNotification";
+import { useState } from "react";
 import TaskDefinitionView from "@/pages/common/workflow/TaskDefinitionView";
 import { useLocation } from "@umijs/max";
 import { Button, Form, Spin } from "antd";
@@ -13,6 +13,7 @@ import { isWebUploadSource } from "./modeUtils";
 export type ConnectivityStatus = "idle" | "loading" | "success" | "error";
 
 const DetailPage = () => {
+  const [showConnectivityGuard, setShowConnectivityGuard] = useState(false);
   const {
     form,
     params,
@@ -138,34 +139,10 @@ const DetailPage = () => {
 
   const handleNextWithGuard = async () => {
     if (activeStep === "client" && !canGoNextFromClient) {
-      if (!sourceManaged && sourceTestStatus !== "success" && targetTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成来源和去向的连通性测试，并确保都通过",
-        });
-        return;
-      }
-
-      if (!sourceManaged && sourceTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成来源的连通性测试，并确保都通过",
-        });
-        return;
-      }
-
-      if (targetTestStatus !== "success") {
-        openPrettyNotification({
-          type: "warning",
-          title: "操作警告",
-          description: "请先完成去向的连通性测试，并确保都通过",
-        });
-        return;
-      }
+      setShowConnectivityGuard(true);
+      return;
     }
-
+    setShowConnectivityGuard(false);
     await handleNext();
   };
 
@@ -255,6 +232,7 @@ const DetailPage = () => {
           {activeStep === "client" && (
             <div className="overflow-hidden rounded-[4px] border border-[color:var(--st-color-border)] bg-[color:var(--st-color-bg-panel)] shadow-none">
               <ClientLinkSection
+                showConnectivityGuard={showConnectivityGuard}
                 sectionRef={clientSectionRef}
                 activeStep={activeStep}
                 sourceType={sourceType}
@@ -286,7 +264,6 @@ const DetailPage = () => {
         onPrev={isClientStep ? () => setActiveStep("base") : undefined}
         nextText={nextText}
         hintText={hintText}
-        nextDisabled={isClientStep && !canGoNextFromClient}
       />
     </div>
   );

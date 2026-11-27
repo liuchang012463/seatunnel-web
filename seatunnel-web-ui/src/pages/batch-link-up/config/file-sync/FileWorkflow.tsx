@@ -1,6 +1,7 @@
+import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { App, Button, Popover, Space, Tooltip } from 'antd';
-import { Blocks, Eye, FolderSync, Save } from 'lucide-react';
+import { Blocks, Eye, FolderSync } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -296,7 +297,6 @@ export default function FileWorkflow({
     }),
   );
 
-  const [publishLoading, setPublishLoading] = useState(false);
 
   const [datasourceOptions, setDatasourceOptions] = useState<
     Array<{ label: string; value: string; dbType: string; connectorType?: string }>
@@ -648,10 +648,9 @@ export default function FileWorkflow({
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = async (combined = false) => {
     if (!validateBeforeAction()) return;
 
-    setPublishLoading(true);
     try {
       const finalPayload = buildSavePayload();
       const res = await seatunnelJobDefinitionApi.saveOrUpdateFileSync(finalPayload);
@@ -667,16 +666,16 @@ export default function FileWorkflow({
       setDefinitionState(nextState);
       setBaselineSignature(currentSignature);
 
-      message.success('配置已保存，请返回任务列表上线并运行。', 5);
+      if (!combined) message.success('配置已保存，请返回任务列表上线并运行。', 5);
+      return saveData.id ?? jobDefinitionId;
     } catch (error: any) {
+      if (combined) throw error;
       message.error(
         error?.response?.data?.message ||
           error?.response?.data?.msg ||
           error?.message ||
           '保存配置失败，请稍后重试',
       );
-    } finally {
-      setPublishLoading(false);
     }
   };
 
@@ -726,7 +725,7 @@ export default function FileWorkflow({
           <div className="file-workflow-editor-page__columns flex h-full min-w-0 items-stretch">
             <div className="file-workflow-editor-page__main flex h-full min-w-0 flex-1 overflow-hidden">
               <div className="file-workflow-editor-page__content flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-white shadow-[0_4px_18px_rgba(15,23,42,0.03)]">
-                <div className="file-workflow-editor-page__toolbar flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
+                <div className="file-workflow-editor-page__toolbar flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
                   <div className="text-[15px] font-semibold text-slate-800">任务配置</div>
 
                   <Space size={10}>
@@ -778,16 +777,12 @@ export default function FileWorkflow({
                       </span>
                     </Tooltip>
 
-                    <Button
-                      type="default"
-                      icon={<Save size={15} strokeWidth={1.9} />}
-                      onClick={handleSave}
-                      loading={publishLoading}
-                      disabled={checkStat.errors.length > 0}
-                      className="file-workflow-editor-page__publish-button !inline-flex !h-[34px] !items-center !justify-center !rounded-full !border !border-[var(--st-color-primary)] !bg-[var(--st-color-primary)] !px-3.5 !text-[14px] !font-medium !text-white shadow-[0_6px_16px_rgba(33,135,168,0.2)] transition-all duration-200 hover:!border-[var(--st-color-accent)] hover:!bg-[var(--st-color-accent)] hover:!text-[var(--st-color-bg-primary)] hover:shadow-[0_8px_20px_rgba(77,210,255,0.24)] active:translate-y-px disabled:!cursor-not-allowed disabled:!border-[var(--st-color-border)] disabled:!bg-[rgba(102,111,117,0.18)] disabled:!text-[var(--st-color-text-muted)] disabled:!shadow-none"
-                    >
-                      保存配置
-                    </Button>
+                    <SaveAndActivateControls
+                      save={handleSave}
+                      online={seatunnelJobDefinitionApi.online}
+                      onSuccess={goBack}
+                      isDirty={isDirty}
+                    />
                   </Space>
                 </div>
 

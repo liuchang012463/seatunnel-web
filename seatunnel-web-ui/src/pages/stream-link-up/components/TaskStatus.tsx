@@ -71,7 +71,7 @@ const TaskStatus: React.FC<TaskStatusProps> = ({
   return (
     <Popover
       placement="right"
-      trigger="hover"
+      trigger={showErrorDetailsLink ? ["hover", "click", "focus"] : "hover"}
       title={null}
       styles={{
         body: {
@@ -108,17 +108,17 @@ const TaskStatus: React.FC<TaskStatusProps> = ({
       >
         {content}
         {showErrorDetailsLink ? (
-          <a
+          <button
+            type="button"
+            className="border-0 bg-transparent p-0"
             style={{
               fontSize: 14,
               lineHeight: "20px",
               color: "var(--st-color-accent)",
             }}
-            role="button"
-            tabIndex={0}
           >
             日志
-          </a>
+          </button>
         ) : null}
       </span>
     </Popover>

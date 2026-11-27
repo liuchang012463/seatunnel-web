@@ -18,24 +18,19 @@ const App = () => {
    * 新增场景：
    * 先申请唯一ID，继续沿用缓存方式进入详情页
    */
-  const goDetail = () => {
-    seatunnelJobDefinitionApi.getUniqueId().then((data) => {
-      if (data?.code === 0) {
-        const returnId = data?.data;
-
-        sessionStorage.setItem(
-          `batch-link-up-detail-${returnId}`,
-          JSON.stringify({
-            sourceType,
-            targetType,
-            id: returnId,
-          }),
-        );
-
-        history.push(`/sync/batch-link-up/${returnId}/detail`);
-      } else {
+  const goDetail = async () => {
+    try {
+      const response = await seatunnelJobDefinitionApi.getUniqueId();
+      const id = response?.data;
+      if (response?.code !== 0 || !id || !['string', 'number'].includes(typeof id)) {
+        message.error(response?.message || '未能申请批量任务 ID，请重试');
+        return;
       }
-    });
+      sessionStorage.setItem(`batch-link-up-detail-${id}`, JSON.stringify({ sourceType, targetType, id }));
+      history.push(`/sync/batch-link-up/${id}/detail`);
+    } catch {
+      message.error('创建批量任务失败，请重试');
+    }
   };
 
   /**
@@ -47,8 +42,6 @@ const App = () => {
       message.warning('任务定义ID不能为空');
       return;
     }
-
-    console.log(item);
 
     try {
       const mode = item?.mode;
@@ -77,7 +70,11 @@ const App = () => {
         history.push(`/sync/batch-link-up/${id}/config/script?scene=edit`);
         return;
       }
-    } catch (error) {}
+      message.error('此任务的配置模式无法打开');
+    } catch {
+      console.warn('[batch-task] 无法打开任务编辑页', { id });
+      message.error('打开任务配置失败，请重试');
+    }
   };
 
   return (

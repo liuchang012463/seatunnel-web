@@ -273,17 +273,30 @@ test('saves a streaming single-table configuration with its timestamp and interv
     } },
   }));
   const savePath = '/api/v1/job/streaming-definition/guide-single/saveOrUpdate';
-  await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: 900303 } }));
+  let saves = 0;
+  let releases = 0;
+  await page.route(`**${savePath}`, (route) => {
+    saves += 1;
+    return route.fulfill({ json: { code: 0, data: 900303 } });
+  });
+  await page.route('**/api/v1/job/streaming-definition/900303/online', (route) => {
+    releases += 1;
+    return route.fulfill({ json: { code: 0, data: releases % 2 === 0 } });
+  });
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     storedTimestamp = viewport.width === 1440 ? '' : 'not-a-timestamp';
-    await page.goto('/sync/stream-link-up/900303/config/single?scene=edit');
+    await page.goto('/sync/stream-link-up/900303/detail');
+    await expect(page.getByText('实时单表验收', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '打开同步配置' }).click();
+    await expect(page).toHaveURL(/config\/single\?scene=edit$/);
     const save = page.getByRole('button', { name: '保存配置', exact: true });
     const readSavedConfig = async () => {
       const request = page.waitForRequest((req) => req.url().endsWith(savePath) && req.method() === 'POST');
       await save.click();
       return (await request).postDataJSON();
     };
+    await expect(page.getByText('配置已保存', { exact: true })).toBeVisible();
     const initial = await readSavedConfig();
     expect(initial.env.checkpointInterval).toBe(30000);
     expect(initial.workflow.nodes[0].data.config.serverId).toBe('5400-5408');
@@ -306,6 +319,14 @@ test('saves a streaming single-table configuration with its timestamp and interv
     expect(edited.env.checkpointInterval).toBe(45000);
     const timestamp = await page.evaluate(() => new Date(2026, 10, 1, 9, 30, 0).valueOf());
     expect(edited.workflow.nodes[0].data.config).toMatchObject({ startupMode: 'timestamp', startupTimestamp: timestamp });
+    const previousSaves = saves;
+    const previousReleases = releases;
+    await page.getByRole('button', { name: '保存并上线' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '上线未完成' })).toBeVisible();
+    await page.getByRole('button', { name: '重试上线' }).click();
+    await expect(page).toHaveURL(/\/sync\/stream-link-up$/);
+    expect(saves - previousSaves).toBe(1);
+    expect(releases - previousReleases).toBe(2);
   }
   expect(errors).toEqual([]);
 });
@@ -341,7 +362,7 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await page.goto('/sync/stream-link-up');
-    await page.getByRole('button', { name: '打开实时负载看板' }).click();
+    await page.getByRole('button', { name: `实时监控 ${jobName}` }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('读取行数', { exact: true }).first()).toBeVisible();
     await expect(dialog.getByText('滞后', { exact: true })).toBeVisible();

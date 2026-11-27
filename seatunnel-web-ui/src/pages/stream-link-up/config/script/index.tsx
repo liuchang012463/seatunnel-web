@@ -330,6 +330,7 @@ export default function CustomConfigPage() {
       <CustomWorkflow
         params={params}
         setParams={setParams}
+        goPreviousStep={id ? () => history.push(`/sync/stream-link-up/${id}/detail?step=client`) : undefined}
         goBack={goBack}
         basicConfig={basicConfig}
         setBasicConfig={setBasicConfig}

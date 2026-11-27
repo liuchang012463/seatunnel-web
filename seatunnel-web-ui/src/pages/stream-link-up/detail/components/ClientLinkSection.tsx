@@ -27,6 +27,7 @@ interface Props {
   setSourceTestStatus: (status: ConnectivityStatus) => void;
   setTargetTestStatus: (status: ConnectivityStatus) => void;
 
+  showConnectivityGuard?: boolean;
   sectionRef?: React.RefObject<HTMLDivElement>;
 }
 

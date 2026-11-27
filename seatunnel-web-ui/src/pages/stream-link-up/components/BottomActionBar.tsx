@@ -50,14 +50,19 @@ const BottomActionBar: React.FC<BottomActionBarProps> = ({
   onPause,
   onResume,
   onDelete,
+  onlineTooltip,
   onlineDisabled = false,
+  offlineTooltip,
   offlineDisabled = false,
   startDisabled = false,
   terminateDisabled = false,
+  pauseTooltip,
   pauseDisabled = false,
+  resumeTooltip,
   resumeDisabled = false,
   startTooltip,
   terminateTooltip,
+  deleteTooltip,
   deleteDisabled = false,
 }) => {
   const defaultDisabledTooltip = selectedCount <= 0 ? "请先选择任务" : undefined;
@@ -66,11 +71,11 @@ const BottomActionBar: React.FC<BottomActionBarProps> = ({
   if (selectedCount <= 0) return null;
 
   const moreItems = [
-    { key: "online", label: "上线", icon: <CloudUploadOutlined />, disabled: disabled || onlineDisabled, onClick: onOnline },
-    { key: "offline", label: "下线", icon: <CloudDownloadOutlined />, disabled: disabled || offlineDisabled, onClick: onOffline },
-    { key: "pause", label: "暂停并保存检查点", icon: <PauseCircleOutlined />, disabled: disabled || pauseDisabled, onClick: onPause },
-    { key: "resume", label: "从检查点恢复", icon: <SyncOutlined />, disabled: disabled || resumeDisabled, onClick: onResume },
-    ...(onDelete ? [{ type: "divider" as const }, { key: "delete", label: "删除", icon: <DeleteOutlined />, danger: true, disabled: disabled || deleteDisabled, onClick: onDelete }] : []),
+    { key: "online", title: onlineTooltip, label: "上线", icon: <CloudUploadOutlined />, disabled: disabled || onlineDisabled, onClick: onOnline },
+    { key: "offline", title: offlineTooltip, label: "下线", icon: <CloudDownloadOutlined />, disabled: disabled || offlineDisabled, onClick: onOffline },
+    { key: "pause", title: pauseTooltip, label: "暂停并保存检查点", icon: <PauseCircleOutlined />, disabled: disabled || pauseDisabled, onClick: onPause },
+    { key: "resume", title: resumeTooltip, label: "从检查点恢复", icon: <SyncOutlined />, disabled: disabled || resumeDisabled, onClick: onResume },
+    ...(onDelete ? [{ type: "divider" as const }, { key: "delete", title: deleteTooltip, label: "删除", icon: <DeleteOutlined />, danger: true, disabled: disabled || deleteDisabled, onClick: onDelete }] : []),
   ];
 
   return (

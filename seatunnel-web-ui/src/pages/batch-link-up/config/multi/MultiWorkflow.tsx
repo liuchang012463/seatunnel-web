@@ -1,6 +1,8 @@
+import { seatunnelJobDefinitionApi } from '../../api';
+import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button, Form, Popover, Space, Tooltip } from "antd";
-import { Blocks, Eye, Save } from "lucide-react";
+import { Blocks, Eye } from "lucide-react";
 import React from "react";
 
 import { WORKFLOW_BACK_BUTTON_CLASS } from "@/pages/common/workflow/backButtonClass";
@@ -83,7 +85,6 @@ export default function MultiWorkflow({
     previewContent,
     previewLoading,
 
-    publishLoading,
 
     handleSourceIdChange,
     handleTargetIdChange,
@@ -269,7 +270,7 @@ export default function MultiWorkflow({
           <div className="flex h-full min-w-0 items-stretch">
             <div className="h-full min-w-0 flex-1 overflow-hidden">
               <div className="flex h-full flex-col overflow-hidden rounded-lg bg-white shadow-[0_4px_18px_rgba(15,23,42,0.03)]">
-                <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
+                <div className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-100 bg-gradient-to-b from-white to-slate-50 px-[18px]">
                   <div className="text-[15px] font-semibold text-slate-800">
                     任务配置
                   </div>
@@ -317,15 +318,12 @@ export default function MultiWorkflow({
                       </span>
                     </Tooltip>
 
-                    <Button
-                      type="default"
-                      icon={<Save size={15} strokeWidth={1.9} />}
-                      onClick={handleSave}
-                      loading={publishLoading}
-                      className={actionButtonClass}
-                    >
-                      保存配置
-                    </Button>
+                    <SaveAndActivateControls
+                      save={handleSave}
+                      online={seatunnelJobDefinitionApi.online}
+                      onSuccess={goBack}
+                      isDirty={jobState.editorSyncState === "DIRTY"}
+                    />
                   </Space>
                 </div>
 
