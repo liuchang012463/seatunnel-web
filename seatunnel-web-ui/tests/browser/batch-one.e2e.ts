@@ -24,6 +24,7 @@ test('switches the three online ingestion tabs and keeps iframe navigation isola
     await page.goto('/sync/file-resources?from=legacy');
     await expect(page.getByText('当前目录资源', { exact: true })).toBeVisible();
     await expect(page).toHaveTitle('文件资源库 - 数据采集引接软件');
+    await expect(nav.getByRole('link', { name: '文件资源库' })).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(/\/sync\/file-resources\?from=legacy$/);
 
     await page.goto('/iframe/sync/online-ingestion');

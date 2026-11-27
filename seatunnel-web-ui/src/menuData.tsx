@@ -72,7 +72,13 @@ export const menuData: MenuDataItem[] = [
         icon: <LinkOutlined />,
       },
       { path: '/sync/file-ingest', name: '离线文件导入', icon: <FileAddOutlined /> },
-      { path: '/lake/file-resources', name: '文件资源库', icon: <FolderOpenOutlined /> },
+      {
+        path: '/lake/file-resources',
+        // 两个历史业务路径共用侧栏高亮，菜单仍指向规范路径。
+        key: '/:fileResourceScope(lake|sync)/file-resources',
+        name: '文件资源库',
+        icon: <FolderOpenOutlined />,
+      },
       { path: '/sync/topology', name: '数据拓扑', icon: <ApartmentOutlined /> },
     ],
   },
