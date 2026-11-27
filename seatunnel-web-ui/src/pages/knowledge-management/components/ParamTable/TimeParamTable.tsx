@@ -1,7 +1,7 @@
-import { Space, Table, Tag, Typography } from "antd";
+import { Button, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import React from "react";
-import { BLUE, BORDER_COLOR } from "../../constants/ui";
+import { BORDER_COLOR } from "../../constants/ui";
 import { ParamItem, TimeParamItem } from "../../types";
 import type { ParamTableProps } from "./index";
 
@@ -15,18 +15,6 @@ const sourceTextMap: Record<string, string> = {
 const valueTypeTextMap: Record<string, string> = {
   FIXED: "固定值",
   DYNAMIC: "动态表达式",
-};
-
-const actionStyle: React.CSSProperties = {
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: "pointer",
-  padding: "4px 10px",
-  borderRadius: 8,
-  border: "none",
-  outline: "none",
-  transition: "all 180ms cubic-bezier(0.22, 1, 0.36, 1)",
-  transform: "translateY(0) scale(1)",
 };
 
 const TimeParamTable: React.FC<ParamTableProps> = ({
@@ -103,7 +91,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       key: "paramDesc",
       ellipsis: true,
       render: (value: string) => (
-        <Text style={{ color: "#475467" }}>{value || "-"}</Text>
+        <Text type="secondary">{value || "-"}</Text>
       ),
     },
     {
@@ -112,14 +100,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       key: "valueType",
       width: 130,
       render: (value: string) => (
-        <Tag
-          style={{
-            borderRadius: 8,
-            color: value === "DYNAMIC" ? "#047857" : "#475467",
-            background: value === "DYNAMIC" ? "#ECFDF3" : "#F8FAFC",
-            borderColor: value === "DYNAMIC" ? "#A7F3D0" : "#E4E7EC",
-          }}
-        >
+        <Tag color={value === "DYNAMIC" ? "success" : "default"}>
           {valueTypeTextMap[value] || value || "-"}
         </Tag>
       ),
@@ -131,14 +112,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       width: 180,
       render: (value?: string) =>
         value ? (
-          <Tag
-            style={{
-              borderRadius: 8,
-              color: "#3478f6",
-              background: "#eff6ff",
-              borderColor: "#bfdbfe",
-            }}
-          >
+          <Tag color="processing">
             {value}
           </Tag>
         ) : (
@@ -179,35 +153,17 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       fixed: "right",
       render: (_: unknown, record: ParamItem) => {
         const item = record as TimeParamItem;
-        console.log(item);
         const isSystem = item.variableSource === "SYSTEM";
 
         return (
-          <Space size={16}>
-            <button
-              type="button"
-              className="connector-param-table__action connector-param-table__action--edit"
-              onClick={() => onEdit(record)}
-              style={{
-                ...actionStyle,
-                color: BLUE,
-                background: "#F5F8FF",
-              }}
-            >
+          <Space size={4}>
+            <Button type="link" size="small" onClick={() => onEdit(record)}>
               {isSystem ? "查看" : "编辑"}
-            </button>
-
+            </Button>
             {!isSystem && (
-              <button
-                type="button"
-                className="connector-param-table__action connector-param-table__action--edit"
-                onClick={() => onDelete(record)}
-                style={{
-                  ...actionStyle,
-                  color: "#D92D20",
-                  background: "#FEF3F2",
-                }}
-              >删除</button>
+              <Button danger type="link" size="small" onClick={() => onDelete(record)}>
+                删除
+              </Button>
             )}
           </Space>
         );

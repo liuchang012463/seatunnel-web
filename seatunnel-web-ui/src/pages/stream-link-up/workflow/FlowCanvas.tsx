@@ -513,7 +513,9 @@ export default function FlowCanvas({
           className="workflow-minimap"
           position="bottom-left"
           style={{ width: 102, height: 72 }}
-          maskColor="rgba(0, 25, 34, 0.72)"
+          bgColor="var(--st-color-bg-elevated)"
+          nodeColor="var(--st-color-line-strong)"
+          maskColor="var(--st-color-modal-mask)"
         />
       </ReactFlow>
 

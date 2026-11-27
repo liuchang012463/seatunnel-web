@@ -59,7 +59,6 @@ const businessRoutes = [
   path,
   component: routeComponent,
   wrappers: [
-    ...(path.startsWith('/lake/') ? ['@/wrappers/LakeLocale'] : []),
     ...(path === ONLINE_INGESTION_PATH || findOnlineIngestionTab(path)
       ? ['@/wrappers/OnlineIngestionTabs']
       : []),
@@ -101,7 +100,6 @@ const hiddenRoutes = [
 ].map(([path, existing, parentPath]) => ({
   path,
   component: existing,
-  wrappers: path.startsWith('/lake/') ? ['@/wrappers/LakeLocale'] : [],
   hideInMenu: true,
   parentKeys: [findOnlineIngestionTab(parentPath) ? ONLINE_INGESTION_PATH : parentPath],
 }));

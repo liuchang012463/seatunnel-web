@@ -1,7 +1,6 @@
+import { APP_BRAND_NAME } from '../config/brand';
 import { onlineIngestionTabs } from '../../config/onlineIngestion';
 import { menuData } from '../menuData';
-
-export const SITE_NAME = 'Aircas Web';
 
 export const routeTitles = (() => {
   const titles = new Map<string, string>();
@@ -33,7 +32,7 @@ export const resolveDocumentTitle = (pathname: string) => {
     }
   });
   if (!match) {
-    return SITE_NAME;
+    return APP_BRAND_NAME;
   }
-  return `${routeTitles.get(match)} - ${SITE_NAME}`;
+  return `${routeTitles.get(match)} - ${APP_BRAND_NAME}`;
 };

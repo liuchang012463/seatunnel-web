@@ -1,3 +1,4 @@
+import { APP_BRAND_NAME } from '../src/config/brand';
 // https://umijs.org/config/
 
 import { join } from "node:path";
@@ -85,11 +86,11 @@ export default defineConfig({
    * @name layout 插件
    * @doc https://umijs.org/docs/max/layout-menu
    */
-  title: "Aircas Web",
+  title: APP_BRAND_NAME,
   metas: [
     {
       name: "description",
-      content: "Aircas Web 数据引接与数据源管理工作台",
+      content: APP_BRAND_NAME,
     },
     {
       name: "viewport",

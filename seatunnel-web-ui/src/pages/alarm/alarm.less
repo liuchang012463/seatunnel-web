@@ -183,7 +183,7 @@
 
 .alarm-record-table .ant-table-thead > tr > th {
   color: var(--alarm-text-secondary) !important;
-  background: var(--alarm-surface-elevated) !important;
+  background: var(--st-color-header) !important;
   border-bottom-color: var(--alarm-border-subtle) !important;
 }
 
@@ -198,8 +198,37 @@
 }
 
 .alarm-record-table-shell {
+  display: flex;
+  height: max(240px, calc(100vh - 330px));
+  flex-direction: column;
   background: var(--alarm-surface);
   border: 1px solid var(--alarm-border-subtle);
+
+  .ant-table-wrapper,
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table,
+  .ant-table-container {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .ant-table-header {
+    flex: 0 0 auto;
+  }
+
+  .ant-table-body {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
+.alarm-record-pagination.ant-pagination {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: 12px 16px;
 }
 
 // .alarm-record-table .ant-table-tbody > tr.ant-table-row:hover > td {

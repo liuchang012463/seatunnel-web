@@ -328,7 +328,7 @@ const PhysicalResourcesPage: React.FC = () => {
           tableAlertRender={false}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前筛选条件下没有数据源" /> }}
         />
-        <div className="lake-fixed-pagination"><Pagination current={page} pageSize={pageSize} total={total} showSizeChanger showTotal={(count) => `共 ${count} 个数据源`} onChange={(next, size) => { setPage(next); setPageSize(size); }} /></div>
+        <div className="lake-fixed-pagination"><Pagination current={page} pageSize={pageSize} total={total} disabled={total === 0} showSizeChanger showTotal={(count) => `共 ${count} 个数据源`} onChange={(next, size) => { setPage(next); setPageSize(size); }} /></div>
       </div>
       {naming ? <OdsNameDialog
         defaultName={naming.defaultName}

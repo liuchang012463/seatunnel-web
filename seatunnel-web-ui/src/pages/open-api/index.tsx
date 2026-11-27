@@ -250,22 +250,21 @@ const ApiManagementPage: React.FC = () => {
               )}
             </div>
 
-            {!loading && filteredApis.length > 0 ? (
-              <div className="mt-5 flex justify-end">
-                <Pagination
-                  current={pageNo}
-                  pageSize={pageSize}
-                  total={filteredApis.length}
-                  showSizeChanger
-                  pageSizeOptions={[10, 20, 50, 100]}
-                  showTotal={(total) => `共 ${total} 个接口`}
-                  onChange={(page, size) => {
-                    setPageNo(page);
-                    setPageSize(size);
-                  }}
-                />
-              </div>
-            ) : null}
+            <div className="mt-5 flex shrink-0 justify-end">
+              <Pagination
+                current={pageNo}
+                pageSize={pageSize}
+                total={filteredApis.length}
+                disabled={loading || filteredApis.length === 0}
+                showSizeChanger
+                pageSizeOptions={[10, 20, 50, 100]}
+                showTotal={(total) => `共 ${total} 个接口`}
+                onChange={(page, size) => {
+                  setPageNo(page);
+                  setPageSize(size);
+                }}
+              />
+            </div>
           </section>
         </div>
       </div>

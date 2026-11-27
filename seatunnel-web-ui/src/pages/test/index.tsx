@@ -1,3 +1,4 @@
+import { APP_BRAND_NAME } from '@/config/brand';
 import React, { useMemo, useState } from "react";
 
 type MenuItem = {
@@ -365,7 +366,7 @@ const App: React.FC = () => {
           <div className="brand">
             <div className="brand-icon">S</div>
             <div className="brand-text-wrap">
-              <div className="brand-title">Aircas Web</div>
+              <div className="brand-title">{APP_BRAND_NAME}</div>
               <div className="brand-subtitle">Smooth Sider Demo</div>
             </div>
           </div>

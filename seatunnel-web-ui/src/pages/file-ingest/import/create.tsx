@@ -1105,7 +1105,7 @@ const CreateOfflineImportPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveStep('base')}
-              className={`flex items-center gap-2 rounded-[4px] px-3 py-1.5 text-[14px] transition-all duration-200 ${basePillClass}`}
+              className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-[14px] transition-all duration-200 ${basePillClass}`}
             >
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[14px] font-semibold transition-all duration-200 ${baseDotClass}`}>1</span>
               基础配置

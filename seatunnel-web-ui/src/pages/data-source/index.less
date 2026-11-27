@@ -276,9 +276,18 @@
   overflow-x: auto;
 }
 
+.datasource-catalog-panel--cards .datasource-catalog-panel__body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
 .datasource-catalog-panel--list {
   background: var(--st-color-bg-panel);
+}
 
+.datasource-catalog-panel--list,
+.datasource-catalog-panel--cards {
   .datasource-page-pagination {
     padding-inline: 12px;
   }

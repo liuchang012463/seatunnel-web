@@ -12,9 +12,9 @@ const TaskHeader: React.FC<TaskDetailPanelProps> = ({ item }) => {
         <div
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border  "
           style={{
-            color: "hsl(231 48% 48%)",
-            borderColor: "hsl(231 48% 88%)",
-            backgroundColor: "hsl(231 58% 98%)",
+            color: "var(--st-color-accent)",
+            borderColor: "var(--st-color-border)",
+            backgroundColor: "var(--st-color-bg-elevated)",
           }}
         >
           <Package size={17} strokeWidth={1.9} />

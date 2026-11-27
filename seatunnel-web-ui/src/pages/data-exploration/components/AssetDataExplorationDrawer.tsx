@@ -1285,23 +1285,6 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
         ) : (
           overviewPanel()
         )}
-        <div className="asset-exploration__mobile-meta">
-          <section>
-            <strong>标签</strong>
-            {(detail.tags || []).length > 0
-              ? (detail.tags || []).map((tag) => <Tag key={tag} color="purple">{tag}</Tag>)
-              : <span>暂无标签</span>}
-          </section>
-          <section>
-            <strong>描述</strong>
-            <p>{detail.description ? decodeHtmlEntities(detail.description) : '尚未补充描述'}</p>
-          </section>
-          <section>
-            <strong>样本状态</strong>
-            <div>{sampleTag(detail.sample?.status)}</div>
-            <p>{sampleStatusCopy(detail.sample?.status).description}</p>
-          </section>
-        </div>
       </>
     );
   };

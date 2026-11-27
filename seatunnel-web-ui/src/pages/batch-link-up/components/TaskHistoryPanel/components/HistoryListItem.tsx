@@ -34,8 +34,8 @@ const HistoryListItem: React.FC<HistoryListItemProps> = ({
             : "border-slate-200 hover:shadow-[0_6px_18px_rgba(67,78,181,0.08)]",
         ].join(" ")}
         style={{
-          borderColor: active ? "hsl(231 44% 82%)" : undefined,
-          backgroundColor: active ? "hsl(231 56% 98.5%)" : undefined,
+          borderColor: active ? "var(--st-color-line-strong)" : undefined,
+          backgroundColor: active ? "var(--st-color-selected)" : undefined,
         }}
       >
         <div className="flex items-start gap-2.5">
@@ -64,13 +64,13 @@ const HistoryListItem: React.FC<HistoryListItemProps> = ({
               </Tag>
             </div>
 
-            <div className="mt-1.5 space-y-1 text-sm leading-5 text-[#D5D5D5]">
+            <div className="mt-1.5 space-y-1 text-sm leading-5 text-[color:var(--st-color-text-secondary)]">
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="shrink-0 text-[#8DA6AE]">开始时间</span>
+                <span className="shrink-0 text-[color:var(--st-color-text-muted)]">开始时间</span>
                 <span className="min-w-0 truncate">{item.startTime || "-"}</span>
               </div>
               <div className="flex min-w-0 items-baseline gap-2">
-                <span className="shrink-0 text-[#8DA6AE]">结束时间</span>
+                <span className="shrink-0 text-[color:var(--st-color-text-muted)]">结束时间</span>
                 <span className="min-w-0 truncate">{item.endTime || "-"}</span>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { APP_BRAND_NAME } from '@/config/brand';
 import { Button, Card, Form, Input, Space, Alert, Typography, message } from 'antd';
 import React, { useEffect, useState } from 'react';
 import { history, useModel } from '@umijs/max';
@@ -33,7 +34,7 @@ const UnifiedLoginPage: React.FC = () => {
   const [form] = Form.useForm<LoginValues>();
 
   useEffect(() => {
-    if (initialState?.currentUser?.userid) {
+    if (initialState?.currentUser?.userid && initialState.authenticationMode !== 'DEV_BYPASS') {
       history.replace('/bi');
       return;
     }
@@ -48,7 +49,7 @@ const UnifiedLoginPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [initialState?.currentUser?.userid]);
+  }, [initialState?.currentUser?.userid, initialState?.authenticationMode]);
 
   useEffect(() => {
     if (window.location.pathname !== '/login' || initialState?.currentUser?.userid) {
@@ -115,11 +116,11 @@ const UnifiedLoginPage: React.FC = () => {
     }
   };
 
-  const isDevBypass = provider.authenticationMode === 'DEV_BYPASS';
+  const isDevBypass = (provider.authenticationMode ?? initialState?.authenticationMode) === 'DEV_BYPASS';
 
   return (
     <main className="unified-login-page">
-      <Card className="unified-login-card" title={<Typography.Title level={2}>登录 SeaTunnel Web</Typography.Title>}>
+      <Card className="unified-login-card" title={<Typography.Title level={2}>登录{APP_BRAND_NAME}</Typography.Title>}>
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
           {ticketPending ? (
             <Alert
@@ -164,8 +165,7 @@ const UnifiedLoginPage: React.FC = () => {
             <Alert
               showIcon
               type="warning"
-              message="当前使用 DEV_BYPASS 开发旁路，统一认证与密码会话均未生效。"
-              description="生产环境请设置 SEATUNNEL_WEB_AUTH_MODE=PASSWORD。"
+              message="当前处于免登录开发模式"
             />
           ) : null}
           {provider.enabled ? (

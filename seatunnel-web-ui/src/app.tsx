@@ -1,4 +1,5 @@
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
+import { APP_BRAND_NAME } from '@/config/brand';
 import AccessibilityNormalizer from '@/components/AccessibilityNormalizer';
 import ThemeConfigProvider from '@/components/ThemeConfigProvider';
 import '@ant-design/v5-patch-for-react-19';
@@ -9,6 +10,7 @@ import { isValidElement, Suspense } from 'react';
 import 'd3-transition';
 import defaultSettings from '../config/defaultSettings';
 import { findOnlineIngestionTab, ONLINE_INGESTION_PATH } from '../config/onlineIngestion';
+import { AvatarDropdown } from './components/RightContent/AvatarDropdown';
 import { Knowledge } from './components/RightContent';
 import { menuData } from './menuData';
 import { errorConfig } from './requestErrorConfig';
@@ -48,6 +50,7 @@ export async function getInitialState(): Promise<{
   settings?: Partial<LayoutSettings>;
   currentUser?: API.CurrentUser;
   oidcEnabled?: boolean;
+  authenticationMode?: string;
   oidcNotice?: string;
   loading?: boolean;
   fetchUserInfo?: () => Promise<API.CurrentUser | undefined>;
@@ -81,12 +84,14 @@ export async function getInitialState(): Promise<{
   }
   const currentUser = await fetchUserInfo();
   let oidcEnabled = false;
+  let authenticationMode: string | undefined;
   try {
-    const provider = await HttpUtils.get<{ enabled?: boolean }>(
+    const provider = await HttpUtils.get<{ enabled?: boolean; authenticationMode?: string }>(
       '/api/v1/unified-auth/oidc/provider',
       { skipErrorHandler: true },
     );
     oidcEnabled = Boolean(provider.data?.enabled);
+    authenticationMode = provider.data?.authenticationMode;
   } catch (_error) {
     // Keep local authentication available when the optional provider cannot be read.
   }
@@ -99,6 +104,7 @@ export async function getInitialState(): Promise<{
     fetchUserInfo,
     currentUser,
     oidcEnabled,
+    authenticationMode,
     oidcNotice,
     settings: {
       ...getThemeSettings(navTheme),
@@ -184,9 +190,9 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
     },
     // ProLayout's default header title is an <h1>; each page owns the single h1.
     headerTitleRender: hideLayout ? false : (logo) => (
-      <div className="st-app-logo" aria-label="Aircas Web">
+      <div className="st-app-logo" aria-label={APP_BRAND_NAME}>
         {logo}
-        <span className="st-app-logo__title">Aircas Web</span>
+        <span className="st-app-logo__title">{APP_BRAND_NAME}</span>
       </div>
     ),
     // 主题切换在浅色 token 完整迁移前隐藏，避免同一产品出现两套几何语言。
@@ -198,7 +204,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
             : []),
           <Knowledge key="knowledge" />,
         ]
-      : [<Knowledge key="knowledge" />],
+      : [<Knowledge key="knowledge" />, <AvatarDropdown key="account" />],
     // 业务水印默认关闭；审计/导出场景另行显式开启。
     waterMarkProps: undefined,
     // Footer 为空组件，关闭以免 ProLayout 预留底部空白导致内容区撑不满视口

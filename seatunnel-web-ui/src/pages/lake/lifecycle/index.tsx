@@ -790,7 +790,7 @@ const LifecyclePage: React.FC = () => {
           }}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无生命周期策略，请先新建策略" /> }}
         />
-        <div className="lake-lifecycle-pagination"><Pagination current={pageNumber} pageSize={pageSize} total={total} showSizeChanger showTotal={(count) => `共 ${count} 个策略`} onChange={(next, size) => { setPageNumber(next); setPageSize(size); }} /></div>
+        <div className="lake-lifecycle-pagination"><Pagination current={pageNumber} pageSize={pageSize} total={total} disabled={total === 0} showSizeChanger showTotal={(count) => `共 ${count} 个策略`} onChange={(next, size) => { setPageNumber(next); setPageSize(size); }} /></div>
       </div>
       <PolicyEditorDrawer open={editorOpen} policy={editingPolicy} onClose={() => setEditorOpen(false)} onSuccess={reload} />
       <ApplyPolicyDrawer open={applyOpen} policy={applyPolicy} onClose={() => setApplyOpen(false)} onSuccess={reload} onOpenTable={(mappingId) => { setApplyOpen(false); setDetailMappingId(mappingId); }} />

@@ -1,4 +1,5 @@
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
+import zhCN from "antd/locale/zh_CN";
 import {
   createContext,
   useContext,
@@ -76,6 +77,7 @@ const ThemeConfigProvider: React.FC<ThemeConfigProviderProps> = ({
   return (
     <NavThemeContext.Provider value={{ navTheme, toggleNavTheme }}>
       <ConfigProvider
+        locale={zhCN}
         theme={{
           algorithm: isDark
             ? antdTheme.darkAlgorithm

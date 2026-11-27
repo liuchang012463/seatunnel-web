@@ -148,7 +148,7 @@ const MetadataEngineConfigPage: React.FC = () => {
   const domainHelp = !domainInfo?.configured
     ? '连接测试通过后会读取可选 Domain。'
     : domainInfo.domainListAvailable
-      ? '选择后，SeaTunnel Web 仅读取和修改该 Domain 的 OpenMetadata 资产；留空表示不限制 Domain。新建数据源服务会自动归入所选 Domain。'
+      ? '选择后，本软件仅读取和修改该 Domain 的 OpenMetadata 资产；留空表示不限制 Domain。新建数据源服务会自动归入所选 Domain。'
       : 'Domain 列表读取失败。留空表示不限制 Domain；如需选择读写范围，请先恢复 Domain 列表读取。';
   const botDomainLookupLabel = !domainInfo?.configured
     ? '连接测试通过后检查'

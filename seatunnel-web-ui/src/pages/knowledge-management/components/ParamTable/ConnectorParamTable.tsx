@@ -50,7 +50,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
 }) => {
   const columns: ColumnsType<ParamItem> = [
     {
-      title: "Aircas连接器",
+      title: "连接器类型",
       dataIndex: "connectorName",
       key: "connectorName",
       width: 170,

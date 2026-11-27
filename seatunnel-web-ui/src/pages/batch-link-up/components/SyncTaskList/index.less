@@ -156,7 +156,7 @@
       color: var(--st-color-text-primary);
       font-size: 14px;
       font-weight: 500;
-      background: #2187a8;
+      background: var(--st-color-header);
       border-bottom: 1px solid var(--st-color-divider);
       border-inline-end: 1px solid var(--st-color-divider-subtle);
     }
@@ -187,7 +187,7 @@
     }
 
     .ant-table-placeholder .ant-table-cell {
-      background: #002e41 !important;
+      background: var(--st-color-bg-panel) !important;
     }
 
     /* 固定列必须不透明，否则下层列头文字透出（审计 audit-08「执: 操作」） */
@@ -516,9 +516,14 @@
       border-color: var(--st-color-primary);
 
       &:hover {
-        color: white;
-        background: var(--st-color-primary);
-        border-color: var(--st-color-primary);
+        color: var(--st-color-on-primary);
+        background: var(--st-color-primary-hover);
+        border-color: var(--st-color-primary-hover);
+      }
+
+      &:active {
+        background: var(--st-color-primary-active);
+        border-color: var(--st-color-primary-active);
       }
     }
 

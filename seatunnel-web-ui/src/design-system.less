@@ -1738,3 +1738,18 @@ html[data-st-theme="dark"] {
     background: var(--st-color-accent) !important;
   }
 }
+
+/* 任务编辑器画布与保存状态共用语义色，避免浅色工作流旧样式漏到暗色页面。 */
+.st-workflow-canvas-surface {
+  background: var(--st-color-bg-page);
+}
+
+.st-workflow-save-status {
+  color: var(--st-workflow-status-color);
+  background: color-mix(in srgb, var(--st-workflow-status-color) 12%, var(--st-color-bg-panel));
+  border-color: color-mix(in srgb, var(--st-workflow-status-color) 40%, var(--st-color-border));
+}
+
+.st-workflow-save-status--unsaved { --st-workflow-status-color: var(--st-color-warning); }
+.st-workflow-save-status--saved { --st-workflow-status-color: var(--st-color-success); }
+.st-workflow-save-status--changed { --st-workflow-status-color: var(--st-color-accent); }

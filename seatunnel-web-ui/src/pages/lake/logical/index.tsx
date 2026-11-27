@@ -548,6 +548,7 @@ const LogicalAccessPage: React.FC = () => {
             current={pageNumber}
             pageSize={pageSize}
             total={total}
+            disabled={total === 0}
             showSizeChanger
             showTotal={(count) => `共 ${count} 个挂载`}
             onChange={(next, size) => {

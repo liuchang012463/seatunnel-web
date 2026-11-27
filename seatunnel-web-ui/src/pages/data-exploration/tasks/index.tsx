@@ -961,20 +961,19 @@ const DataExplorationTasksPage: React.FC = () => {
             locale={{ emptyText: listError ? '请重试加载列表' : '暂无符合条件的数据源' }}
           />
         </Spin>
-        {pagination.total > 0 && (
-          <div className="exploration-table-panel__pagination flex justify-end p-4">
-            <Pagination
-              current={pagination.pageNo}
-              pageSize={pagination.pageSize}
-              total={pagination.total}
-              showSizeChanger
-              showQuickJumper
-              pageSizeOptions={[10, 20, 50, 100]}
-              showTotal={(total) => `共 ${total} 条`}
-              onChange={(pageNo, pageSize) => setPagination((current) => ({ ...current, pageNo, pageSize }))}
-            />
-          </div>
-        )}
+        <div className="exploration-table-panel__pagination flex justify-end p-4">
+          <Pagination
+            current={pagination.pageNo}
+            pageSize={pagination.pageSize}
+            total={pagination.total}
+            disabled={loading || pagination.total === 0}
+            showSizeChanger
+            showQuickJumper
+            pageSizeOptions={[10, 20, 50, 100]}
+            showTotal={(total) => `共 ${total} 条`}
+            onChange={(pageNo, pageSize) => setPagination((current) => ({ ...current, pageNo, pageSize }))}
+          />
+        </div>
       </Card>
 
       <Modal

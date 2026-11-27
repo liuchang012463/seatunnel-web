@@ -10,7 +10,7 @@ import {
 } from '@ant-design/icons';
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns } from '@ant-design/pro-components';
-import { Alert, Button, Empty, Input, Popconfirm, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Empty, Input, Pagination, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
 import { fetchFileResourcePage } from '../service';
 import type { FileResourceEntry, FileResourceId, FileResourcePagination } from '../types';
@@ -400,28 +400,33 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
           action={<Button onClick={reload}>重试</Button>}
         />
       ) : null}
-      <ProTable<FileResourceEntry>
-        rowKey={fileResourceKey}
-        columns={columns}
-        dataSource={visibleResources}
-        loading={loading}
-        search={false}
-        options={false}
-        dateFormatter="string"
-        cardBordered={false}
-        scroll={tableScroll}
-        pagination={{
-          current: pagination.pageNo,
-          pageSize: pagination.pageSize,
-          total: hasActiveFilter ? visibleResources.length : pagination.total,
-          showSizeChanger: true,
-          showTotal: (total) => `共 ${total} 项`,
-          onChange: (page, size) => setPagination((current) => ({ ...current, pageNo: page, pageSize: size || current.pageSize })),
-        }}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} /> }}
-        toolbar={{
-          title: <Typography.Text type="secondary">当前目录资源</Typography.Text>,
-        }}
+      <div className="file-resource-browser__table">
+        <ProTable<FileResourceEntry>
+          rowKey={fileResourceKey}
+          columns={columns}
+          dataSource={visibleResources}
+          loading={loading}
+          search={false}
+          options={false}
+          dateFormatter="string"
+          cardBordered={false}
+          scroll={tableScroll}
+          pagination={false}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} /> }}
+          toolbar={{
+            title: <Typography.Text type="secondary">当前目录资源</Typography.Text>,
+          }}
+        />
+      </div>
+      <Pagination
+        className="file-resource-browser__pagination"
+        current={pagination.pageNo}
+        pageSize={pagination.pageSize}
+        total={hasActiveFilter ? visibleResources.length : pagination.total}
+        disabled={loading || (hasActiveFilter ? visibleResources.length : pagination.total) === 0}
+        showSizeChanger
+        showTotal={(total) => `共 ${total} 项`}
+        onChange={(page, size) => setPagination((current) => ({ ...current, pageNo: page, pageSize: size }))}
       />
     </div>
   );

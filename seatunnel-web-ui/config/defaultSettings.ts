@@ -1,3 +1,4 @@
+import { APP_BRAND_NAME } from '../src/config/brand';
 import type { ProLayoutProps } from '@ant-design/pro-components';
 
 /**
@@ -15,7 +16,7 @@ const Settings: ProLayoutProps & {
   fixedHeader: false,
   fixSiderbar: true,
   colorWeak: false,
-  title: 'Aircas Web',
+  title: APP_BRAND_NAME,
   pwa: true,
   logo: '/logo.png',
   iconfontUrl: '',

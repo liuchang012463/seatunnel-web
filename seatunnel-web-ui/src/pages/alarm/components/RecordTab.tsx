@@ -2,14 +2,12 @@ import { useIntl } from '@umijs/max';
 import {
   Button,
   Empty,
+  Pagination,
   Select,
   Table,
   Tooltip,
 } from 'antd';
-import type {
-  ColumnsType,
-  TablePaginationConfig,
-} from 'antd/es/table';
+import type { ColumnsType } from 'antd/es/table';
 import {
   BellRing,
   CheckCircle2,
@@ -326,19 +324,8 @@ const RecordTab: React.FC = () => {
   /**
    * 处理服务端分页。
    */
-  const handleTableChange = (
-    pagination: TablePaginationConfig,
-  ) => {
-    const nextPageSize =
-      pagination.pageSize ||
-      DEFAULT_PAGE_SIZE;
-
-    const pageSizeChanged =
-      nextPageSize !== pageSize;
-
-    const nextPage = pageSizeChanged
-      ? 1
-      : pagination.current || 1;
+  const handlePageChange = (page: number, nextPageSize: number) => {
+    const nextPage = nextPageSize !== pageSize ? 1 : page;
 
     setPageNo(nextPage);
     setPageSize(nextPageSize);
@@ -646,7 +633,7 @@ const RecordTab: React.FC = () => {
   );
 
   return (
-    <div>
+    <div className="alarm-record-layout">
       {/* 顶部说明 */}
       <div className="mb-5 flex items-center justify-between gap-4">
         <div>
@@ -693,33 +680,9 @@ const RecordTab: React.FC = () => {
           dataSource={records}
           scroll={{
             x: 1080,
-            y: 'calc(100vh - 430px)',
+            y: '100%',
           }}
-          pagination={{
-            current: pageNo,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            pageSizeOptions: [
-              10,
-              20,
-              50,
-              100,
-            ],
-            showQuickJumper:
-              total > pageSize * 3,
-            showTotal: (value) =>
-              intl.formatMessage(
-                {
-                  id: 'pages.alarm.pagination.total',
-                  defaultMessage:
-                    '共 {total} 条',
-                },
-                {
-                  total: value,
-                },
-              ),
-          }}
+          pagination={false}
           locale={{
             emptyText: (
               <div className="py-12">
@@ -736,7 +699,6 @@ const RecordTab: React.FC = () => {
               </div>
             ),
           }}
-          onChange={handleTableChange}
           className={[
             'alarm-record-table',
             '[&_.ant-table]:bg-transparent',
@@ -751,9 +713,6 @@ const RecordTab: React.FC = () => {
 
             '[&_.ant-table-cell]:align-middle',
 
-            '[&_.ant-pagination]:mx-4',
-            '[&_.ant-pagination]:my-4',
-
             '[&_.ant-table-body::-webkit-scrollbar]:h-2',
             '[&_.ant-table-body::-webkit-scrollbar]:w-2',
             '[&_.ant-table-body::-webkit-scrollbar-track]:bg-transparent',
@@ -761,6 +720,21 @@ const RecordTab: React.FC = () => {
             '[&_.ant-table-body::-webkit-scrollbar-thumb]:bg-[var(--st-color-primary)]',
             '[&_.ant-table-body::-webkit-scrollbar-thumb:hover]:bg-[var(--st-color-accent)]',
           ].join(' ')}
+        />
+        <Pagination
+          className="alarm-record-pagination"
+          current={pageNo}
+          pageSize={pageSize}
+          total={total}
+          disabled={loading || total === 0}
+          showSizeChanger
+          showQuickJumper={total > pageSize * 3}
+          pageSizeOptions={[10, 20, 50, 100]}
+          showTotal={(value) => intl.formatMessage(
+            { id: 'pages.alarm.pagination.total', defaultMessage: '共 {total} 条' },
+            { total: value },
+          )}
+          onChange={handlePageChange}
         />
       </div>
     </div>

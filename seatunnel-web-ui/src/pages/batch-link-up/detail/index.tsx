@@ -182,7 +182,7 @@ const DetailPage = () => {
               type="button"
               onClick={() => goStep("base")}
               className={[
-                "flex items-center gap-2 rounded-[4px] px-3 py-1.5 text-base transition-all duration-200",
+                "flex items-center gap-2 rounded-full px-3 py-1.5 text-base transition-all duration-200",
                 basePillClass,
               ].join(" ")}
             >
@@ -197,12 +197,12 @@ const DetailPage = () => {
               基础配置
             </button>
 
-            <div className="relative h-[2px] flex-1 overflow-hidden rounded-full bg-[color:var(--st-color-divider)]">
+            <div className="relative h-[2px] flex-1 overflow-hidden rounded-full bg-[color:var(--st-color-line-strong)]">
               <div
                 className="absolute left-0 top-0 h-full rounded-full transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                 style={{
                   width: stepProgress,
-                  background: "rgba(23,92,211,0.25)",
+                  background: "var(--st-color-accent)",
                 }}
               />
             </div>

@@ -1,3 +1,4 @@
+import { APP_BRAND_NAME } from '@/config/brand';
 import { CompassOutlined } from '@ant-design/icons';
 import { history, useIntl } from '@umijs/max';
 import { Button, Result } from 'antd';
@@ -7,7 +8,7 @@ const NoFoundPage: React.FC = () => {
   const intl = useIntl();
 
   useEffect(() => {
-    document.title = '页面不存在 - Aircas Web';
+    document.title = `页面不存在 - ${APP_BRAND_NAME}`;
   }, []);
 
   return (

@@ -1,5 +1,5 @@
 /**
- * Aircas Web initial loading
+ * Application initial loading
  * React 接管前展示一次启动动画
  */
 (function () {

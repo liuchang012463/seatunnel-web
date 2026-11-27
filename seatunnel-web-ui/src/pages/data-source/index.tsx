@@ -877,33 +877,31 @@ const DataSourcePage: React.FC = () => {
                       {paginationControls}
                     </section>
                   ) : (
-                    <>
-                      {dataSourceList.length > 0 ? (
-                        <section className="datasource-catalog-panel">
-                          <div className="datasource-catalog-panel__body">
-                            <div className="datasource-card-grid">
-                              {dataSourceList.map((record, index) => (
-                                <DataSourceCard
-                                  key={String(record.id || record.name || `data-source-${index}`)}
-                                  record={record}
-                                  onEdit={handleEdit}
-                                  onDelete={(currentRecord) => {
-                                    void handleDelete(currentRecord);
-                                  }}
-                                  onTestConnection={(currentRecord) => {
-                                    void handleTestConnection(currentRecord);
-                                  }}
-                                  onViewExploration={handleViewExploration}
-                                  onStatusChange={handleStatusChange}
-                                  onOpenWarehouse={handleOpenWarehouse}
-                                />
-                              ))}
-                            </div>
+                    <section className="datasource-catalog-panel datasource-catalog-panel--cards">
+                      <div className="datasource-catalog-panel__body">
+                        {dataSourceList.length > 0 ? (
+                          <div className="datasource-card-grid">
+                            {dataSourceList.map((record, index) => (
+                              <DataSourceCard
+                                key={String(record.id || record.name || `data-source-${index}`)}
+                                record={record}
+                                onEdit={handleEdit}
+                                onDelete={(currentRecord) => {
+                                  void handleDelete(currentRecord);
+                                }}
+                                onTestConnection={(currentRecord) => {
+                                  void handleTestConnection(currentRecord);
+                                }}
+                                onViewExploration={handleViewExploration}
+                                onStatusChange={handleStatusChange}
+                                onOpenWarehouse={handleOpenWarehouse}
+                              />
+                            ))}
                           </div>
-                        </section>
-                      ) : emptyState}
-                      {pagination.total > 0 && paginationControls}
-                    </>
+                        ) : emptyState}
+                      </div>
+                      {paginationControls}
+                    </section>
                   )}
                 </motion.div>
               </Spin>

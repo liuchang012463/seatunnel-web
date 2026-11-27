@@ -150,7 +150,7 @@ const VerifyItemsPopoverContent: React.FC<{ items?: VerifyItem[] }> = ({
   if (!items.length) {
     return (
       <div className="w-[280px] rounded-2xl bg-white p-1">
-        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 text-xs text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 text-sm text-slate-500">
           暂无检查项详情，点击测试后可查看。
         </div>
       </div>
@@ -170,7 +170,7 @@ const VerifyItemsPopoverContent: React.FC<{ items?: VerifyItem[] }> = ({
           <div className="text-sm font-semibold text-slate-900">
             连通性检查详情
           </div>
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-sm text-slate-500">
             已通过{" "}
             <span className="font-semibold text-slate-700">
               {passedCount}/{items.length}
@@ -181,7 +181,7 @@ const VerifyItemsPopoverContent: React.FC<{ items?: VerifyItem[] }> = ({
 
         <div
           className={[
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium",
             allPassed
               ? "bg-teal-50 text-teal-700 ring-1 ring-teal-100"
               : "bg-amber-50 text-amber-700 ring-1 ring-amber-100",
@@ -223,13 +223,13 @@ const VerifyItemsPopoverContent: React.FC<{ items?: VerifyItem[] }> = ({
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="truncate text-xs font-semibold text-slate-800">
+                    <div className="truncate text-sm font-semibold text-slate-800">
                       {item.name || "未命名检查项"}
                     </div>
 
                     <div
                       className={[
-                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1",
+                        "shrink-0 rounded-full px-2 py-0.5 text-sm font-medium ring-1",
                         success
                           ? "bg-teal-50 text-teal-700 ring-teal-100"
                           : "bg-rose-50 text-rose-700 ring-rose-100",
@@ -240,13 +240,13 @@ const VerifyItemsPopoverContent: React.FC<{ items?: VerifyItem[] }> = ({
                   </div>
 
                   {item.message ? (
-                    <div className="mt-1.5 text-xs leading-5 text-slate-500">
+                    <div className="mt-1.5 text-sm leading-5 text-slate-500">
                       {item.message}
                     </div>
                   ) : null}
 
                   {(item.actualValue || item.expectedValue) && (
-                    <div className="mt-2.5 grid gap-1.5 rounded-xl border border-slate-100 bg-slate-50/80 px-2.5 py-2 text-[11px]">
+                    <div className="mt-2.5 grid gap-1.5 rounded-xl border border-slate-100 bg-slate-50/80 px-2.5 py-2 text-sm">
                       {item.expectedValue ? (
                         <div className="flex gap-1.5">
                           <span className="shrink-0 text-slate-400">期望</span>
@@ -286,7 +286,7 @@ const SimpleStatus: React.FC<{
   const content = (
     <div
       className={[
-        "inline-flex h-7 w-[92px] cursor-default items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium",
+        "inline-flex h-7 min-w-[92px] cursor-default items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium",
         "transition-colors duration-300 ease-out",
         config.bgClass,
         config.textClass,
@@ -295,17 +295,17 @@ const SimpleStatus: React.FC<{
     >
       <span className="flex h-3.5 w-3.5 items-center justify-center">
         {status === "loading" ? (
-          <LoadingOutlined spin className="text-[12px]" />
+          <LoadingOutlined spin className="text-sm" />
         ) : (
           <span className={["h-2 w-2 rounded-full", config.dot].join(" ")} />
         )}
       </span>
 
-      <span className="w-[45px] text-center leading-none">{config.text}</span>
+      <span className="whitespace-nowrap text-center leading-none">{config.text}</span>
 
       <span className="flex h-4 w-5 items-center justify-center">
         {items.length > 0 ? (
-          <span className="rounded-full bg-white/70 px-1 text-[10px] leading-4">
+          <span className="rounded-full bg-white/70 px-1 text-sm leading-4">
             {items.length}
           </span>
         ) : null}
@@ -357,7 +357,7 @@ const LinkStatusAction: React.FC<{
 
       <div
         className={[
-          "inline-flex h-7 w-[75px] items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium",
+          "inline-flex h-7 min-w-[75px] items-center justify-center gap-1.5 rounded-full px-2 text-sm font-medium",
           "transition-colors duration-300 ease-out",
           config.bgClass,
           config.textClass,
@@ -365,13 +365,13 @@ const LinkStatusAction: React.FC<{
       >
         <span className="flex h-3.5 w-3.5 items-center justify-center">
           {status === "loading" ? (
-            <LoadingOutlined spin className="text-[12px]" />
+            <LoadingOutlined spin className="text-sm" />
           ) : (
             <span className={["h-2 w-2 rounded-full", config.dot].join(" ")} />
           )}
         </span>
 
-        <span className="w-[42px] text-center leading-none">{config.text}</span>
+        <span className="whitespace-nowrap text-center leading-none">{config.text}</span>
       </div>
     </div>
   );
@@ -415,7 +415,7 @@ const CreateDataSourceButton: React.FC<{
       className={[
         "h-[32px] rounded-full px-3",
         "border border-[#D9D9D9] bg-white shadow-none",
-        "text-[13px] font-normal text-slate-700",
+        "text-sm font-normal text-slate-700",
         "hover:!border-[hsl(231_48%_48%)]",
         "hover:!bg-[hsl(231_48%_48%)]",
         "hover:!text-white",
@@ -1205,7 +1205,7 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
                 <div className="flex items-center gap-3">
                   <div className="h-px w-8 bg-slate-300 md:w-10" />
                   {sourceManaged ? (
-                    <div className="inline-flex h-9 items-center rounded-full border border-teal-100 bg-teal-50 px-3 text-xs font-medium text-teal-700">
+                    <div className="inline-flex h-9 items-center rounded-full border border-teal-100 bg-teal-50 px-3 text-sm font-medium text-teal-700">
                       湖文件
                     </div>
                   ) : (
@@ -1294,7 +1294,7 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
                       <div className="text-sm font-semibold text-teal-900">
                         湖文件
                       </div>
-                      <div className="mt-2 text-xs leading-5 text-teal-700">
+                      <div className="mt-2 text-sm leading-5 text-teal-700">
                         湖文件将在进入任务配置后选择；这里无需创建或选择文件数据源。
                       </div>
                     </div>
@@ -1339,7 +1339,7 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
                   <div className="text-sm font-medium text-slate-800">
                     当前已选择 {clientId ? "1" : "0"} 个节点
                   </div>
-                  <div className="mt-1 text-xs text-slate-500">
+                  <div className="mt-1 text-sm text-slate-500">
                     数据引接引擎负责在来源与去向之间执行同步；连通性测试也会在所选引擎节点上完成。
                   </div>
                 </div>

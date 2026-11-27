@@ -7,6 +7,6 @@
  */
 import Footer from './Footer';
 import { Knowledge, SelectLang } from './RightContent';
-import { AvatarDropdown, AvatarName } from './RightContent/AvatarDropdown';
+import { AvatarDropdown } from './RightContent/AvatarDropdown';
 
-export { AvatarDropdown, AvatarName, Footer, Knowledge, SelectLang };
+export { AvatarDropdown, Footer, Knowledge, SelectLang };
