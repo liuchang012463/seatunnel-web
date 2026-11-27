@@ -266,11 +266,11 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
         width: TASK_TABLE_COLUMN_WIDTHS.action,
         fixed: 'right',
         render: (_value: unknown, record: any) => (
-          <ActionColumn taskKind="文件导入" record={record} cbk={() => void fetchTaskList()} goDetail={goDetail} />
+          <ActionColumn taskKind={taskType === 'FILE_TRANSFER' ? '文件同步' : '文件导入'} record={record} cbk={() => void fetchTaskList()} goDetail={goDetail} />
         ),
       },
     ],
-    [fetchTaskList, goDetail, intl, sort.field, sort.order],
+    [fetchTaskList, goDetail, intl, sort.field, sort.order, taskType],
   );
 
   return (

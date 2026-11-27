@@ -317,7 +317,7 @@ const RealtimeGrafanaLightModal = forwardRef<
     );
 
     return buildLightLineOption({
-      unit: "行/秒 (rows/s)",
+      unit: "行/秒",
       xAxis,
       series: [
         {
@@ -412,10 +412,10 @@ const RealtimeGrafanaLightModal = forwardRef<
               className="w-[224px]"
               aria-label="统计时间范围"
               options={[
-                { label: "最近 15 分钟 (Last 15 min)", value: "15m" },
-                { label: "最近 1 小时 (Last 1 hour)", value: "1h" },
-                { label: "最近 6 小时 (Last 6 hours)", value: "6h" },
-                { label: "最近 24 小时 (Last 24 hours)", value: "24h" },
+                { label: "最近 15 分钟", value: "15m" },
+                { label: "最近 1 小时", value: "1h" },
+                { label: "最近 6 小时", value: "6h" },
+                { label: "最近 24 小时", value: "24h" },
               ]}
             />
 
@@ -483,7 +483,7 @@ const RealtimeGrafanaLightModal = forwardRef<
                 className="col-span-12 md:col-span-6 xl:col-span-3"
                 title="读取 QPS"
                 value={viewData.readQps}
-                unit="行/秒 (rows/s)"
+                unit="行/秒"
                 icon={<Gauge className="h-4 w-4" />}
                 secondaryLabel={viewData.terminal ? "平均读取吞吐" : "读取吞吐"}
                 secondaryValue={formatMetric(viewData.readMBps, "MB/s")}
@@ -493,7 +493,7 @@ const RealtimeGrafanaLightModal = forwardRef<
                 className="col-span-12 md:col-span-6 xl:col-span-3"
                 title="写入 QPS"
                 value={viewData.writeQps}
-                unit="行/秒 (rows/s)"
+                unit="行/秒"
                 icon={<Clock3 className="h-4 w-4" />}
                 secondaryLabel={viewData.terminal ? "平均写入吞吐" : "写入吞吐"}
                 secondaryValue={formatMetric(viewData.writeMBps, "MB/s")}
@@ -502,7 +502,7 @@ const RealtimeGrafanaLightModal = forwardRef<
               <LightPanel
                 className="col-span-12 xl:col-span-8"
                 title="吞吐量"
-                description="读取 QPS / 写入 QPS (Read QPS / Write QPS)"
+                description="读取 QPS / 写入 QPS"
               >
                 <ChartOrEmpty hasData={trends.length > 0}>
                   <ReactECharts
@@ -551,7 +551,7 @@ const RealtimeGrafanaLightModal = forwardRef<
               <LightPanel
                 className="col-span-12 xl:col-span-8"
                 title="行数"
-                description="读取行数 / 写入行数 (Read Rows / Write Rows)"
+                description="读取行数 / 写入行数"
               >
                 <ChartOrEmpty hasData={trends.length > 0}>
                   <ReactECharts
@@ -567,7 +567,7 @@ const RealtimeGrafanaLightModal = forwardRef<
               <LightPanel
                 className="col-span-12 xl:col-span-4"
                 title="最大行差"
-                description="按表统计读取行数 - 写入行数 (Read rows - Write rows by table)"
+                description="按表统计读取行数 - 写入行数"
               >
                 <ChartOrEmpty hasData={tableMetrics.length > 0}>
                   <ReactECharts
@@ -583,7 +583,7 @@ const RealtimeGrafanaLightModal = forwardRef<
               {/* <LightPanel
                 className="col-span-12 xl:col-span-5"
                 title="基本信息"
-                description="来源 / 去向 (Source / Sink)"
+                description="来源 / 去向"
               >
                 <div className="grid gap-3 text-base">
                   <BasicRow
@@ -609,7 +609,7 @@ const RealtimeGrafanaLightModal = forwardRef<
               <LightPanel
                 className="col-span-12 xl:col-span-12"
                 title="表级指标"
-                description="表级读写进度 (Table level read/write progress)"
+                description="表级读写进度"
               >
                 <TableMetricsView rows={tableMetrics} />
               </LightPanel>

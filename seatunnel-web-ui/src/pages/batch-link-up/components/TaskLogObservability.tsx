@@ -717,13 +717,13 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800">
-              <span>AI故障定位</span>
-              <Tag color={canDiagnose ? "gold" : "default"} className="!mr-0">{canDiagnose ? "FAILED 可分析" : "暂不可用"}</Tag>
+              <span>智能排错</span>
+              <Tag color={canDiagnose ? "gold" : "default"} className="!mr-0">{canDiagnose ? "失败实例可分析" : "暂不可用"}</Tag>
             </div>
             <div className="mt-1 text-sm text-slate-400">基于当前实例日志、执行流程和脱敏运行配置生成定位结论。</div>
           </div>
         </div>
-        <Tooltip title={canDiagnose ? "分析当前 FAILED 实例" : diagnosisDisabledReason}>
+        <Tooltip title={canDiagnose ? "分析当前失败实例" : diagnosisDisabledReason}>
           <span>
             <Button type="primary" disabled={!canDiagnose || diagnosisLoading} loading={diagnosisLoading} onClick={() => void startDiagnosis()}>
               {diagnosisLoading ? "定位中..." : diagnosisResult ? "重新定位" : "开始故障定位"}

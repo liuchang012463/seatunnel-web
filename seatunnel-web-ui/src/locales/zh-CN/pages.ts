@@ -381,7 +381,7 @@ export default {
   "pages.job.detail.tabs.schedule": "调度",
   "pages.job.detail.tabs.table": "表信息",
   "pages.job.detail.tabs.executionFlow": "执行流程日志",
-  "pages.job.detail.tabs.aiDiagnosis": "AI故障定位",
+  "pages.job.detail.tabs.aiDiagnosis": "智能排错",
   "pages.job.detail.tabs.operationRecords": "操作行为记录",
   "pages.job.detail.tabs.operationTimeline": "操作时序记录",
   "pages.job.detail.tabs.operationReplay": "操作可视化回放",

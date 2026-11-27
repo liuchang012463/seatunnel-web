@@ -102,7 +102,6 @@ export default function EnvConfigContent({
               min={1}
               max={86400}
               step={1}
-              precision={3}
               suffix="秒"
               value={checkpointInterval / 1000}
               onChange={(nextValue) =>

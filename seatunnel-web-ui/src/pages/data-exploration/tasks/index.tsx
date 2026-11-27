@@ -844,7 +844,7 @@ const DataExplorationTasksPage: React.FC = () => {
         className="exploration-task-schedule-hint mt-3"
         type="info"
         showIcon
-        message="元数据扫描、指标统计和自动分类任务 由系统自动调度。新建数据源会自动进行首次扫描；扫描完成后可按需统计指标或采集样例。"
+        message="Metadata、Profiler 和 AutoClassification 三个 agent 由系统自动调度。新建数据源会自动进行首次扫描；扫描完成后可按需统计指标或采集样例。"
       /> */}
 
       <Card className="exploration-panel exploration-filter-panel" size="small">

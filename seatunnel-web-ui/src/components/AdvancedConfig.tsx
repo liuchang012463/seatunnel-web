@@ -1,3 +1,4 @@
+import { RightOutlined } from '@ant-design/icons';
 import { Collapse } from 'antd';
 import React, { type ReactNode } from 'react';
 
@@ -17,6 +18,7 @@ export default function AdvancedConfig({
     <Collapse
       size="small"
       className={className}
+      expandIcon={({ isActive }) => <RightOutlined aria-hidden="true" rotate={isActive ? 90 : 0} />}
       activeKey={open === undefined ? undefined : open ? ['advanced'] : []}
       onChange={onOpenChange ? (keys) => onOpenChange(keys.includes('advanced')) : undefined}
       items={[{

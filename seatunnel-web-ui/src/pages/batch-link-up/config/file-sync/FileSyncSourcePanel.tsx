@@ -259,7 +259,7 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
 
   return (
     <PanelShell
-      eyebrow="Source Config"
+      eyebrow="来源设置"
       title="来源配置（文件）"
       badge="输入节点"
       desc={isWebUpload ? '选择本地文件或文件夹，作为同步来源' : '配置远程文件来源目录'}
@@ -502,7 +502,6 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
                 <InputNumber
                   className="!w-full"
                   min={1 / 1024}
-                  precision={10}
                   value={config.binaryChunkSize == null ? config.binaryChunkSize : config.binaryChunkSize / (1024 ** 2)}
                   onChange={(value) => updateConfig({
                     binaryChunkSize: value == null ? value : Math.round(value * (1024 ** 2)),

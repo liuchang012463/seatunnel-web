@@ -411,7 +411,7 @@ export default function Workflow({
       0;
 
     if (total !== 0) {
-      message.warning("请先完成 Checklist 检查后，再进行预览或保存");
+      message.warning("请先解决任务校验提示的问题，再预览或保存");
       return false;
     }
 

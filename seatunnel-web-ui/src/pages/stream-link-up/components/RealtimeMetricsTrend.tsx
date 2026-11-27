@@ -243,6 +243,7 @@ const RealtimeMetricsTrend: React.FC<RealtimeMetricsTrendProps> = ({
         <button
           type="button"
           className={dashboardIconClass}
+          aria-label="打开实时负载看板"
           onClick={handleOpenDashboard}
         >
           <span className="pointer-events-none absolute inset-[3px] rounded-full border border-white/10" />

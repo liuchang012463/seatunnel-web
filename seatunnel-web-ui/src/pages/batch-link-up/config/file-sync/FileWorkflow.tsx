@@ -805,12 +805,12 @@ export default function FileWorkflow({
                           </div>
                           <div className="min-w-0">
                             <div className="text-[14px] font-semibold leading-[1.2] text-slate-900">
-                              {isFileTransfer ? '文件同步链路' : '离线文件导入链路'}
+                              {isFileTransfer ? '文件同步' : '离线文件导入'}
                             </div>
                             <div className="mt-1 text-[14px] leading-[1.4] text-slate-500">
                               {isFileTransfer
-                                ? '文件同步任务为固定的 来源 → 去向链路，负责搬运文件本身，不解析文件内容。'
-                                : '离线文件导入任务为固定的 来源 → 去向链路，支持文件解析、字段映射与目标入库。'}
+                                ? '文件同步任务为固定的来源与去向，负责搬运文件本身，不解析文件内容。'
+                                : '离线文件导入任务为固定的来源与去向，支持文件解析、字段映射与目标入库。'}
                               点击画布节点配置湖文件或远程来源，不支持插入转换节点。
                             </div>
                           </div>

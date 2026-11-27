@@ -567,7 +567,7 @@ const RealtimeSyncPage: React.FC = () => {
     }
 
     if (!record?.engineJobId) {
-      message.warning('当前任务没有 Engine Job ID，暂无检查点数据');
+      message.warning('当前任务没有引擎任务 ID，暂无检查点数据');
       setCheckpointOverview(null);
       setCheckpointHistory([]);
       return;
@@ -617,7 +617,7 @@ const RealtimeSyncPage: React.FC = () => {
     }
 
     if (!record?.engineJobId) {
-      message.warning('当前任务没有 Engine Job ID，暂无检查点数据');
+      message.warning('当前任务没有引擎任务 ID，暂无检查点数据');
       return;
     }
 

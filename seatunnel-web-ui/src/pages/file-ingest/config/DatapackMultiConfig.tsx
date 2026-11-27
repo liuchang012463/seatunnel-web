@@ -313,7 +313,7 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
         </aside>
       </section>
 
-      <Modal open={hocon !== undefined} title="任务配置预览" footer={null} width={960} onCancel={() => setHocon(undefined)}>
+      <Modal open={hocon !== undefined} title="脚本预览（高级）" footer={null} width={960} onCancel={() => setHocon(undefined)}>
         {hocon !== undefined && <CodeBlockWithCopy content={hocon} height={500} />}
       </Modal>
     </div>

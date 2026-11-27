@@ -1,13 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const viewports = [{ width: 1440, height: 900 }, { width: 1280, height: 720 }];
 
-test('groups run history without hiding audit capabilities', async ({ page }) => {
+function collectPageErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text());
   });
+  return errors;
+}
+
+test('groups run history without hiding audit capabilities', async ({ page }) => {
+  const errors = collectPageErrors(page);
   await page.route('**/api/v1/job/batch-instance/page', (route) => route.fulfill({
     json: { code: 0, data: { bizData: [{
       id: 56789, jobName: '一次成功运行', jobStatus: 'FINISHED',
@@ -47,11 +52,7 @@ test('groups run history without hiding audit capabilities', async ({ page }) =>
 });
 
 test('OIDC and Ticket settings can each be collapsed without losing input', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
+  const errors = collectPageErrors(page);
   await page.route('**/api/v1/users/currentUser', (route) => route.fulfill({
     json: { code: 0, data: { id: 1, userName: '桌面验收', access: 'admin' } },
   }));
@@ -84,6 +85,218 @@ test('OIDC and Ticket settings can each be collapsed without losing input', asyn
     await expect(appId).toHaveValue('unsaved-client');
     await ticketSwitch.click();
     await expect(ticketUrl).toHaveValue('https://example.test/ticket');
+  }
+  expect(errors).toEqual([]);
+});
+
+test('submits batch and streaming multi-table defaults without opening advanced settings', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const definitionId = 900301;
+  const defaults = {
+    fetchSize: 8000, splitSize: 8096, schemaSaveMode: 'CREATE_SCHEMA_WHEN_NOT_EXIST',
+    dataSaveMode: 'APPEND_DATA', batchSize: 10000, enableUpsert: true, fieldIde: 'ORIGINAL',
+  };
+  for (const [link, definition] of [
+    ['batch-link-up', 'batch-definition'],
+    ['stream-link-up', 'streaming-definition'],
+  ] as const) {
+    const isStreaming = definition === 'streaming-definition';
+    const source = {
+      dbType: isStreaming ? 'POSTGRE_SQL' : 'MYSQL', connectorType: 'Jdbc', datasourceId: '101',
+      pluginName: isStreaming ? 'PostgreSQL-CDC' : 'Jdbc', database: 'fixture_db', schemaName: 'public',
+      ...(isStreaming ? { 'slot.name': 'fixture_slot', publicationName: 'fixture_pub', 'startup.mode': 'initial' } : {}),
+    };
+    await page.route(`**/api/v1/job/${definition}/${definitionId}/edit-detail`, (route) => route.fulfill({
+      json: { code: 0, data: {
+        id: definitionId, mode: 'GUIDE_MULTI', taskType: isStreaming ? 'STREAM' : 'BATCH',
+        basic: { jobName: '多表同步验收', mode: 'GUIDE_MULTI', clientId: '1' },
+        schedule: { executionMode: 'MANUAL' },
+        state: { releaseState: 'OFFLINE', editorSyncState: 'SYNCED' },
+        content: {
+          source,
+          target: { dbType: 'ZEONEDB', connectorType: 'Jdbc', datasourceId: '102', pluginName: 'Jdbc',
+            database: 'fixture_db', schemaName: 'public' },
+          tableMatch: { mode: '3', keyword: 'orders' },
+        },
+      } },
+    }));
+    const savePath = `/api/v1/job/${definition}/guide-multi/saveOrUpdate`;
+    await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: definitionId } }));
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/sync/${link}/${definitionId}/config/multi?scene=edit`);
+      const advanced = page.getByRole('button', { name: '高级配置', exact: true });
+      await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+      const request = page.waitForRequest((req) => req.url().endsWith(savePath) && req.method() === 'POST');
+      await page.getByRole('button', { name: '保存配置', exact: true }).click();
+      const { content, env } = (await request).postDataJSON();
+      expect(content.source).toMatchObject({ fetchSize: defaults.fetchSize, splitSize: defaults.splitSize });
+      if (isStreaming) {
+        expect(content.source).toMatchObject({
+          'slot.name': 'fixture_slot', publicationName: 'fixture_pub', 'startup.mode': 'initial',
+        });
+        expect(env.checkpointInterval).toBe(30000);
+      }
+      const { fetchSize, splitSize, ...targetDefaults } = defaults;
+      expect(content.target).toMatchObject(targetDefaults);
+      await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByText('配置已保存，请返回任务列表上线并运行。')).toBeVisible();
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test('keeps file block sizes in bytes on save and displays editable megabytes', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const source = { dbType: 'FTP', connectorType: 'FtpFile', pluginName: 'FtpFile', dataSourceId: '101',
+    path: '/incoming', syncType: 'FULL', binaryChunkSize: 1024 * 1024, binaryCompleteFileMode: false };
+  const sink = { dbType: 'SFTP', connectorType: 'SftpFile', pluginName: 'SftpFile', dataSourceId: '102',
+    targetPath: '/outgoing' };
+  const node = (nodeType: 'source' | 'sink', config: typeof source | typeof sink, x: number) => ({
+    id: `file-${nodeType}`, type: 'custom', position: { x, y: 160 },
+    data: { ...config, title: config.dbType, nodeType, config },
+  });
+  await page.route('**/api/v1/job/batch-definition/900302/edit-detail', (route) => route.fulfill({
+    json: { code: 0, data: {
+      id: 900302, releaseState: 'OFFLINE',
+      basic: { jobName: '文件同步验收', clientId: '1' },
+      workflow: {
+        nodes: [node('source', source, 80), node('sink', sink, 480)],
+        edges: [{ id: 'file-transfer', source: 'file-source', target: 'file-sink' }],
+      },
+    } },
+  }));
+  const savePath = '/api/v1/job/batch-definition/file-sync/saveOrUpdate';
+  await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: 900302 } }));
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/file-transfer/900302/config/file-sync?scene=edit');
+    const save = page.getByRole('button', { name: '保存配置', exact: true });
+    const readSavedChunkSize = async () => {
+      const request = page.waitForRequest((req) => req.url().endsWith(savePath) && req.method() === 'POST');
+      await save.click();
+      const { workflow } = (await request).postDataJSON();
+      return workflow.nodes.find((item: any) => item.data.nodeType === 'source').data.config.binaryChunkSize;
+    };
+    expect(await readSavedChunkSize()).toBe(1048576);
+    await page.locator('.react-flow__node[data-id="file-source"]').click();
+    const advanced = page.getByRole('button', { name: '高级配置', exact: true });
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    await advanced.click();
+    const chunk = page.getByText('分块大小（MB）').locator('..').getByRole('spinbutton');
+    await expect(chunk).toHaveValue('1');
+    await chunk.fill('2');
+    await chunk.press('Tab');
+    await page.getByRole('button', { name: '关闭', exact: true }).last().click();
+    expect(await readSavedChunkSize()).toBe(2097152);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('saves a streaming single-table configuration with its timestamp and interval in milliseconds', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const source = { dbType: 'MYSQL', connectorType: 'Jdbc', pluginName: 'MySQL-CDC', dataSourceId: '101',
+    table: 'orders', readMode: 'table', pluginOutput: 'source_orders', startupMode: 'initial',
+    serverIdMode: 'MANUAL', serverId: '5400-5408' };
+  const sink = { dbType: 'ZEONEDB', connectorType: 'Jdbc', pluginName: 'Jdbc', dataSourceId: '102',
+    table: 'orders', writeMode: 'append', targetMode: 'table', pluginInput: 'source_orders' };
+  const node = (nodeType: 'source' | 'sink', config: typeof source | typeof sink, x: number) => ({
+    id: `cdc-${nodeType}`, type: 'custom', position: { x, y: 160 },
+    data: { ...config, title: config.dbType, nodeType, config },
+  });
+  await page.route('**/api/v1/job/streaming-definition/900303/edit-detail', (route) => route.fulfill({
+    json: { code: 0, data: {
+      id: 900303, mode: 'GUIDE_SINGLE', state: { editorSyncState: 'SYNCED', releaseState: 'OFFLINE' },
+      basic: { jobName: '实时单表验收', clientId: '1', mode: 'GUIDE_SINGLE' },
+      workflow: {
+        nodes: [node('source', source, 80), node('sink', sink, 480)],
+        edges: [{ id: 'cdc', source: 'cdc-source', target: 'cdc-sink' }],
+      },
+    } },
+  }));
+  const savePath = '/api/v1/job/streaming-definition/guide-single/saveOrUpdate';
+  await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: 900303 } }));
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/stream-link-up/900303/config/single?scene=edit');
+    const save = page.getByRole('button', { name: '保存配置', exact: true });
+    const readSavedConfig = async () => {
+      const request = page.waitForRequest((req) => req.url().endsWith(savePath) && req.method() === 'POST');
+      await save.click();
+      return (await request).postDataJSON();
+    };
+    const initial = await readSavedConfig();
+    expect(initial.env.checkpointInterval).toBe(30000);
+    expect(initial.workflow.nodes[0].data.config.serverId).toBe('5400-5408');
+    await page.locator('.react-flow__node[data-id="cdc-source"]').click();
+    const advanced = page.getByRole('button', { name: '高级配置', exact: true });
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    await page.getByText('指定时间戳', { exact: true }).click();
+    const date = page.getByRole('textbox', { name: '开始读取时间' });
+    await date.fill('2026-11-01 09:30:00');
+    await date.press('Enter');
+    await expect(date).toHaveValue('2026-11-01 09:30:00');
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false');
+    await page.getByRole('button', { name: '关闭', exact: true }).last().click();
+    await page.getByText('环境', { exact: true }).click();
+    const interval = page.getByText('检查点间隔', { exact: true }).locator('..').getByRole('spinbutton');
+    await expect(interval).toHaveValue('30');
+    await interval.fill('45');
+    await interval.press('Tab');
+    const edited = await readSavedConfig();
+    expect(edited.env.checkpointInterval).toBe(45000);
+    const timestamp = await page.evaluate(() => new Date(2026, 10, 1, 9, 30, 0).valueOf());
+    expect(edited.workflow.nodes[0].data.config).toMatchObject({ startupMode: 'timestamp', startupTimestamp: timestamp });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('uses Chinese terminology in realtime metrics and checkpoint history', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const jobName = '实时指标验收';
+  const instanceId = 90311;
+  const engineJobId = '90312';
+  const checkpoint = { checkpointId: 41, checkpointType: 'CHECKPOINT', status: 'COMPLETED' };
+  await page.route('**/api/v1/job/streaming-definition/page', (route) => route.fulfill({
+    json: { code: 0, data: {
+      bizData: [{ id: 90310, jobName, clientId: 1, instanceId, engineJobId, releaseState: 'ONLINE',
+        mode: 'GUIDE_SINGLE', lastJobStatus: 'RUNNING' }],
+      pagination: { total: 1, pageNo: 1, pageSize: 10 },
+    } },
+  }));
+  await page.route(`**/api/v1/job/streaming-instance/${instanceId}/metrics-dashboard?*`, (route) => route.fulfill({
+    json: { code: 0, data: {
+      instance: { jobName, instanceId, engineJobId, jobStatus: 'RUNNING', definitionMode: 'GUIDE_SINGLE' },
+      current: { readRowCount: 5, writeRowCount: 3 },
+      tableMetrics: [{ sourceTable: 'public.orders', readRowCount: 5, writeRowCount: 3, status: 'LAGGING' }],
+    } },
+  }));
+  await page.route(`**/api/v1/devops/client/1/jobs/checkpoints/${engineJobId}`, (route) => route.fulfill({
+    json: { code: 0, data: { jobId: engineJobId, pipelines: [{
+      pipelineId: 1, counts: { triggered: 1, completed: 1 }, latestCompleted: checkpoint,
+    }] } },
+  }));
+  await page.route(`**/api/v1/devops/client/1/jobs/checkpoints/history/${engineJobId}?*`, (route) => route.fulfill({
+    json: { code: 0, data: [{ pipelineId: 1, checkpoint }] },
+  }));
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/sync/stream-link-up');
+    await page.getByRole('button', { name: '打开实时负载看板' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('读取行数', { exact: true }).first()).toBeVisible();
+    await expect(dialog.getByText('滞后', { exact: true })).toBeVisible();
+    await expect(dialog).not.toContainText(/Read Rows|LAGGING/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
+    await page.getByRole('menuitem', { name: '查看检查点' }).click();
+    await expect(dialog.getByText('流水线概览')).toBeVisible();
+    await expect(dialog.getByText('检查点 #41')).toBeVisible();
+    await dialog.getByRole('tab', { name: '历史记录' }).click();
+    await expect(dialog.getByRole('row', { name: /#41/ })).toContainText('已完成');
+    await expect(dialog.getByRole('row', { name: /#41/ })).toContainText('周期检查点');
+    await expect(dialog).not.toContainText(/Pipeline Overview|COMPLETED/);
   }
   expect(errors).toEqual([]);
 });

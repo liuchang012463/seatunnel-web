@@ -173,7 +173,7 @@ const sourceRules: NodeCheckRule[] = [
     }
     const config = getConfig(node);
     if (!String(config.publicationName || "").trim()) {
-      return buildError(node, "publicationName", "请填写 Publication");
+      return buildError(node, "publicationName", "请填写复制发布名称");
     }
     return null;
   },

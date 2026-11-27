@@ -16,10 +16,10 @@ test('switches the three online ingestion tabs and keeps iframe navigation isola
     const tabs = page.getByRole('tablist');
     await expect(tabs.getByRole('tab', { name: '批量同步' })).toHaveAttribute('aria-selected', 'true');
     await tabs.getByRole('tab', { name: '实时同步' }).click();
-    await expect(page).toHaveURL(/\/sync\/stream-link-up$/);
+    await expect(page).toHaveURL(/\/sync\/stream-link-up(?:\?|$)/);
     await expect(nav.getByRole('link', { name: '在线数据引接' })).toHaveAttribute('aria-current', 'location');
     await tabs.getByRole('tab', { name: '文件同步' }).click();
-    await expect(page).toHaveURL(/\/sync\/file-transfer$/);
+    await expect(page).toHaveURL(/\/sync\/file-transfer(?:\?|$)/);
 
     await page.goto('/sync/file-resources?from=legacy');
     await expect(page.getByText('当前目录资源', { exact: true })).toBeVisible();
@@ -30,7 +30,7 @@ test('switches the three online ingestion tabs and keeps iframe navigation isola
     await page.goto('/iframe/sync/online-ingestion');
     await expect(nav).toHaveCount(0);
     await page.getByRole('tab', { name: '实时同步' }).click();
-    await expect(page).toHaveURL(/\/iframe\/sync\/stream-link-up$/);
+    await expect(page).toHaveURL(/\/iframe\/sync\/stream-link-up(?:\?|$)/);
   }
   expect(errors).toEqual([]);
 });

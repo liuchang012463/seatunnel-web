@@ -103,6 +103,11 @@ const formatBytes = (value?: number) => {
   return `${(mb / 1024).toFixed(1)} GB`;
 };
 
+const formatCheckpointType = (type?: string) => {
+  const labels: Record<string, string> = { CHECKPOINT: "周期检查点", SAVEPOINT: "手动检查点" };
+  return type ? labels[type.toUpperCase()] || "其他检查点" : "—";
+};
+
 const StatusTag: React.FC<{ status?: CheckpointStatus }> = ({ status }) => {
   const nextStatus = String(status || "-").toUpperCase();
 
@@ -175,7 +180,7 @@ const LatestItem: React.FC<{
             </div>
             <div className="mt-0.5 text-sm text-slate-400">
               {checkpoint?.checkpointId
-                ? `Checkpoint #${checkpoint.checkpointId}`
+                ? `检查点 #${checkpoint.checkpointId}`
                 : "暂无数据"}
             </div>
           </div>
@@ -189,7 +194,7 @@ const LatestItem: React.FC<{
           <div>
             <span className="text-slate-400">类型：</span>
             <span className="text-slate-700">
-              {checkpoint.checkpointType || "-"}
+              {formatCheckpointType(checkpoint.checkpointType)}
             </span>
           </div>
 
@@ -430,7 +435,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
       title: "类型",
       dataIndex: ["checkpoint", "checkpointType"],
       width: 160,
-      render: (value) => value || "-",
+      render: (value) => formatCheckpointType(value),
     },
     {
       title: "触发时间",
@@ -506,7 +511,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
         </div>
         <div className="mt-1 truncate text-sm text-slate-500">
           任务：{record?.jobName || "-"}
-          {jobId ? ` ｜ Job ID：${jobId}` : ""}
+          {jobId ? ` ｜ 引擎任务 ID：${jobId}` : ""}
           {overview?.updatedAt
             ? ` ｜ 更新时间：${formatTime(overview.updatedAt)}`
             : ""}
