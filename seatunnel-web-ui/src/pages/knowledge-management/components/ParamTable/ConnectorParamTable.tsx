@@ -95,6 +95,32 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       render: (value: string) => <CatalogText text={value || "-"} />,
     },
     {
+      title: "默认值",
+      dataIndex: "defaultValue",
+      key: "defaultValue",
+      width: 102,
+      ellipsis: true,
+      render: (value?: string) =>
+        value ? (
+          <CatalogText text={value} className="knowledge-page__code" />
+        ) : (
+          <Text type="secondary">-</Text>
+        ),
+    },
+    {
+      title: "示例值",
+      dataIndex: "exampleValue",
+      key: "exampleValue",
+      width: 102,
+      ellipsis: true,
+      render: (value?: string) =>
+        value ? (
+          <CatalogText text={value} className="knowledge-page__code" />
+        ) : (
+          <Text type="secondary">-</Text>
+        ),
+    },
+    {
       title: "类型",
       dataIndex: "paramType",
       key: "paramType",
@@ -158,32 +184,6 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
               非必填
             </Tag>
           )
-        ) : (
-          <Text type="secondary">-</Text>
-        ),
-    },
-    {
-      title: "默认值",
-      dataIndex: "defaultValue",
-      key: "defaultValue",
-      width: 102,
-      ellipsis: true,
-      render: (value?: string) =>
-        value ? (
-          <CatalogText text={value} className="knowledge-page__code" />
-        ) : (
-          <Text type="secondary">-</Text>
-        ),
-    },
-    {
-      title: "示例值",
-      dataIndex: "exampleValue",
-      key: "exampleValue",
-      width: 102,
-      ellipsis: true,
-      render: (value?: string) =>
-        value ? (
-          <CatalogText text={value} className="knowledge-page__code" />
         ) : (
           <Text type="secondary">-</Text>
         ),

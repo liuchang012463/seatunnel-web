@@ -27,7 +27,7 @@ test('filters actual methods and opens a business API detail with parameters, re
           responses: { 200: { description: '配置保存成功' }, 409: { description: '版本已变更' } },
         },
       },
-      '/api/auth/example': { get: { summary: '查看统一账号', tags: ['unified-auth-controller'] } },
+      '/api/auth/example': { get: { summary: '查看统一账号', description: '查询账号详情', tags: ['unified-auth-controller'] } },
     },
     components: { schemas: { Task: { type: 'object', properties: { name: { type: 'string', example: '验收名称' } } } } },
   } }));
@@ -39,7 +39,7 @@ test('filters actual methods and opens a business API detail with parameters, re
     await expect(page.getByText('BATCH_JOB_DEFINITION_TAG', { exact: true })).toHaveCount(0);
     await expect(page.getByText(/operationId/)).toHaveCount(0);
     await expect(page.getByRole('radio', { name: 'POST' })).toHaveCount(0);
-    await page.getByRole('radio', { name: 'PATCH' }).check();
+    await page.locator('.method-segmented').getByText('PATCH', { exact: true }).click();
     await expect(page.getByText('查看统一账号', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '查看详情' }).click();
     const drawer = page.getByRole('dialog', { name: '修改验收任务' });
@@ -54,7 +54,7 @@ test('filters actual methods and opens a business API detail with parameters, re
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('/api/example/{id}');
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
-    await page.getByRole('radio', { name: 'GET' }).check();
+    await page.locator('.method-segmented').getByText('GET', { exact: true }).click();
     await expect(page.getByText('查看统一账号', { exact: true })).toBeVisible();
   }
   expect(errors).toEqual([]);
@@ -96,7 +96,7 @@ test('keeps dictionary columns visible and built-in time variables read-only on 
     await expect(modal.getByText('系统内置变量仅支持查看')).toBeVisible();
     await expect(modal.getByRole('textbox', { name: '参数名称' })).toBeDisabled();
     await expect(modal.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
-    await modal.getByRole('button', { name: '关闭', exact: true }).click();
+    await modal.locator('.ant-modal-footer').getByRole('button', { name: /^关\s*闭$/ }).click();
     await expect(modal).toBeHidden();
   }
   expect(errors).toEqual([]);

@@ -118,6 +118,8 @@ const businessGroups: Record<string, string> = {
   "login-controller": "登录认证",
   "seatunnel-client-controller": "引接引擎",
   "sea-tunnel-client-controller": "引接引擎",
+  "streaming-job-metrics-controller": "实时运行指标",
+  "lake-logical-catalog-controller": "逻辑入湖管理",
   "lake-logical-catalog-query-controller": "数据湖目录查询",
   "lake-ods-database-controller": "物理入湖管理",
   "lake-physical-table-inventory-controller": "物理入湖清单",
@@ -127,6 +129,10 @@ const businessGroups: Record<string, string> = {
   "lake-lifecycle-validation-controller": "生命周期策略校验",
   "lake-lifecycle-retention-preview-controller": "生命周期保留预览",
   "lake-resource-operation-controller": "入湖操作记录",
+  "lake-managed-table-controller": "入湖表管理",
+  "lake-recommendation-controller": "入湖推荐",
+  "hocon-template-controller": "任务配置模板",
+  "sea-tunnel-ai-controller": "智能助手",
 };
 
 function groupName(tag?: string) {
