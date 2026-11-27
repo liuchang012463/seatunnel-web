@@ -176,7 +176,7 @@ export default function CustomWorkflow({
 
             <div>
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                实时自定义编排任务
+                同步配置
               </div>
               <div className="text-[14px] leading-6 text-slate-500">
                 直接编写实时 HOCON 配置，并补充基础信息、调度策略与运行参数。

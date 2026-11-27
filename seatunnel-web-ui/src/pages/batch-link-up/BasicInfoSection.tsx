@@ -69,7 +69,7 @@ const BasicInfoSection: React.FC<TaskDetailPanelProps> = ({ item }) => {
         </Descriptions.Item>
 
         <Descriptions.Item label="引擎任务 ID">
-          <span className="pl-3 text-black">{item?.engineJobId ?? "—"}</span>
+          <span className="pl-3 text-black">{item?.engineJobId || "—"}</span>
         </Descriptions.Item>
 
         <Descriptions.Item

@@ -338,7 +338,7 @@ const ImportTaskList: React.FC<{
 
   const columns = useMemo(() => [
     {
-      title: '任务名称/ID',
+      title: '任务名称',
       dataIndex: 'jobName',
       width: TASK_TABLE_COLUMN_WIDTHS.name,
       fixed: 'left' as const,

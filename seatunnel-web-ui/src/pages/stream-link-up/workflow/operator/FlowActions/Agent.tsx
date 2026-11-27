@@ -376,7 +376,7 @@ const App: React.FC = () => {
                   icon={<DeepSeekIcon style={{ paddingTop: 4 }} />}
                   style={{ borderRadius: 12 }}
                 >
-                  Copilot
+                  智能助手
                 </Switch>
               </Dropdown>
             </Flex>

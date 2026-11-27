@@ -764,8 +764,8 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
     Modal.confirm({
       title: retrying ? '重试元数据同步？' : '重新扫描数据源？',
       content: retrying
-        ? '上次同步失败，将重新建立 元数据引擎 绑定并继续元数据抽取。'
-        : '扫描会在 元数据引擎 中重新抽取元数据，并在样本采集开启时采集样本。',
+        ? '上次同步失败，将重新建立元数据引擎绑定并继续元数据抽取。'
+        : '扫描会在元数据引擎中重新抽取元数据，并在样本采集开启时采集样本。',
       okText: retrying ? '重试同步' : '开始扫描',
       cancelText: '取消',
       onOk: async () => {
@@ -969,7 +969,7 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
   const renderProperties = () => {
     const properties = detail?.properties || [];
     if (properties.length === 0) {
-      return renderState('暂无指标', '元数据引擎 没有返回可展示的指标。');
+      return renderState('暂无指标', '元数据引擎没有返回可展示的指标。');
     }
     return (
       <dl className="asset-exploration__property-list">
@@ -1400,7 +1400,7 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
                 ) : (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={search ? `没有匹配的${currentTerm}` : `元数据引擎 中暂无${currentTerm}`}
+                    description={search ? `没有匹配的${currentTerm}` : `元数据引擎中暂无${currentTerm}`}
                   />
                 )
               ) : records.length > 0 ? records.map((asset) => {
@@ -1428,7 +1428,7 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
                 <>
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={search ? `没有匹配的${currentTerm}` : `元数据引擎 中暂无${currentTerm}`}
+                    description={search ? `没有匹配的${currentTerm}` : `元数据引擎中暂无${currentTerm}`}
                   />
                   <div className="asset-exploration__empty-hint">
                     {syncFailed

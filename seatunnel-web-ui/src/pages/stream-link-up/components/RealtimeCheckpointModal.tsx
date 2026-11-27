@@ -598,7 +598,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                       流水线概览
                     </div>
                     <div className="mt-1 text-sm text-slate-400">
-                      每条流水线 的检查点统计与运行中检查点
+                      每条流水线的检查点统计与运行中检查点
                     </div>
                   </div>
 

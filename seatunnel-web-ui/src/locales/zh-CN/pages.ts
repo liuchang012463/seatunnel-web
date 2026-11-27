@@ -96,8 +96,8 @@ export default {
   // custom other kv
   'pages.datasource.form.other.keyPlaceholder': '参数名',
   'pages.datasource.form.other.valuePlaceholder': '参数值',
-  'pages.datasource.form.other.keyRequired': 'key不能为空',
-  'pages.datasource.form.other.valueRequired': 'value不能为空',
+  'pages.datasource.form.other.keyRequired': '参数名不能为空',
+  'pages.datasource.form.other.valueRequired': '参数值不能为空',
   'pages.datasource.form.other.addConnSetting': '新增数据库连接配置',
 
   'pages.datasource.filter.commonDb': '常用数据库：',
@@ -322,7 +322,7 @@ export default {
 
   'pages.hoconPreview.resolveIssuesFirst': '请先解决所有问题',
   'pages.hoconPreview.title': '脚本预览（高级）',
-  'pages.hoconPreview.tooltip': 'Hocon 模拟生成',
+  'pages.hoconPreview.tooltip': '预览引擎生成的脚本',
 
   // 建议全局复用
   'pages.common.close': '关闭',

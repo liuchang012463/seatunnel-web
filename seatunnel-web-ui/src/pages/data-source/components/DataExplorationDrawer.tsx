@@ -248,7 +248,7 @@ function completionFailureMessage(job?: DataExplorationMetadataJob) {
   if (normalizeCompletionStatus(job?.status) === 'cancelled') {
     return '任务已取消，可以重新发起补全。';
   }
-  return '本次未能生成并保存元数据描述，请检查 元数据引擎 和模型服务后重试。';
+  return '本次未能生成并保存元数据描述，请检查元数据引擎和模型服务后重试。';
 }
 
 const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
@@ -1249,7 +1249,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                               <span>{profile?.profileTime ? `最近更新 ${formatTime(profile.profileTime)}` : '切换到此页后按需读取'}</span>
                             </div>
                             {profileLoading ? (
-                              <div className="exploration-drawer__lazy-state"><Spin tip="正在读取 探查指标…" /></div>
+                              <div className="exploration-drawer__lazy-state"><Spin tip="正在读取探查指标…" /></div>
                             ) : profile ? (
                               <>
                                 <div className="exploration-drawer__metric-strip">
@@ -1434,7 +1434,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                         )}
                       </>
                     ) : (
-                      <span className="exploration-drawer__agent-status-copy">当前元数据来自 元数据引擎 缓存</span>
+                      <span className="exploration-drawer__agent-status-copy">当前元数据来自元数据引擎缓存</span>
                     )}
                   </section>
                 </div>

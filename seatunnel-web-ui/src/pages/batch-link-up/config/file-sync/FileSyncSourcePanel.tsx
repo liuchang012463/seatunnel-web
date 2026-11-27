@@ -502,6 +502,7 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
                 <InputNumber
                   className="!w-full"
                   min={1 / 1024}
+                  step={1}
                   value={config.binaryChunkSize == null ? config.binaryChunkSize : config.binaryChunkSize / (1024 ** 2)}
                   onChange={(value) => updateConfig({
                     binaryChunkSize: value == null ? value : Math.round(value * (1024 ** 2)),

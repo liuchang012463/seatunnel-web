@@ -93,9 +93,9 @@ function explorationErrorText(status?: DataSourceMetadataStatus['exploration']) 
   const code = status?.lastError;
   if (!code) return '指标统计任务执行失败，请查看运行记录。';
   const labels: Record<string, string> = {
-    OM_SERVICE_SYNC_ERROR: '元数据引擎 指标统计管道同步失败（常见于网络超时）',
-    OM_PIPELINE_TRIGGER_ERROR: '元数据引擎 指标统计管道触发失败',
-    OM_PIPELINE_STATUS_ERROR: '无法同步 元数据引擎 指标统计状态',
+    OM_SERVICE_SYNC_ERROR: '元数据引擎指标统计管道同步失败（常见于网络超时）',
+    OM_PIPELINE_TRIGGER_ERROR: '元数据引擎指标统计管道触发失败',
+    OM_PIPELINE_STATUS_ERROR: '无法同步元数据引擎指标统计状态',
     PIPELINE_EXECUTION_ERROR: '指标统计管道执行失败',
   };
   return labels[code] || `指标统计任务执行失败（${code}）`;
@@ -346,7 +346,7 @@ const DataExplorationTasksPage: React.FC = () => {
             setExplorationFeedback({
               type: 'success',
               message: `${trackingExploration.name} 指标统计已完成`,
-            description: '指标统计结果已写入 元数据引擎，可前往结果页查看。',
+            description: '指标统计结果已写入元数据引擎，可前往结果页查看。',
             });
             setTrackingExploration(undefined);
             void load();

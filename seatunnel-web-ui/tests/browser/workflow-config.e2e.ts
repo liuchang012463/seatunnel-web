@@ -89,6 +89,63 @@ test('OIDC and Ticket settings can each be collapsed without losing input', asyn
   expect(errors).toEqual([]);
 });
 
+test('reveals invalid auth settings and saves shared provisioning with Ticket only', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  await page.route('**/api/v1/users/currentUser', (route) => route.fulfill({
+    json: { code: 0, data: { id: 1, userName: '桌面验收', access: 'admin' } },
+  }));
+  let config = { enabled: false, ticketEnabled: false, autoProvisionGeneralUser: false };
+  let saves = 0;
+  let tests = 0;
+  await page.route('**/api/v1/unified-auth/config', (route) => {
+    if (route.request().method() === 'PUT') {
+      config = route.request().postDataJSON();
+      saves += 1;
+    }
+    return route.fulfill({ json: { code: 0, data: config } });
+  });
+  await page.route('**/api/v1/unified-auth/connect-test', (route) => {
+    tests += 1;
+    return route.fulfill({ json: { code: 0, data: { connected: true } } });
+  });
+
+  await page.setViewportSize(viewports[1]);
+  await page.goto('/operations/unified-users');
+  const oidc = page.getByRole('region', { name: 'OIDC 单点登录配置' });
+  const ticket = page.getByRole('region', { name: '外部单次 Ticket 配置' });
+  const oidcPanel = oidc.getByRole('button', { name: '单点登录参数' });
+  const ticketPanel = ticket.getByRole('button', { name: '票据验证参数' });
+  const oidcSwitch = oidc.getByRole('switch');
+  const ticketSwitch = ticket.getByRole('switch');
+  const provisioning = page.getByRole('switch', { name: '自动创建普通用户' });
+  const save = page.getByRole('button', { name: '保存配置' });
+  await oidcSwitch.click();
+  await oidcPanel.click();
+  await page.getByRole('button', { name: '测试单点登录' }).click();
+  await expect(oidc.getByText('请输入 OIDC Issuer')).toBeVisible();
+  expect(tests).toBe(0);
+  await oidcPanel.click();
+  await ticketSwitch.click();
+  await ticketPanel.click();
+  await save.click();
+  await expect(oidc.getByText('请输入 Client Secret')).toBeVisible();
+  await expect(ticket.getByText('请输入外部 ticket 验证地址')).toBeVisible();
+  expect(saves).toBe(0);
+
+  await oidcSwitch.click();
+  await expect(oidcPanel).toHaveAttribute('aria-expanded', 'false');
+  await expect(provisioning).toBeVisible();
+  await provisioning.click();
+  await ticket.getByPlaceholder('https://identity.example.com/api/ticket/validate').fill('https://example.test/ticket');
+  await ticket.getByLabel('票据签发方地址').fill('https://example.test');
+  await ticketPanel.click();
+  await save.click();
+  await expect.poll(() => saves).toBe(1);
+  expect(config).toMatchObject({ enabled: false, ticketEnabled: true, autoProvisionGeneralUser: true });
+  await expect(provisioning).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
 test('submits batch and streaming multi-table defaults without opening advanced settings', async ({ page }) => {
   const errors = collectPageErrors(page);
   const definitionId = 900301;
@@ -196,20 +253,21 @@ test('keeps file block sizes in bytes on save and displays editable megabytes', 
 test('saves a streaming single-table configuration with its timestamp and interval in milliseconds', async ({ page }) => {
   const errors = collectPageErrors(page);
   const source = { dbType: 'MYSQL', connectorType: 'Jdbc', pluginName: 'MySQL-CDC', dataSourceId: '101',
-    table: 'orders', readMode: 'table', pluginOutput: 'source_orders', startupMode: 'initial',
-    serverIdMode: 'MANUAL', serverId: '5400-5408' };
+    table: 'orders', readMode: 'table', pluginOutput: 'source_orders', startupMode: 'timestamp',
+    serverIdMode: 'MANUAL', serverId: '5400-5408', startupTimestamp: '' };
   const sink = { dbType: 'ZEONEDB', connectorType: 'Jdbc', pluginName: 'Jdbc', dataSourceId: '102',
     table: 'orders', writeMode: 'append', targetMode: 'table', pluginInput: 'source_orders' };
   const node = (nodeType: 'source' | 'sink', config: typeof source | typeof sink, x: number) => ({
     id: `cdc-${nodeType}`, type: 'custom', position: { x, y: 160 },
     data: { ...config, title: config.dbType, nodeType, config },
   });
+  let storedTimestamp = '';
   await page.route('**/api/v1/job/streaming-definition/900303/edit-detail', (route) => route.fulfill({
     json: { code: 0, data: {
       id: 900303, mode: 'GUIDE_SINGLE', state: { editorSyncState: 'SYNCED', releaseState: 'OFFLINE' },
       basic: { jobName: '实时单表验收', clientId: '1', mode: 'GUIDE_SINGLE' },
       workflow: {
-        nodes: [node('source', source, 80), node('sink', sink, 480)],
+        nodes: [node('source', { ...source, startupTimestamp: storedTimestamp }, 80), node('sink', sink, 480)],
         edges: [{ id: 'cdc', source: 'cdc-source', target: 'cdc-sink' }],
       },
     } },
@@ -218,6 +276,7 @@ test('saves a streaming single-table configuration with its timestamp and interv
   await page.route(`**${savePath}`, (route) => route.fulfill({ json: { code: 0, data: 900303 } }));
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
+    storedTimestamp = viewport.width === 1440 ? '' : 'not-a-timestamp';
     await page.goto('/sync/stream-link-up/900303/config/single?scene=edit');
     const save = page.getByRole('button', { name: '保存配置', exact: true });
     const readSavedConfig = async () => {
@@ -231,8 +290,8 @@ test('saves a streaming single-table configuration with its timestamp and interv
     await page.locator('.react-flow__node[data-id="cdc-source"]').click();
     const advanced = page.getByRole('button', { name: '高级配置', exact: true });
     await expect(advanced).toHaveAttribute('aria-expanded', 'false');
-    await page.getByText('指定时间戳', { exact: true }).click();
     const date = page.getByRole('textbox', { name: '开始读取时间' });
+    await expect(date).toHaveValue('');
     await date.fill('2026-11-01 09:30:00');
     await date.press('Enter');
     await expect(date).toHaveValue('2026-11-01 09:30:00');

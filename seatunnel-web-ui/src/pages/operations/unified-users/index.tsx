@@ -3,6 +3,7 @@ import { LockOutlined, ReloadOutlined, SaveOutlined, SafetyCertificateOutlined }
 import { PageContainer } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
 import { Alert, Button, Card, Col, Form, Input, message, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import type { FormProps } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import './index.less';
 import {
@@ -23,6 +24,8 @@ type FormValues = Omit<UnifiedAuthConfigPayload, 'enabled' | 'autoProvisionGener
   enabled: boolean;
   autoProvisionGeneralUser: boolean;
 };
+
+const oidcCredentialFields = ['issuer', 'clientId', 'clientSecret'] satisfies (keyof FormValues)[];
 
 const statusTag = (identity: UnifiedAuthIdentity) => {
   if (!identity.localUserId) {
@@ -127,8 +130,19 @@ const UnifiedUsersPage: React.FC = () => {
     }
   };
 
+  const revealInvalidSections: FormProps<FormValues>['onFinishFailed'] = ({ errorFields }) => {
+    // Collapsed inputs are still validated. Reveal only sections with errors.
+    const names = errorFields.map(({ name }) => String(name[0]));
+    if (names.some((name) => oidcCredentialFields.some((field) => field === name))) setOidcExpanded(true);
+    if (names.some((name) => name.startsWith('ticket'))) setTicketExpanded(true);
+  };
+
   const testConnection = async () => {
-    const values = await form.validateFields(['issuer', 'clientId']);
+    const values = await form.validateFields(['issuer', 'clientId']).catch(() => {
+      setOidcExpanded(true);
+      return null;
+    });
+    if (!values) return;
     setTesting(true);
     try {
       const result = await testUnifiedAuthConnection({
@@ -190,7 +204,7 @@ const UnifiedUsersPage: React.FC = () => {
           title={<Space><SafetyCertificateOutlined /><span>登录方式配置</span></Space>}
           extra={<Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>刷新</Button>}
         >
-          <Form<FormValues> form={form} layout="vertical" onFinish={save}>
+          <Form<FormValues> form={form} layout="vertical" onFinish={save} onFinishFailed={revealInvalidSections}>
             <section aria-label="OIDC 单点登录配置" className="mb-4">
               <h3>OIDC 单点登录配置</h3>
                 <Form.Item name="enabled" valuePropName="checked" label="启用统一用户">
@@ -231,9 +245,6 @@ const UnifiedUsersPage: React.FC = () => {
                 </Form.Item>
                 <Form.Item label="登录回调地址" name="redirectUri" extra="请将此固定回调地址登记到单点登录服务的回调地址配置中">
                   <Input readOnly />
-                </Form.Item>
-                <Form.Item name="autoProvisionGeneralUser" valuePropName="checked" label="自动创建普通用户">
-                  <Switch checkedChildren="自动创建" unCheckedChildren="仅待绑定" />
                 </Form.Item>
               </AdvancedConfig>
             </section>
@@ -317,6 +328,14 @@ const UnifiedUsersPage: React.FC = () => {
                 </Form.Item>
               </AdvancedConfig>
             </section>
+            <Form.Item
+              name="autoProvisionGeneralUser"
+              valuePropName="checked"
+              label="自动创建普通用户"
+              extra="单点登录和外部单次票据共用此设置。"
+            >
+              <Switch checkedChildren="自动创建" unCheckedChildren="仅待绑定" />
+            </Form.Item>
             <Space wrap>
               <Button
                 icon={<LockOutlined />}

@@ -108,6 +108,12 @@ function SourcePanel({
     sourceConfig.startupSpecificOffsetFile || "";
   const startupSpecificOffsetPos = sourceConfig.startupSpecificOffsetPos;
   const startupTimestamp = sourceConfig.startupTimestamp;
+  // 已有任务可能保存了空串或无效时间，不能将其回显为 Unix 纪元。
+  const timestampMillis = typeof startupTimestamp === "number"
+    || (typeof startupTimestamp === "string" && startupTimestamp.trim() !== "")
+    ? Number(startupTimestamp)
+    : NaN;
+  const startupDate = Number.isFinite(timestampMillis) ? dayjs(timestampMillis) : null;
   const serverId = sourceConfig.serverId || sourceConfig["server-id"] || "";
   const serverTimeZone = sourceConfig.serverTimeZone || "";
   const slotName = sourceConfig.slotName || sourceConfig["slot.name"] || "";
@@ -385,7 +391,7 @@ function SourcePanel({
                 aria-label="开始读取时间"
                 showTime
                 format="YYYY-MM-DD HH:mm:ss"
-                value={startupTimestamp == null ? null : dayjs(Number(startupTimestamp))}
+                value={startupDate?.isValid() ? startupDate : null}
                 className="w-full"
                 placeholder="选择开始读取时间"
                 onChange={(value) => updateNode({ startupTimestamp: value?.valueOf() ?? null })}
