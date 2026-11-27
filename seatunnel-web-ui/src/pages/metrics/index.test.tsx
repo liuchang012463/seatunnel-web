@@ -134,7 +134,7 @@ describe('metrics request ordering', () => {
       chartRequests[1].resolve(chartData);
     });
     expect(screen.queryByText('202')).toBeNull();
-    expect(screen.getByRole('button', { name: '刷新任务概览' }).getAttribute('data-loading')).toBe('true');
+    expect(screen.getByRole('button', { name: '刷新运行效率分析' }).getAttribute('data-loading')).toBe('true');
 
     await act(async () => {
       summaryRequests[2].resolve(summary(303));
@@ -144,7 +144,7 @@ describe('metrics request ordering', () => {
 
     expect(screen.getAllByText('303')).toHaveLength(2);
     expect(screen.queryByText('202')).toBeNull();
-    expect(screen.getByRole('button', { name: '刷新任务概览' }).getAttribute('data-loading')).toBe('false');
+    expect(screen.getByRole('button', { name: '刷新运行效率分析' }).getAttribute('data-loading')).toBe('false');
   });
 
   it('keeps successful summary numbers when trend fails and retries only the charts', async () => {

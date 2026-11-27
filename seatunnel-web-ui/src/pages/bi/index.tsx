@@ -9,26 +9,21 @@ import {
   Activity,
   Archive,
   ArrowLeft,
+  ArrowRight,
   Box,
   Cable,
-  CheckCircle2,
   ChevronDown,
   CircleAlert,
-  CircleDot,
   Clock3,
   Cpu,
   Database,
   Eye,
   FileText,
   Filter,
-  Gauge,
-  Layers3,
-  List,
   Network,
   Radio,
   RefreshCw,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   fetchDataInventoryOverview,
@@ -39,6 +34,7 @@ import type {
   DataInventorySummary,
 } from '@/pages/data-source/types';
 import { fetchChartData, fetchSummaryData } from '@/pages/metrics/api';
+import { endedTaskSuccessRate, successRateScope } from '@/pages/metrics/utils';
 import type { ApiChartData, SummaryData, TaskType, TimeRange } from '@/pages/metrics/types';
 import './index.less';
 
@@ -97,9 +93,9 @@ function useRangePanel<T>(range: TimeRange, fetchPanel: (range: TimeRange) => Pr
 }
 
 const TASK_TYPES: TaskTypeMeta[] = [
-  { key: 'BATCH', label: '批量引接', detail: '批量任务', tone: 'cyan', icon: <Database size={17} /> },
-  { key: 'STREAM', label: '实时引接', detail: '流式任务', tone: 'green', icon: <Activity size={17} /> },
-  { key: 'FILE_INGEST', label: '文件导入', detail: '离线导入', tone: 'amber', icon: <FileText size={17} /> },
+  { key: 'BATCH', label: '批量同步', detail: '批量任务', tone: 'cyan', icon: <Database size={17} /> },
+  { key: 'STREAM', label: '实时同步', detail: '流式任务', tone: 'green', icon: <Activity size={17} /> },
+  { key: 'FILE_INGEST', label: '离线导入', detail: '文件导入', tone: 'amber', icon: <FileText size={17} /> },
   { key: 'FILE_TRANSFER', label: '文件同步', detail: '文件传输', tone: 'blue', icon: <Archive size={17} /> },
 ];
 
@@ -232,7 +228,6 @@ const IngestionSituationPage: React.FC = () => {
   const [inventoryError, setInventoryError] = useState('');
   const [activeSourceTab, setActiveSourceTab] = useState<'overview' | 'breakdown'>('overview');
   const [activeSourceVariant, setActiveSourceVariant] = useState('');
-  const [activeSystemTab, setActiveSystemTab] = useState<'systems' | 'modes'>('systems');
   const inventoryRequestId = useRef(0);
   const loading = summaryLoading || trend.status === 'loading' || inventoryLoading;
 
@@ -345,12 +340,9 @@ const IngestionSituationPage: React.FC = () => {
     });
   }, [trendPoints]);
 
-  const completedTasks = totals.success + totals.failed + totals.stopped;
-  const successRate = completedTasks > 0 ? (totals.success / completedTasks) * 100 : null;
+  const successRate = endedTaskSuccessRate(totals.success, totals.failed);
   const recordsDisplay = formatRecords(totals.records);
   const bytesDisplay = formatBytes(totals.bytes);
-  const maxTypeDefinitions = Math.max(1, ...visibleMetrics.map((item) => asNumber(item.summary.definitionCount)));
-  const otherTasks = Math.max(totals.tasks - totals.success - totals.failed - totals.running - totals.stopped, 0);
   const selectedLabel = selectedTaskType
     ? TASK_TYPES.find((item) => item.key === selectedTaskType)?.label || '任务'
     : '全部任务类型';
@@ -446,7 +438,7 @@ const IngestionSituationPage: React.FC = () => {
       tone: 'amber',
     },
     {
-      label: '已采集行数',
+      label: '源库统计行数（探查）',
       value: inventorySummary ? integerFormat.format(inventorySummary.knownRowCount) : '—',
       unit: inventorySummary ? '行' : '',
       tone: 'teal',
@@ -464,67 +456,20 @@ const IngestionSituationPage: React.FC = () => {
     { label: '运行中', value: totals.running, tone: 'cyan' },
     { label: '失败', value: totals.failed, tone: 'red' },
     { label: '已停止', value: totals.stopped, tone: 'violet' },
-    ...(otherTasks > 0 ? [{ label: '其他', value: otherTasks, tone: 'amber' }] : []),
   ];
   const maxStatus = Math.max(1, ...statusItems.map((item) => item.value));
 
-  const resourceItems = [
-    {
-      label: '已登记数据源',
-      detail: '连接器',
-      value: inventorySummary?.dataSourceCount,
-      tone: 'cyan',
-      icon: <Database size={16} strokeWidth={1.8} />,
-    },
-    {
-      label: '数据库',
-      detail: '资源目录',
-      value: inventorySummary?.databaseCount,
-      tone: 'green',
-      icon: <Layers3 size={16} strokeWidth={1.8} />,
-    },
-    {
-      label: '数据库模式',
-      detail: '元数据',
-      value: inventorySummary?.schemaCount,
-      tone: 'violet',
-      icon: <Network size={16} strokeWidth={1.8} />,
-    },
-    {
-      label: '数据表',
-      detail: '元数据',
-      value: inventorySummary?.tableCount,
-      tone: 'blue',
-      icon: <Archive size={16} strokeWidth={1.8} />,
-    },
-    {
-      label: '字段',
-      detail: '元数据',
-      value: inventorySummary?.columnCount,
-      tone: 'pink',
-      icon: <List size={16} strokeWidth={1.8} />,
-    },
-    {
-      label: '已探查表',
-      detail: '已采集行数 ' + integerFormat.format(inventorySummary?.knownRowCount || 0),
-      value: inventorySummary?.profiledTableCount,
-      tone: 'amber',
-      icon: <Search size={16} strokeWidth={1.8} />,
-    },
-  ];
-
-  // 拓扑：数据源/采集方式汇入引擎、引擎汇出资源目录均为示意流动曲线
+  // 数据源与任务方式汇入引擎，资源盘点数字仅保留在 KPI。
   const topologySources = sourceRows.slice(0, 6);
   const sourceYs = layoutColumnYs(topologySources.length);
   const taskYs = layoutColumnYs(visibleMetrics.length, 120, 460);
-  const resourceYs = layoutColumnYs(resourceItems.length);
-  const engineInX = 555;
+  const engineInX = 795;
   const engineY = 278;
 
   const rangeLabel = TIME_RANGES.find((range) => range.value === timeRange)?.label || '所选范围';
   const taskFilterOptions = [
     { key: null as TaskType | null, label: '全部' },
-    ...TASK_TYPES.map((item) => ({ key: item.key, label: item.label.replace('引接', '') })),
+    ...TASK_TYPES.map((item) => ({ key: item.key, label: item.label })),
   ];
 
   return (
@@ -532,14 +477,28 @@ const IngestionSituationPage: React.FC = () => {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
+      <header className="dashboard-toolbar">
+        <Link className="dashboard-exit" to={withLayoutPrefix('/metrics')}>
+          <ArrowLeft size={15} /> 运行效率分析
+        </Link>
+        <div className="range-tabs" role="group" aria-label="全局统计时间范围">
+          {TIME_RANGES.map((range) => (
+            <button key={range.value} type="button" className={timeRange === range.value ? 'active' : ''}
+              aria-pressed={timeRange === range.value} onClick={() => setTimeRange(range.value)}>
+              {range.shortLabel}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="dashboard-refresh" onClick={() => void loadDashboard()}
+          aria-label="刷新引接态势" title="刷新" disabled={loading}>
+          <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
+        </button>
+      </header>
       <main className="dashboard-grid">
         <aside className="rail left-rail">
           <section className={'panel source-panel' + (activeSourceTab === 'breakdown' ? ' is-breakdown' : '')}>
             <div className="panel-heading">
               <h2>数据源接入情况</h2>
-              <Link className="dashboard-exit" to={withLayoutPrefix('/metrics')} title="返回任务概览" aria-label="退出大屏并打开任务概览">
-                <ArrowLeft size={15} />
-              </Link>
             </div>
             <div className="segmented-tabs" role="tablist" aria-label="数据源视图">
               <button
@@ -681,106 +640,30 @@ const IngestionSituationPage: React.FC = () => {
             <div className="panel-heading compact">
               <h2>引接的系统情况</h2>
             </div>
-            <div className="underlined-tabs" role="tablist" aria-label="系统视图">
-              <button
-                id="system-list-tab"
-                type="button"
-                className={activeSystemTab === 'systems' ? 'active' : ''}
-                role="tab"
-                aria-controls="system-list-panel"
-                aria-selected={activeSystemTab === 'systems'}
-                onClick={() => setActiveSystemTab('systems')}
-              >
-                业务系统
-              </button>
-              <button
-                id="system-mode-tab"
-                type="button"
-                className={activeSystemTab === 'modes' ? 'active' : ''}
-                role="tab"
-                aria-controls="system-mode-panel"
-                aria-selected={activeSystemTab === 'modes'}
-                onClick={() => setActiveSystemTab('modes')}
-              >
-                任务类型
-              </button>
-            </div>
-
-            {activeSystemTab === 'systems' ? (
-              <div id="system-list-panel" className="system-view" role="tabpanel" aria-labelledby="system-list-tab">
-                <div className="system-summary">
-                  <div><span>业务系统</span><b>{inventorySummary ? integerFormat.format(inventorySummary.businessSystemCount) : '—'}</b></div>
-                  <div><span>数据源</span><b>{inventorySummary ? integerFormat.format(inventorySummary.dataSourceCount) : '—'}</b></div>
-                  <div><span>数据表</span><b>{inventorySummary ? integerFormat.format(inventorySummary.tableCount) : '—'}</b></div>
-                </div>
+            <div className="system-view">
                 <div className="system-list">
-                  {businessSystems.slice(0, 4).map((system, index) => (
-                    <Link
-                      to={withLayoutPrefix('/data-source')}
-                      key={system.key}
-                      className={'system-row ' + SOURCE_TONES[index % SOURCE_TONES.length]}
-                      title="打开数据源管理"
-                    >
-                      <span className="system-status" />
-                      <span className="system-copy">
-                        <b>{system.name || system.key}</b>
-                      </span>
-                      <span className="system-volume">
-                        <b>{integerFormat.format(system.count)}</b>
-                        <small>{sourceTotal > 0 ? numberFormat.format((system.count / sourceTotal) * 100) : 0}%</small>
-                      </span>
-                    </Link>
-                  ))}
+                  {businessSystems.slice(0, 4).map((system, index) => {
+                    const contents = (
+                      <>
+                        <span className="system-status" />
+                        <span className="system-copy"><b>{system.name || system.key}</b></span>
+                        <span className="system-volume">
+                          <b>{integerFormat.format(system.count)}</b>
+                          <small>{sourceTotal > 0 ? numberFormat.format((system.count / sourceTotal) * 100) : 0}%</small>
+                        </span>
+                      </>
+                    );
+                    const className = 'system-row ' + SOURCE_TONES[index % SOURCE_TONES.length];
+                    return /^\d+$/.test(system.key) ? (
+                      <Link key={system.key} className={className} title="查看此业务系统的数据源"
+                        to={withLayoutPrefix(`/data-source?${new URLSearchParams({ businessSystemId: system.key })}`)}>
+                        {contents}
+                      </Link>
+                    ) : <div key={system.key} className={className}>{contents}</div>;
+                  })}
                   {businessSystems.length === 0 && <div className="system-empty">{inventoryError || '暂无业务系统数据'}</div>}
                 </div>
               </div>
-            ) : (
-              <div id="system-mode-panel" className="mode-view" role="tabpanel" aria-labelledby="system-mode-tab">
-                <div className="mode-total">
-                  <div className="mode-total__main">
-                    <span className="data-label">{rangeLabel}执行次数</span>
-                    <strong>{taskMetrics ? integerFormat.format(totals.tasks) : '—'}<span> 次</span></strong>
-                  </div>
-                  <span className="success-tag"><CheckCircle2 size={13} />失败 {taskMetrics ? integerFormat.format(totals.failed) : '—'} 次 · 运行中 {taskMetrics ? integerFormat.format(totals.running) : '—'} 次</span>
-                </div>
-                <div className="mode-list">
-                  {TASK_TYPES.map((taskType, index) => {
-                    const metric = taskMetrics?.find((item) => item.key === taskType.key);
-                    const definitionCount = asNumber(metric?.summary.definitionCount);
-                    const executionCount = asNumber(metric?.summary.totalTasks);
-                    const failedCount = asNumber(metric?.summary.failedTasks);
-                    return (
-                      <button
-                        key={taskType.key}
-                        type="button"
-                        className="mode-row"
-                        onClick={() => setSelectedTaskType(selectedTaskType === taskType.key ? null : taskType.key)}
-                      >
-                        <div>
-                          <span className={'legend-dot ' + SOURCE_TONES[index % SOURCE_TONES.length]} />
-                          <b>{taskType.label}</b>
-                          <small>{taskMetrics ? '任务定义 ' + integerFormat.format(definitionCount) + ' 个' : '—'}</small>
-                        </div>
-                        <div className="progress-track">
-                          <span
-                            className={SOURCE_TONES[index % SOURCE_TONES.length]}
-                            style={{ width: (taskMetrics ? (definitionCount / maxTypeDefinitions) * 100 : 0) + '%' }}
-                          />
-                        </div>
-                        <span className="mode-row__run-counts">
-                          <b>{metric ? '执行总数 ' + integerFormat.format(executionCount) + ' 次' : '—'}</b>
-                          <small>{metric ? '失败总数 ' + integerFormat.format(failedCount) + ' 次' : ''}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="mode-callout">
-                  <Gauge size={16} strokeWidth={1.8} />
-                  <span>任务定义数按类型统计；执行和失败次数按所选时间范围统计。</span>
-                </div>
-              </div>
-            )}
           </section>
 
           <section className="panel trend-panel">
@@ -794,20 +677,6 @@ const IngestionSituationPage: React.FC = () => {
                 <span className="trend-records">
                   {taskMetrics ? recordsDisplay.value + ' ' + recordsDisplay.unit : summaryFailed ? '汇总指标未加载' : '等待指标加载'}
                 </span>
-              </div>
-              <div className="range-tabs" role="group" aria-label="趋势时间范围">
-                {TIME_RANGES.map((range) => (
-                  <button
-                    key={range.value}
-                    type="button"
-                    className={timeRange === range.value ? 'active' : ''}
-                    aria-pressed={timeRange === range.value}
-                    aria-label={range.shortLabel + '，' + range.label}
-                    onClick={() => setTimeRange(range.value)}
-                  >
-                    {range.shortLabel}
-                  </button>
-                ))}
               </div>
             </div>
             {trendPoints.length > 0 && (
@@ -891,22 +760,11 @@ const IngestionSituationPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  className="dashboard-refresh"
-                  onClick={() => void loadDashboard()}
-                  aria-label="刷新引接态势"
-                  title="刷新"
-                  disabled={loading}
-                >
-                  <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
-                </button>
               </div>
             </div>
             <div className="topology-legend">
               <span><i className="legend-dot cyan" />数据源类型（登记）</span>
               <span><i className="legend-dot online" />采集方式 → 引擎</span>
-              <span><i className="legend-dot purple" />资源目录汇总</span>
               <span className="legend-help"><Eye size={13} />悬停采集方式查看执行汇总</span>
               <span className="topology-count">
                 {topologySources.length} 种数据源 · {taskMetrics ? visibleMetrics.length : '—'} 种采集方式
@@ -931,17 +789,15 @@ const IngestionSituationPage: React.FC = () => {
                   </marker>
                 </defs>
                 <rect width="1000" height="560" fill="url(#topology-grid)" />
-                <line x1="220" y1="34" x2="220" y2="526" className="topology-divider" />
-                <line x1="562" y1="34" x2="562" y2="526" className="topology-divider" />
-                <line x1="755" y1="34" x2="755" y2="526" className="topology-divider" />
-                <text x="35" y="33" className="topology-column-label">数据源类型</text>
-                <text x="320" y="33" className="topology-column-label">采集方式</text>
-                <text x="602" y="33" className="topology-column-label">数据引接引擎</text>
-                <text x="812" y="33" className="topology-column-label">资源目录</text>
+                <line x1="318" y1="34" x2="318" y2="526" className="topology-divider" />
+                <line x1="671" y1="34" x2="671" y2="526" className="topology-divider" />
+                <text x="30" y="33" className="topology-column-label">数据源类型</text>
+                <text x="335" y="33" className="topology-column-label">采集方式</text>
+                <text x="688" y="33" className="topology-column-label">数据引接引擎</text>
                 {/* 数据源 → 引擎：示意汇聚流动线（非一一对应） */}
                 {topologySources.map((source, index) => {
                   const y = sourceYs[index];
-                  const d = 'M 148 ' + y + ' C 250 ' + y + ', 385 ' + engineY + ', ' + engineInX + ' ' + engineY;
+                  const d = 'M 244 ' + y + ' C 350 ' + y + ', 650 ' + engineY + ', ' + engineInX + ' ' + engineY;
                   return (
                     <g className="edge-group online" key={'source-edge-' + source.key}>
                       <path d={d} className="edge-hit" />
@@ -954,7 +810,7 @@ const IngestionSituationPage: React.FC = () => {
                 {visibleMetrics.map((metric, index) => {
                   const y = taskYs[index];
                   const selected = selectedTaskType === metric.key || hoveredTaskType === metric.key;
-                  const d = 'M 510 ' + y + ' C 544 ' + y + ', 545 ' + engineY + ', 568 ' + engineY;
+                  const d = 'M 572 ' + y + ' C 674 ' + y + ', 720 ' + engineY + ', ' + engineInX + ' ' + engineY;
                   return (
                     <g
                       className={'edge-group online' + (selected ? ' hovered' : '')}
@@ -976,20 +832,8 @@ const IngestionSituationPage: React.FC = () => {
                     </g>
                   );
                 })}
-                {/* 引擎 → 资源目录：示意汇出流动线 */}
-                {resourceItems.map((resource, index) => {
-                  const y = resourceYs[index];
-                  const d = 'M 684 ' + engineY + ' C 750 ' + engineY + ', 784 ' + y + ', 846 ' + y;
-                  return (
-                    <g className="edge-group online" key={'resource-edge-' + resource.label}>
-                      <path d={d} className="edge-hit" />
-                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
-                      <path d={d} className="edge-flow online" />
-                    </g>
-                  );
-                })}
-                <circle cx="625" cy="278" r="82" className="agent-halo" />
-                <circle cx="625" cy="278" r="59" className="agent-ring" />
+                <circle cx="825" cy="278" r="82" className="agent-halo" />
+                <circle cx="825" cy="278" r="59" className="agent-ring" />
               </svg>
 
               {topologySources.map((source, index) => {
@@ -1000,7 +844,7 @@ const IngestionSituationPage: React.FC = () => {
                     key={source.key}
                     type="button"
                     className={'topology-node source-node ' + tone}
-                    style={{ left: '11.8%', top: topologyTopPercent(y) }}
+                    style={{ left: '16%', top: topologyTopPercent(y) }}
                     onClick={() => {
                       setActiveSourceVariant(source.key);
                       setActiveSourceTab('breakdown');
@@ -1020,24 +864,22 @@ const IngestionSituationPage: React.FC = () => {
               {visibleMetrics.map((metric, index) => {
                 const y = taskYs[index];
                 const selected = hoveredTaskType === metric.key || selectedTaskType === metric.key;
-                const running = asNumber(metric.summary.runningTasks);
                 return (
                   <button
                     key={metric.key}
                     type="button"
                     className={'topology-node task-node ' + metric.tone + (selected ? ' selected' : '')}
                     aria-pressed={selectedTaskType === metric.key}
-                    style={{ left: '43%', top: topologyTopPercent(y) }}
+                    style={{ left: '50%', top: topologyTopPercent(y) }}
                     onMouseEnter={() => setHoveredTaskType(metric.key)}
                     onMouseLeave={() => setHoveredTaskType(null)}
                     onFocus={() => setHoveredTaskType(metric.key)}
                     onBlur={() => setHoveredTaskType(null)}
                     onClick={() => setSelectedTaskType(selectedTaskType === metric.key ? null : metric.key)}
                   >
-                    <span className={'task-status ' + (running > 0 ? 'online' : 'muted')} />
+                    <span className="task-status muted" aria-hidden="true" />
                     <span className="task-copy">
                       <b>{metric.label}</b>
-                      <small>{integerFormat.format(metric.summary.totalTasks)} 项 · {integerFormat.format(running)} 项运行中</small>
                     </span>
                     <ChevronDown size={14} strokeWidth={1.8} className="task-chevron" />
                   </button>
@@ -1055,24 +897,6 @@ const IngestionSituationPage: React.FC = () => {
                 <span className="agent-meta">统一调度与执行</span>
               </button>
 
-              {resourceItems.map((resource, index) => (
-                <div
-                  key={resource.label}
-                  className={'topology-node resource-node ' + resource.tone}
-                  style={{ left: '87.8%', top: topologyTopPercent(resourceYs[index]) }}
-                >
-                  <span className="resource-icon">{resource.icon}</span>
-                  <span className="resource-copy">
-                    <b>{resource.label}</b>
-                    <small>
-                      {resource.value === undefined
-                        ? '等待目录数据'
-                        : integerFormat.format(resource.value) + ' 项 · ' + resource.detail}
-                    </small>
-                  </span>
-                </div>
-              ))}
-
               {(hoveredTaskType || selectedTaskType) && taskMetrics && (() => {
                 const detailKey = hoveredTaskType || selectedTaskType;
                 const metric = taskMetrics.find((item) => item.key === detailKey);
@@ -1082,24 +906,15 @@ const IngestionSituationPage: React.FC = () => {
                 const successCount = asNumber(metric.summary.successTasks);
                 const failedCount = asNumber(metric.summary.failedTasks);
                 const finishedCount = successCount + failedCount;
-                const endedSuccessRate =
-                  finishedCount > 0 ? (successCount / finishedCount) * 100 : null;
+                const endedSuccessRate = endedTaskSuccessRate(successCount, failedCount);
                 return (
                   <div className={'topology-detail ' + metric.tone}>
                     <div className="detail-topline">
                       <span><span className="status-dot online" />采集方式汇总 · {rangeLabel}</span>
-                      <button
-                        type="button"
-                        title="按此采集方式筛选"
-                        aria-label="按此采集方式筛选"
-                        onClick={() => setSelectedTaskType(metric.key)}
-                      >
-                        <CircleDot size={14} />
-                      </button>
                     </div>
                     <div className="detail-title"><strong>{metric.label}</strong><span>{metric.detail}</span></div>
                     <p className="detail-route">
-                      本类任务执行汇总；已结束成功率 = 成功 / (成功 + 失败)，不含运行中
+                      已结束成功率 = {successRateScope}
                     </p>
                     <div className="detail-metrics">
                       <div><span>任务数</span><b>{integerFormat.format(metric.summary.totalTasks)} 项</b></div>
@@ -1162,7 +977,7 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel inspect-panel">
             <div className="panel-heading compact">
               <h2>任务执行统计</h2>
-              <span className="live-counter"><span className="live-dot" />{taskMetrics ? integerFormat.format(totals.tasks) + ' 项' : summaryFailed ? '暂不可用' : '加载中'}</span>
+              <Link className="inspect-link" to={withLayoutPrefix('/metrics')}>运行效率分析 <ArrowRight size={14} /></Link>
             </div>
             <div className="inspect-body">
               <div className="inspect-summary">
@@ -1174,7 +989,7 @@ const IngestionSituationPage: React.FC = () => {
                 <div className="quality-badge">
                   <span>已结束任务成功率</span>
                   <b>{successRate === null ? '—' : numberFormat.format(successRate)}<em>{successRate === null ? '' : '%'}</em></b>
-                  <small><ShieldCheck size={12} />{successRate === null ? '暂无已结束任务' : '按任务状态计算'}</small>
+                  <small title={successRateScope}>{successRateScope}</small>
                 </div>
               </div>
               <div className="inspect-metrics">
@@ -1187,9 +1002,8 @@ const IngestionSituationPage: React.FC = () => {
                   <b>{taskMetrics ? `${bytesDisplay.value} ${bytesDisplay.unit}` : '—'}</b>
                 </div>
               </div>
-              {/* 柱图仅保留数值与色柱，去掉底部状态轴标签以压缩高度 */}
               <div className="inspect-chart">
-                {statusItems.slice(0, 4).map((item) => {
+                {statusItems.map((item) => {
                   const value = taskMetrics ? item.value : 0
                   const headRoom = Math.max(maxStatus - value, 0)
                   return (
@@ -1202,14 +1016,10 @@ const IngestionSituationPage: React.FC = () => {
                           style={{ flex: Math.max(value, 0.12) }}
                         />
                       </div>
+                      <span className="inspect-bar-label">{item.label}</span>
                     </div>
                   )
                 })}
-              </div>
-              <div className="inspect-foot">
-                <span><i className="legend-dot cyan" />运行中 {taskMetrics ? integerFormat.format(totals.running) : '—'}</span>
-                <span><i className="legend-dot red" />失败 {taskMetrics ? integerFormat.format(totals.failed) : '—'}</span>
-                <Link to={withLayoutPrefix('/metrics')}>查看任务概览 <List size={12} /></Link>
               </div>
             </div>
           </section>
@@ -1267,7 +1077,7 @@ const IngestionSituationPage: React.FC = () => {
               </div>
               <div className="report-kpis">
                 <div><span>已探查表</span><b>{inventorySummary ? integerFormat.format(inventorySummary.profiledTableCount) : '—'}</b></div>
-                <div><span>已采集行数</span><b>{inventorySummary ? integerFormat.format(inventorySummary.knownRowCount) : '—'}</b></div>
+                <div><span>源库统计行数（探查）</span><b>{inventorySummary ? integerFormat.format(inventorySummary.knownRowCount) : '—'}</b></div>
               </div>
             </div>
             <div className="report-bars">
@@ -1303,11 +1113,11 @@ const IngestionSituationPage: React.FC = () => {
               <CircleAlert size={13} />
               <span>
                 {profileCoverage
-                  ? integerFormat.format(profileCoverage.knownRowCount) + ' 行 · ' + formatBytes(profileCoverage.knownSizeInByte).value + ' ' + formatBytes(profileCoverage.knownSizeInByte).unit
+                  ? '源库统计量（探查） ' + formatBytes(profileCoverage.knownSizeInByte).value + ' ' + formatBytes(profileCoverage.knownSizeInByte).unit
                   : inventoryError || '等待资源目录指标'}
               </span>
               {/* Link 的 href 也保留嵌入前缀，兼容普通点击及新标签页打开。 */}
-              <Link to={withLayoutPrefix('/data-source')}>查看 <ChevronDown size={12} /></Link>
+              <Link to={withLayoutPrefix('/data-exploration/results')}>查看 <ArrowRight size={14} /></Link>
             </div>
           </section>
         </aside>

@@ -14,8 +14,12 @@ import ChartRenderBoundary from "./ChartRenderBoundary";
 import "./index.less";
 import LineChart from "./LineChart";
 import { toMegabytes } from "@/pages/common/utils/throughput";
-import { ChartData, SummaryData, TaskType, TimeRange } from "./types";
-import { calculateSuccessRate, taskTypeOptions, transformChartData } from "./utils";
+import { formatBytes, formatRecords } from "../bi/metricFormat";
+import { ChartData, SummaryData, TimeRange } from "./types";
+import {
+  byteUnitLabel, combineSummaries, combineTrends, endedTaskSuccessRate, recordUnitLabel,
+  successRateScope, taskTypeOptions, taskTypes, transformChartData, type TaskFilter,
+} from "./utils";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -90,19 +94,23 @@ function useMetricsPanel<T>(load: () => Promise<T>) {
 }
 
 const App: React.FC = () => {
-  const [taskType, setTaskType] = useState<TaskType>("BATCH");
+  const [taskType, setTaskType] = useState<TaskFilter>("BATCH");
   const [timeRange, setTimeRange] = useState<TimeRange>("D30");
-  const loadSummary = useCallback(() => fetchSummaryData(timeRange, taskType), [timeRange, taskType]);
+  const loadSummary = useCallback(async () => taskType === "ALL"
+    ? combineSummaries(await Promise.all(taskTypes.map((type) => fetchSummaryData(timeRange, type))))
+    : fetchSummaryData(timeRange, taskType), [timeRange, taskType]);
   const loadCharts = useCallback(async (): Promise<ChartPanelData> => {
-    const data = await fetchChartData(timeRange, taskType);
+    const data = taskType === "ALL"
+      ? combineTrends(await Promise.all(taskTypes.map((type) => fetchChartData(timeRange, type))))
+      : await fetchChartData(timeRange, taskType);
     return {
       recordsTrend: transformChartData(data.recordsTrend, timeRange),
       bytesTrend: transformChartData(data.bytesTrend, timeRange),
       recordsSpeedTrend: transformChartData(data.recordsSpeedTrend, timeRange),
       bytesSpeedTrend: transformChartData(data.bytesSpeedTrend, timeRange),
       // The trends are scaled by the chart endpoint, not by the summary totals.
-      recordsUnit: data.recordsTrend.find((item) => item.unit)?.unit || "条",
-      bytesUnit: data.bytesTrend.find((item) => item.unit)?.unit || "B",
+      recordsUnit: recordUnitLabel(data.recordsTrend.find((item) => item.unit)?.unit),
+      bytesUnit: byteUnitLabel(data.bytesTrend.find((item) => item.unit)?.unit),
     };
   }, [timeRange, taskType]);
 
@@ -118,12 +126,13 @@ const App: React.FC = () => {
   };
 
   const completedTasks =
-    summaryData.successTasks + summaryData.failedTasks + summaryData.stoppedTasks;
-  const taskStatusText = `成功 ${summaryData.successTasks || 0} 个 · 失败 ${summaryData.failedTasks || 0} 个 · 运行中 ${summaryData.runningTasks || 0} 个 · 已停止/检查点结束 ${summaryData.stoppedTasks || 0} 个`;
+    summaryData.successTasks + summaryData.failedTasks;
+  const taskStatusText = `成功 ${summaryData.successTasks || 0} 个 · 失败 ${summaryData.failedTasks || 0} 个 · 运行中 ${summaryData.runningTasks || 0} 个 · 手动停止 ${summaryData.stoppedTasks || 0} 个`;
 
   const successRate = useMemo(() => {
-    return calculateSuccessRate(summaryData.successTasks, completedTasks);
-  }, [completedTasks, summaryData.successTasks]);
+    const rate = endedTaskSuccessRate(summaryData.successTasks, summaryData.failedTasks);
+    return rate === null ? null : Math.round(rate);
+  }, [summaryData.failedTasks, summaryData.successTasks]);
 
   const isStreaming = taskType === "STREAM";
   const isFileTransfer = taskType === "FILE_TRANSFER";
@@ -134,20 +143,29 @@ const App: React.FC = () => {
   const recordsLabel = taskType === "FILE_INGEST" ? "导入记录量" : "写入记录量";
   const bytesLabel = taskType === "FILE_INGEST" ? "导入数据量" : "写入数据量";
 
+  const displayedRecords = taskType === "ALL" ? formatRecords(summaryData.totalRecords) : {
+    value: summaryData.totalRecords || 0, unit: recordUnitLabel(summaryData.totalRecordsUnit),
+  };
+  const displayedBytes = taskType === "ALL" ? formatBytes(summaryData.totalBytes) : {
+    value: summaryData.totalBytes || 0, unit: byteUnitLabel(summaryData.totalBytesUnit),
+  };
+
   const statCards = isStreaming
     ? [
         {
           title: "写入记录量",
-          value: summaryData.totalRecords || 0,
-          subText: `所选范围内新增写入${summaryData.totalRecordsUnit ? `（${summaryData.totalRecordsUnit}）` : ""}`,
+          value: displayedRecords.value,
+          unit: displayedRecords.unit,
+          subText: "所选范围内新增写入",
           iconBg: "bg-[rgba(77,210,255,0.12)]",
           iconColor: "text-[#4dd2ff]",
           icon: <BarChart3 size={18} strokeWidth={2} />,
         },
         {
           title: "写入数据量",
-          value: summaryData.totalBytes || 0,
-          subText: `所选范围内新增写入数据${summaryData.totalBytesUnit ? `（${summaryData.totalBytesUnit}）` : ""}`,
+          value: displayedBytes.value,
+          unit: displayedBytes.unit,
+          subText: "所选范围内新增写入数据",
           iconBg: "bg-[rgba(77,210,255,0.12)]",
           iconColor: "text-[#4dd2ff]",
           icon: <Database size={18} strokeWidth={2} />,
@@ -162,7 +180,8 @@ const App: React.FC = () => {
         },
         {
           title: "平均记录延迟",
-          value: summaryData.totalTasks ? `${summaryData.avgRecordDelay || 0} ms` : "—",
+          value: summaryData.totalTasks ? summaryData.avgRecordDelay || 0 : "—",
+          unit: summaryData.totalTasks ? "毫秒" : undefined,
           subText: taskStatusText,
           iconBg: "bg-[rgba(77,210,255,0.12)]",
           iconColor: "text-[#4dd2ff]",
@@ -173,8 +192,9 @@ const App: React.FC = () => {
       ? [
           {
           title: "传输数据量",
-          value: summaryData.totalBytes || 0,
-          subText: `所选范围内传输数据${summaryData.totalBytesUnit ? `（${summaryData.totalBytesUnit}）` : ""}`,
+          value: displayedBytes.value,
+          unit: displayedBytes.unit,
+          subText: "所选范围内传输数据",
             iconBg: "bg-[rgba(77,210,255,0.12)]",
             iconColor: "text-[#4dd2ff]",
             icon: <Database size={18} strokeWidth={2} />,
@@ -198,7 +218,7 @@ const App: React.FC = () => {
           {
             title: "失败任务数",
             value: summaryData.failedTasks || 0,
-            subText: `运行中 ${summaryData.runningTasks || 0} 个 · 已停止/检查点结束 ${summaryData.stoppedTasks || 0} 个`,
+            subText: `运行中 ${summaryData.runningTasks || 0} 个 · 手动停止 ${summaryData.stoppedTasks || 0} 个`,
             iconBg: "bg-[rgba(77,210,255,0.12)]",
             iconColor: "text-[#4dd2ff]",
             icon: <BarChart3 size={18} strokeWidth={2} />,
@@ -207,16 +227,18 @@ const App: React.FC = () => {
       : [
     {
       title: recordsLabel,
-      value: summaryData.totalRecords || 0,
-      subText: `所选范围内处理记录${summaryData.totalRecordsUnit ? `（${summaryData.totalRecordsUnit}）` : ""}`,
+      value: displayedRecords.value,
+      unit: displayedRecords.unit,
+      subText: "所选范围内处理记录",
       iconBg: "bg-[rgba(77,210,255,0.12)]",
       iconColor: "text-[#4dd2ff]",
       icon: <BarChart3 size={18} strokeWidth={2} />,
     },
     {
       title: bytesLabel,
-      value: summaryData.totalBytes || 0,
-      subText: `所选范围内处理数据${summaryData.totalBytesUnit ? `（${summaryData.totalBytesUnit}）` : ""}`,
+      value: displayedBytes.value,
+      unit: displayedBytes.unit,
+      subText: "所选范围内处理数据",
       iconBg: "bg-[rgba(77,210,255,0.12)]",
       iconColor: "text-[#4dd2ff]",
       icon: <Database size={18} strokeWidth={2} />,
@@ -233,64 +255,13 @@ const App: React.FC = () => {
       title: "已结束任务成功率",
       value: successRate === null ? "—" : `${successRate}%`,
       subText: completedTasks > 0
-        ? taskStatusText
+        ? `${successRateScope} · ${taskStatusText}`
         : summaryData.runningTasks > 0
           ? `尚无已结束任务，当前运行中 ${summaryData.runningTasks} 个`
           : "当前统计范围内暂无已结束任务",
       iconBg: "bg-[rgba(77,210,255,0.12)]",
       iconColor: "text-[#4dd2ff]",
       icon: <Target size={18} strokeWidth={2} />,
-    },
-  ];
-
-  const summaryList = isStreaming
-    ? [
-        {
-          title: "任务采集",
-          content: `统计范围内采集到 ${summaryData.totalTasks || 0} 个实时任务执行实例的指标。`,
-        },
-        {
-          title: "写入规模",
-          content: `所选范围内新增写入 ${summaryData.totalRecords || 0} ${summaryData.totalRecordsUnit || "条"}，共 ${summaryData.totalBytes || 0} ${summaryData.totalBytesUnit || "B"}。`,
-        },
-        {
-          title: "运行状态",
-          content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.failedTasks || 0} 个任务异常，${summaryData.stoppedTasks || 0} 个已停止或检查点结束，平均记录延迟 ${summaryData.avgRecordDelay || 0} ms。`,
-        },
-      ]
-    : isFileTransfer
-      ? [
-          {
-            title: "任务执行",
-            content: `统计范围内有指标记录或当前仍在运行的共 ${summaryData.totalTasks || 0} 个文件同步任务执行实例。`,
-          },
-          {
-          title: "传输规模",
-          content: `所选范围内传输 ${summaryData.totalBytes || 0} ${summaryData.totalBytesUnit || "B"} 数据。`,
-          },
-          {
-            title: "任务状态",
-            content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.failedTasks || 0} 个任务失败，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.stoppedTasks || 0} 个已停止或检查点结束。`,
-          },
-        ]
-      : [
-    {
-      title: "整体概览",
-      content: `所选时间范围内，有指标记录或当前仍在运行的共 ${summaryData.totalTasks || 0} 个任务执行实例。`,
-    },
-    {
-      title: "数据规模",
-      content: `所选范围内处理 ${summaryData.totalBytes || 0} ${
-        summaryData.totalBytesUnit || "-"
-      } 数据。`,
-    },
-    {
-      title: "执行稳定性",
-      content: completedTasks > 0
-        ? `已结束任务成功率为 ${successRate}%，${taskStatusText}。`
-        : summaryData.runningTasks > 0
-          ? `当前统计范围内暂无已结束任务，${summaryData.runningTasks} 个任务运行中。`
-          : "当前统计范围内暂无已结束任务。",
     },
   ];
 
@@ -323,7 +294,7 @@ const App: React.FC = () => {
               >
                 <Select
                   value={taskType}
-                  onChange={(value) => setTaskType(value as TaskType)}
+                  onChange={setTaskType}
                   aria-label="任务类型"
                   style={{ width: 180 }}
                   options={taskTypeOptions}
@@ -346,7 +317,7 @@ const App: React.FC = () => {
                   icon={<ReloadOutlined />}
                   loading={loading}
                   onClick={refreshData}
-                  aria-label="刷新任务概览"
+                  aria-label="刷新运行效率分析"
                 >
                   刷新
                 </Button>
@@ -383,12 +354,12 @@ const App: React.FC = () => {
                             </div>
                           </div>
                           <p className="metrics-stat-card__value text-2xl font-bold">
-                            {item.value}
+                            <span>{item.value}</span>{item.unit && <small>{item.unit}</small>}
                           </p>
                           <p className="metrics-stat-card__title mt-1 text-sm">
                             {item.title}
                           </p>
-                          <p className="metrics-stat-card__title mt-1 text-sm">
+                          <p className="metrics-stat-card__subtext mt-1 text-sm">
                             {item.subText}
                           </p>
                         </div>
@@ -461,7 +432,7 @@ const App: React.FC = () => {
                             data={chartData.recordsSpeedTrend.data}
                             xAxisData={chartData.recordsSpeedTrend.xAxis}
                             title={recordsSpeedTitle}
-                            unit="records/s"
+                            unit="条/秒"
                           />
                         </ChartCard>
                       </motion.div>
@@ -473,7 +444,7 @@ const App: React.FC = () => {
                           data={chartData.bytesSpeedTrend.data.map(toMegabytes)}
                           xAxisData={chartData.bytesSpeedTrend.xAxis}
                           title={bytesSpeedTitle}
-                          unit="MB/s"
+                          unit="MB/秒"
                         />
                       </ChartCard>
                     </motion.div>
@@ -481,40 +452,6 @@ const App: React.FC = () => {
                 </motion.section>
                 )}
 
-                {summaryReady && (
-                <motion.section variants={fadeUp}>
-                  <div className="mb-3 flex items-center justify-between">
-                    <h2 className="text-lg font-semibold text-[color:var(--st-color-text-primary)]">
-                      摘要分析
-                    </h2>
-                  </div>
-
-                  <motion.div
-                    variants={cardStagger}
-                    initial="hidden"
-                    animate="visible"
-                    className="grid grid-cols-1 gap-4 xl:grid-cols-3"
-                  >
-                    {summaryList.map((item) => (
-                      <motion.div
-                        key={item.title}
-                        variants={fadeUp}
-                        whileHover={{ y: -4, transition: { duration: 0.18 } }}
-                        className="metrics-summary-card"
-                      >
-                        <div className="metrics-summary-card__content p-4 md:p-6">
-                          <h3 className="metrics-summary-card__title text-base font-semibold">
-                            {item.title}
-                          </h3>
-                          <p className="metrics-summary-card__description mt-3 text-sm leading-6">
-                            {item.content}
-                          </p>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </motion.div>
-                </motion.section>
-                )}
             </motion.div>
           </div>
         </div>

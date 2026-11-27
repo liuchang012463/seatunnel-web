@@ -13,7 +13,7 @@ export const fetchSummaryData = async (
   if (response?.code === 0 && response.data) {
     return response.data;
   }
-  throw new Error(response?.message || "任务概览指标暂不可用");
+  throw new Error(response?.message || "运行效率分析指标暂不可用");
 };
 
 export const fetchChartData = async (

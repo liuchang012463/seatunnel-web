@@ -464,6 +464,10 @@ export async function fetchBusinessSystemOptions(
   return HttpUtils.get(`${BUSINESS_SYSTEM_API_PREFIX}/active${query}`);
 }
 
+export function fetchBusinessSystemOption(id: string) {
+  return HttpUtils.get<BusinessSystemOption>(`${BUSINESS_SYSTEM_API_PREFIX}/${encodeURIComponent(id)}`, { skipErrorHandler: true });
+}
+
 /** @deprecated Use fetchDataSourceUnitOptions. Kept as a compatibility alias for page integrations. */
 export async function fetchDataSourceUnits(): Promise<MasterDataListResponse<DataSourceUnitOption>> {
   return fetchDataSourceUnitOptions();

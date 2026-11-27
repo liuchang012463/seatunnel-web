@@ -73,7 +73,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
           aria-label="按业务系统筛选"
           className="datasource-filter-select"
           optionFilterProp="label"
-          disabled={selectedUnit === undefined}
+          disabled={selectedUnit === undefined && selectedBusinessSystem === undefined}
           onChange={onBusinessSystemChange}
         />
 

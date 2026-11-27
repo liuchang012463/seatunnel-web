@@ -40,6 +40,7 @@ import {
   checkDataSourceUsage,
   deleteDataSource,
   fetchBusinessSystemOptions,
+  fetchBusinessSystemOption,
   fetchDataSourcePage,
   fetchDataSourceUnitOptions,
   normalizeDataSourcePageResult,
@@ -77,6 +78,7 @@ const typesForUsage = (usage: 'SOURCE' | 'SINK') => usage === 'SINK'
 const DataSourcePage: React.FC = () => {
   const intl = useIntl();
   const location = useLocation();
+  const linkedSystemId = new URLSearchParams(location.search).get('businessSystemId') || undefined;
   const modalRef = useRef<DataSourceModalRef>(null);
   const catalogTableRef = useRef<GetRef<typeof Table>>(null);
   const listRequest = useRef(0);
@@ -97,7 +99,8 @@ const DataSourcePage: React.FC = () => {
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<string>();
   const [businessSystemOptions, setBusinessSystemOptions] = useState<BusinessSystemOption[]>([]);
-  const [selectedBusinessSystem, setSelectedBusinessSystem] = useState<string>();
+  const [selectedBusinessSystem, setSelectedBusinessSystem] = useState<string | undefined>(linkedSystemId);
+  const [linkedSystem, setLinkedSystem] = useState<BusinessSystemOption>();
   const [selectedStatus, setSelectedStatus] = useState<DataSourceLifecycleStatus>();
   const [viewMode, setViewMode] = useState<DataSourceViewMode>('card');
   const [masterDataOpen, setMasterDataOpen] = useState(false);
@@ -230,10 +233,23 @@ const DataSourcePage: React.FC = () => {
 
   useEffect(() => {
     refreshBusinessSystemOptions(selectedUnit);
-    if (!selectedUnit) {
-      setSelectedBusinessSystem(undefined);
-    }
   }, [selectedUnit]);
+
+  useEffect(() => {
+    setSelectedBusinessSystem(linkedSystemId);
+    setLinkedSystem(undefined);
+    if (!linkedSystemId) return;
+    setPagination((current) => ({ ...current, pageNo: 1 }));
+    let active = true;
+    void fetchBusinessSystemOption(linkedSystemId).then((response) => {
+      if (active && response.code === 0 && String(response.data?.id) === linkedSystemId) {
+        setLinkedSystem(response.data);
+      }
+    }).catch(() => {
+      // 权限或主数据变更不应清空 URL 指定的筛选条件。
+    });
+    return () => { active = false; };
+  }, [linkedSystemId]);
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -766,7 +782,7 @@ const DataSourcePage: React.FC = () => {
                     setSelectedBusinessSystem(undefined);
                     setPagination((current) => ({ ...current, pageNo: 1 }));
                   }}
-                  businessSystemOptions={businessSystemOptions}
+                  businessSystemOptions={!selectedUnit && linkedSystem ? [linkedSystem] : businessSystemOptions}
                   selectedBusinessSystem={selectedBusinessSystem}
                   onBusinessSystemChange={(value) => {
                     setSelectedBusinessSystem(value);

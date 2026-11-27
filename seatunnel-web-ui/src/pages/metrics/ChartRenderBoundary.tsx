@@ -9,7 +9,7 @@ class ChartRenderBoundary extends Component<{ title: string; children: ReactNode
   }
 
   componentDidCatch(error: Error) {
-    console.error('[任务概览] 图表渲染失败', this.props.title, error);
+    console.error('[运行效率分析] 图表渲染失败', this.props.title, error);
   }
 
   render() {
