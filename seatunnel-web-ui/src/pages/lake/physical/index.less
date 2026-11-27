@@ -61,13 +61,20 @@
 }
 
 .lake-source-link {
+  display: inline-flex;
+  max-width: 100%;
   padding-inline: 0;
-  white-space: normal;
   text-align: left;
 }
 
+.lake-source-link .ant-typography {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+}
+
 .lake-source-link .anticon {
-  margin-left: 5px;
+  flex: none;
   font-size: 14px;
 }
 

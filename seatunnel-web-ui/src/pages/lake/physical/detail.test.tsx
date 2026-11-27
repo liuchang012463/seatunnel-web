@@ -81,7 +81,7 @@ test('first intake asks for a single ODS name before creating the binding', asyn
   fireEvent.click(await screen.findByRole('button', { name: /开始入湖/ }));
 
   const dialog = within(await screen.findByRole('dialog'));
-  expect(dialog.getByText('设置 ODS 库名称')).toBeTruthy();
+  expect(dialog.getByText('设置目标入湖库名称')).toBeTruthy();
   expect(api.createOdsDatabase).not.toHaveBeenCalled();
   expect(dialog.getAllByRole('textbox')).toHaveLength(1);
   expect((dialog.getByRole('textbox') as HTMLInputElement).value).toBe('订单源');

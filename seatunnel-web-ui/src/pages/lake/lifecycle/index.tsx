@@ -91,30 +91,32 @@ const granularityLabels: Record<string, string> = { DAY: '天', MONTH: '月', YE
 const reasonLabels: Record<string, string> = {
   LAKE_LIFECYCLE_VALID: '校验通过',
   LAKE_LIFECYCLE_POLICY_SCOPE_MISMATCH: '策略不适用于此表的数据源',
-  LAKE_LIFECYCLE_MAPPING_NOT_MANAGED: '仅 MANAGED 表允许绑定生命周期',
+  LAKE_LIFECYCLE_MAPPING_NOT_MANAGED: '仅物理入湖表可应用生命周期策略',
   LAKE_LIFECYCLE_MAPPING_NOT_READY: '目标表尚未就绪',
   LAKE_LIFECYCLE_POLICY_NOT_ACTIVE: '策略未启用',
   LAKE_LIFECYCLE_POLICY_DISABLED: '策略已停用',
   LAKE_LIFECYCLE_GRANULARITY_MISMATCH: '策略粒度与表分区粒度不一致',
   LAKE_LIFECYCLE_SOURCE_COLUMN_NULLABLE: '分区字段源端允许为空',
-  LAKE_TARGET_TABLE_MISSING: 'Doris 目标表不存在',
-  LAKE_LIFECYCLE_STRUCTURAL_DRIFT: '目标表结构已漂移',
+  LAKE_TARGET_TABLE_MISSING: '目标入湖表不存在',
+  LAKE_LIFECYCLE_STRUCTURAL_DRIFT: '目标表结构已变化',
   LAKE_LIFECYCLE_STRUCTURAL_UNKNOWN: '目标结构暂不可读取',
-  LAKE_DORIS_UNAVAILABLE: 'Doris 当前不可用',
-  LAKE_LIFECYCLE_PARTITION_OBSERVATION_UNKNOWN: '分区观察结果未知',
+  LAKE_DORIS_UNAVAILABLE: '数据湖当前不可用',
+  LAKE_LIFECYCLE_PARTITION_OBSERVATION_UNKNOWN: '暂时无法确认分区状态',
   LAKE_LIFECYCLE_RETENTION_IMPACT_UNKNOWN: '历史分区影响范围未知',
   LAKE_LIFECYCLE_NOT_BOUND: '表尚未绑定生命周期策略',
-  LAKE_LIFECYCLE_CACHE_UNAVAILABLE: '缓存状态暂不可用',
+  LAKE_LIFECYCLE_CACHE_UNAVAILABLE: '尚未读取最新分区状态',
 };
 
 const statusTag = (value?: string) => (
-  <Tag color={value ? statusColors[value] : undefined}>{value ? statusLabels[value] || value : '-'}</Tag>
+  <Tag color={value ? statusColors[value] : undefined}>{value ? statusLabels[value] || '未知' : '-'}</Tag>
 );
 
 const formatTime = (value?: string) => (value ? value.replace('T', ' ').replace(/\.\d+Z$/, '') : '-');
 const retentionText = (count?: number, granularity?: string) =>
   count == null ? '-' : `${count} 个历史${granularityLabels[granularity || ''] || ''}分区`;
-const explainReason = (reason?: string) => (reason ? reasonLabels[reason] || reason : '未返回原因');
+const explainReason = (reason?: string) => (
+  reason && (reasonLabels[reason] || (/^[A-Z][A-Z0-9_]+$/.test(reason) ? undefined : reason))
+) || '无法确认原因，请重新检查';
 
 const responseError = (response: { msg?: string; message?: string }, fallback: string) =>
   response.message || response.msg || fallback;
@@ -219,7 +221,7 @@ const PolicyEditorDrawer: React.FC<{
         <Form.Item name="description" label="说明">
           <Input.TextArea maxLength={1024} showCount rows={4} placeholder="说明适用范围和分区约束" />
         </Form.Item>
-        {policy?.version ? <Text type="secondary">当前版本：v{policy.version}。保存时使用版本校验，冲突后请刷新重试。</Text> : null}
+        {policy?.version ? <Text type="secondary">如果策略已被其他操作更新，请刷新后再保存。</Text> : null}
       </Form>
     </Drawer>
   );
@@ -249,7 +251,7 @@ const ImpactConfirmModal: React.FC<{
         type="warning"
         showIcon
         message="该操作可能使历史分区超出新的保留范围"
-        description="请确认影响清单。服务端会校验计划指纹、资源版本和最新分区观察结果。"
+        description="请确认影响清单。若策略或分区状态已变化，需要重新预览后再确认。"
       />
       <Descriptions size="small" column={2} className="lake-impact-summary">
         <Descriptions.Item label="当前历史分区数">{preview?.historicalPartitionCount ?? '-'}</Descriptions.Item>
@@ -304,14 +306,14 @@ const ApplyPolicyDrawer: React.FC<{
             const bindingId = source.odsDatabaseBindingId || source.odsDatabase?.id;
             if (!bindingId) return [] as LifecycleTableCandidate[];
             const inventoryResponse = await fetchPhysicalInventory(bindingId);
-            if (inventoryResponse.code !== 0) throw new Error(responseError(inventoryResponse, '物理库存读取失败'));
+            if (inventoryResponse.code !== 0) throw new Error(responseError(inventoryResponse, '入湖表列表读取失败'));
             const rows = inventoryResponse.data?.registeredTables || [];
             return rows
               .filter((row) => !!row.mappingId)
               .map((row) => ({
                 mappingId: row.mappingId as number,
                 targetTableName: row.targetTableName || '-',
-                sourceDataSourceName: source.sourceDataSourceName || `DataSource #${source.sourceDataSourceId}`,
+                sourceDataSourceName: source.sourceDataSourceName || `数据源 #${source.sourceDataSourceId}`,
                 databaseName: inventoryResponse.data?.databaseName || source.odsDatabase?.databaseName || '-',
                 managementLevel: row.managementLevel,
                 resourceStatus: row.resourceStatus,
@@ -321,12 +323,12 @@ const ApplyPolicyDrawer: React.FC<{
       );
       const rejectedCount = inventoryResults.filter((result) => result.status === 'rejected').length;
       if (rejectedCount) {
-        message.warning(`${rejectedCount} 个物理库存读取失败，候选表列表可能不完整`);
+        message.warning(`${rejectedCount} 个入湖表列表读取失败，候选表列表可能不完整`);
       }
       const rows = inventoryResults.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
       const checked = await Promise.all(rows.map(async (candidate) => {
         if (candidate.managementLevel !== 'MANAGED' || candidate.resourceStatus !== 'READY') {
-          return { ...candidate, reason: candidate.managementLevel !== 'MANAGED' ? '仅 MANAGED 表可应用' : '目标表资源未就绪' };
+          return { ...candidate, reason: candidate.managementLevel !== 'MANAGED' ? '仅物理入湖表可应用策略' : '目标入湖表尚未就绪' };
         }
         try {
           const response = await validateLifecycle({ mappingId: candidate.mappingId, policyId: policy.id as number });
@@ -401,7 +403,7 @@ const ApplyPolicyDrawer: React.FC<{
       destroyOnHidden
       extra={policy ? <Tag color="blue">v{policy.version}</Tag> : null}
     >
-      <Card size="small" className="lake-policy-snapshot" title="Policy Snapshot">
+      <Card size="small" className="lake-policy-snapshot" title="策略预览">
         <Descriptions size="small" column={3}>
           <Descriptions.Item label="策略">{policy?.policyName || '-'}</Descriptions.Item>
           <Descriptions.Item label="粒度">{granularityLabels[policy?.granularity || ''] || policy?.granularity || '-'}</Descriptions.Item>
@@ -412,8 +414,8 @@ const ApplyPolicyDrawer: React.FC<{
         type="info"
         showIcon
         className="lake-lifecycle-alert"
-        message="只列出 MANAGED、READY 且已配置自动时间分区的表"
-        description="页面会对候选表执行显式 validate；未通过的表不会提交 apply。"
+        message="仅已就绪并设置自动时间分区的物理入湖表可应用策略"
+        description="系统会先检查表是否适用，校验通过后才应用策略。"
       />
       {validation ? (
         <Alert
@@ -698,9 +700,9 @@ const LifecyclePage: React.FC = () => {
         title: '操作',
         key: 'option',
         valueType: 'option',
-        width: 220,
+        width: 248,
         render: (_, row) => (
-          <Space size={4} wrap>
+          <Space size={6} className="lake-lifecycle-row-actions">
             <Button type="link" icon={<EditOutlined />} disabled={row.status === 'DISABLED'} onClick={() => { setEditingPolicy(row); setEditorOpen(true); }}>编辑</Button>
             {row.status === 'ACTIVE' ? <Button type="link" icon={<SafetyCertificateOutlined />} onClick={() => { setApplyPolicy(row); setApplyOpen(true); }}>应用</Button> : null}
             {row.status !== 'DISABLED' ? <Button type="link" danger icon={<PauseCircleOutlined />} onClick={() => {
@@ -754,7 +756,7 @@ const LifecyclePage: React.FC = () => {
           rowKey="id"
           cardBordered
           columns={columns}
-          scroll={{ x: '100%' }}
+          scroll={{ x: 1080 }}
           tableLayout="fixed"
           search={false}
           toolBarRender={() => [

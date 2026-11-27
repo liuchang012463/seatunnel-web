@@ -48,13 +48,13 @@ import {
   LakeConsistencyTag,
   LakeRelationStatusTag,
   LakeResourceStatusTag,
-  relationSchemaMode,
   relationSourceDataSource,
   relationTargetTable,
 } from '../components/LakeStatus';
 import { lakeTaskForm } from './taskPrefill';
 import { lakeTaskConfigPath, physicalResourcesPath, physicalSourcePath } from './paths';
 import { TABLE_MODEL_LABELS } from './tableDefaults';
+import { relationSchemaModeLabel } from './presentation';
 import './table-detail.less';
 
 const { Text } = Typography;
@@ -115,8 +115,8 @@ const relationColumns: ProColumns<InventoryRelation>[] = [
   { title: '关系范围', dataIndex: 'relationScope', width: 120 },
   { title: '版本', dataIndex: 'jobVersion', width: 90 },
   { title: '目标表', key: 'targetTable', width: 180, ellipsis: true, render: (_, row) => relationTargetTable(row) || <Text type="secondary">按任务动态生成</Text> },
-  { title: 'Schema Mode', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaMode(row) || <Text type="secondary">未记录</Text> },
-  { title: '源 DataSource', key: 'sourceDataSource', width: 130, render: (_, row) => relationSourceDataSource(row) || '-' },
+  { title: '目标结构处理方式', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaModeLabel(row) },
+  { title: '来源数据源', key: 'sourceDataSource', width: 130, render: (_, row) => relationSourceDataSource(row) || '-' },
   { title: '关系状态', dataIndex: 'relationStatus', width: 120, render: (_, row) => <LakeRelationStatusTag status={row.relationStatus} /> },
 ];
 
@@ -392,7 +392,7 @@ const ManagedTableDetail: React.FC<{ mappingId: string }> = ({ mappingId }) => {
     : undefined;
   const targetLabel = [odsName, table.targetTableName].filter(Boolean).join('.');
   const sourceTable = [table.sourceDatabaseName, table.sourceSchemaName === table.sourceDatabaseName ? undefined : table.sourceSchemaName,
-    table.sourceTableName].filter(Boolean).join('.') || table.omFqn;
+    table.sourceTableName].filter(Boolean).join('.');
   const backPath = table.sourceDataSourceId ? physicalSourcePath(table.sourceDataSourceId) : physicalResourcesPath;
   const model = table.targetContract?.tableModel ?? table.actualContract?.tableModel ?? table.tableModel;
   const retentionCount = lifecycleData?.desiredRetentionCount ?? lifecycleBinding?.retentionCount;
@@ -492,15 +492,19 @@ const ManagedTableDetail: React.FC<{ mappingId: string }> = ({ mappingId }) => {
           { key: 'fields', label: '查看字段', children: <Table rowKey={fieldKey}
             dataSource={table.targetContract ? columns : actualColumns} columns={fieldColumns(!table.targetContract, model === 'UNIQUE')}
             pagination={false} scroll={{ x: 740 }} locale={{ emptyText: <Empty description="暂无表结构" /> }} /> },
+          { key: 'technical', label: '技术详情', children: (
+            <Descriptions size="small" column={{ md: 2, xl: 3 }}>
+              <Descriptions.Item label="表映射 ID">{table.id}</Descriptions.Item>
+              <Descriptions.Item label="资源代次">{table.generation ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label="并发版本">{table.lockVersion ?? '—'}</Descriptions.Item>
+              {table.omFqn && <Descriptions.Item label="来源标识" span="filled">{table.omFqn}</Descriptions.Item>}
+            </Descriptions>
+          ) },
           { key: 'diagnostics', label: '诊断详情', children: <>
             <Descriptions size="small" column={{ md: 2, xl: 3 }}>
               <Descriptions.Item label="管理方式">{table.managementLevel ? managementLabel[table.managementLevel] : '—'}</Descriptions.Item>
               <Descriptions.Item label="最近检查">{formatTime(table.lastReconcileAt)}</Descriptions.Item>
               <Descriptions.Item label="实际存在">{table.actualTableExists == null ? '待检查' : table.actualTableExists ? '存在' : '缺失'}</Descriptions.Item>
-              <Descriptions.Item label="表映射 ID">{table.id}</Descriptions.Item>
-              <Descriptions.Item label="资源代次">{table.generation ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="并发版本">{table.lockVersion ?? '—'}</Descriptions.Item>
-              {table.omFqn && <Descriptions.Item label="来源标识" span="filled">{table.omFqn}</Descriptions.Item>}
               {(table.errorCode || table.errorMessage) && <Descriptions.Item label="错误信息" span="filled">{table.errorCode} {table.errorMessage}</Descriptions.Item>}
               {refreshAction ? <Descriptions.Item>{refreshAction}</Descriptions.Item> : null}
             </Descriptions>

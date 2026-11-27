@@ -1,3 +1,4 @@
+import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { presentOperationFailure } from '@/utils/operationFailure';
 import type {
   LakeApiResponse,
@@ -212,7 +213,7 @@ const CreateCatalogDrawer: React.FC<{
   return (
     <Drawer
       open={open}
-      title="创建挂载"
+      title="创建逻辑挂载"
       width={760}
       destroyOnHidden
       onClose={onClose}
@@ -225,13 +226,13 @@ const CreateCatalogDrawer: React.FC<{
             disabled={capabilityLoading || checkingExisting || Boolean(existingCatalog) || !canAttempt}
             onClick={() => form.submit()}
           >
-            创建挂载
+            创建逻辑挂载
           </Button>
         </Space>
       }
     >
       <Typography.Paragraph type="secondary">
-        选择已有数据源，勾选要挂载的库表。数据保留在源端，可直接通过 Doris 查询。
+        选择已有数据源，勾选要挂载的库表。数据保留在源端，可在数据湖目录查看和联合查询。
       </Typography.Paragraph>
       {capabilityLoading ? <Alert type="info" showIcon message="正在检查数据源能力…" /> : null}
       {capabilityError ? <Alert type="error" showIcon message="能力检查失败" description={capabilityError} /> : null}
@@ -441,15 +442,20 @@ const LogicalAccessPage: React.FC = () => {
     {
       title: '操作',
       valueType: 'option',
-      width: 110,
+      width: 180,
       align: 'center',
       fixed: 'right',
-      render: (_, row) =>
-        row.id ? (
-          <Button type="link" onClick={() => history.push('/lake/logical-access/' + row.id)}>
-            查看详情
-          </Button>
-        ) : null,
+      render: (_, row) => {
+        if (!row.id) return null;
+        if (row.resourceStatus === 'READY' && !row.deleted) {
+          return <Button type="link" onClick={() => history.push(withLayoutPrefix(
+            `/lake/catalog?catalogId=${encodeURIComponent(String(row.id))}`,
+          ))}>查看数据与联合查询</Button>;
+        }
+        return <Button type="link" onClick={() => history.push(withLayoutPrefix(
+          `/lake/logical-access/${row.id}`,
+        ))}>查看详情</Button>;
+      },
     },
   ];
   return (
@@ -510,7 +516,7 @@ const LogicalAccessPage: React.FC = () => {
               disabled={sourcesLoading || !sources.length}
               onClick={() => setCreateOpen(true)}
             >
-              创建挂载
+              创建逻辑挂载
             </Button>,
             <Button key="refresh" icon={<ReloadOutlined />} onClick={() => actionRef.current?.reloadAndRest?.()}>
               刷新

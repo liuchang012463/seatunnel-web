@@ -13,6 +13,8 @@ import type { TreeDataNode } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { history, useLocation } from '@umijs/max';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fetchDataSourceAll } from '@/pages/data-source/service';
+import { normalizeDataSourceList } from '@/pages/data-exploration/shared';
 import {
   fetchCatalogQueryColumns,
   fetchCatalogQueryDatabases,
@@ -78,6 +80,7 @@ const FIELD_KEY_LABELS: Record<string, string> = {
   FULLTEXT: '全文索引',
   SPATIAL: '空间索引',
   CLUSTERED: '聚簇键',
+  DUP: '明细表',
   DUPLICATE: '重复键',
 };
 
@@ -147,6 +150,7 @@ const DataLakeCatalogPage: React.FC = () => {
   const [catalogError, setCatalogError] = useState('');
   const [databases, setDatabases] = useState<CatalogOption[]>([]);
   const [logicalCatalogs, setLogicalCatalogs] = useState<LakeCatalog[]>([]);
+  const [sourceNames, setSourceNames] = useState<Record<string, string>>({});
   const [logicalDatabaseStates, setLogicalDatabaseStates] = useState<Record<string, LogicalDatabaseState>>({});
   const [tableStates, setTableStates] = useState<Record<string, TableLoadState>>({});
   const [tableLoadingByDatabase, setTableLoadingByDatabase] = useState<Record<string, boolean>>({});
@@ -167,6 +171,27 @@ const DataLakeCatalogPage: React.FC = () => {
   const detailRequest = useRef(0);
   const [management, setManagement] = useState<LakeManagedTable | null>();
   const [managementError, setManagementError] = useState('');
+  useEffect(() => {
+    // A name lookup uses the existing source list and does not block directory access.
+    if (logicalCatalogs.length === 0) return;
+    let active = true;
+    void fetchDataSourceAll().then((response) => {
+      if (active && response.code === 0) {
+        setSourceNames(Object.fromEntries(normalizeDataSourceList(response.data).flatMap(
+          ({ id, name }) => id != null && name?.trim() ? [[String(id), name.trim()]] : [],
+        )));
+      }
+    }).catch(() => {
+      if (active) console.warn('[lake-catalog] 数据源名称暂不可读，保留目录访问');
+    });
+    return () => { active = false; };
+  }, [logicalCatalogs]);
+
+  const logicalCatalogLabel = useCallback((catalog: LakeCatalog) => {
+    const id = catalog.sourceDataSourceId;
+    return id == null ? '未命名数据源' : sourceNames[String(id)] || `数据源 #${id}`;
+  }, [sourceNames]);
+
   useEffect(() => {
     let active = true;
     setManagement(undefined);
@@ -194,7 +219,7 @@ const DataLakeCatalogPage: React.FC = () => {
   const selectedDatabaseLabel = optionLabel(databases.find((database) => optionValue(database) === selectedDatabase))
     || selectedDatabase;
   const selectedTablePath = selectedSource === 'logical'
-    ? [selectedLogicalCatalog?.targetCatalogName, selectedDatabase, selectedTable].filter(Boolean).join('.')
+    ? [selectedLogicalCatalog && logicalCatalogLabel(selectedLogicalCatalog), selectedDatabase, selectedTable].filter(Boolean).join('.')
     : [selectedDatabaseLabel, selectedTable].filter(Boolean).join('.');
   const selectedCatalogName = selectedSource === 'physical' ? 'internal' : selectedLogicalCatalog?.targetCatalogName;
   const selectedIdentity = useMemo<LakeQueryTableIdentity | undefined>(
@@ -543,18 +568,20 @@ const DataLakeCatalogPage: React.FC = () => {
     const logicalCatalogNodes = logicalCatalogs
       .filter((catalog) => Boolean(catalog.id && catalog.targetCatalogName))
       .filter((catalog) => {
-        if (!databaseSearch.trim()) return true;
-        const catalogName = String(catalog.targetCatalogName || '').toLowerCase();
+        const search = databaseSearch.trim().toLowerCase();
+        if (!search) return true;
+        const catalogNames = `${logicalCatalogLabel(catalog)} ${catalog.targetCatalogName || ''}`.toLowerCase();
         const state = catalog.id ? logicalDatabaseStates[String(catalog.id)] : undefined;
-        return catalogName.includes(databaseSearch.trim().toLowerCase())
-          || (state?.items || []).some((database) => database.toLowerCase().includes(databaseSearch.trim().toLowerCase()));
+        return catalogNames.includes(search)
+          || (state?.items || []).some((database) => database.toLowerCase().includes(search));
       })
       .map((catalog) => {
         const catalogId = String(catalog.id);
         const state = logicalDatabaseStates[String(catalogId)];
+        const name = logicalCatalogLabel(catalog);
         const visibleLogicalDatabases = (state?.items || []).filter((database) => {
           const databaseKeyword = databaseSearch.trim().toLowerCase();
-          return !databaseKeyword || database.toLowerCase().includes(databaseKeyword);
+          return !databaseKeyword || `${name} ${catalog.targetCatalogName || ''} ${database}`.toLowerCase().includes(databaseKeyword);
         });
 
         return {
@@ -563,7 +590,7 @@ const DataLakeCatalogPage: React.FC = () => {
           title: (
             <span className="lake-catalog-tree-node lake-catalog-tree-node--catalog">
               <span className="lake-catalog-tree-node__copy">
-                <strong>{catalog.targetCatalogName}</strong>
+                <strong title={catalog.targetCatalogName}>{name}</strong>
                 <small>逻辑目录</small>
               </span>
               {state?.status === 'loading' ? <LoadingOutlined spin /> : null}
@@ -651,6 +678,7 @@ const DataLakeCatalogPage: React.FC = () => {
   }, [
     databaseSearch,
     databases.length,
+    logicalCatalogLabel,
     logicalCatalogs,
     logicalDatabaseCount,
     logicalDatabaseStates,
@@ -743,14 +771,14 @@ const DataLakeCatalogPage: React.FC = () => {
         const catalog = item.targetCatalogName;
         return (logicalDatabaseStates[catalogId]?.items || []).map((database) => ({
           key: logicalDatabaseNodeKey(catalogId, database),
-          label: `${catalog} · ${database}`,
+          label: `${logicalCatalogLabel(item)} · ${database}`,
           catalog,
           database,
           ...tableOptions(tableStates[tableStateKey('logical', database, catalogId)]),
         }));
       }),
     ];
-  }, [databases, logicalCatalogs, logicalDatabaseStates, tableStates]);
+  }, [databases, logicalCatalogLabel, logicalCatalogs, logicalDatabaseStates, tableStates]);
 
   const loadJoinTables = (key: string) => {
     const selection = parseTreeSelection(key);
@@ -883,7 +911,7 @@ const DataLakeCatalogPage: React.FC = () => {
               ) : null}
             </div>
             <div className="lake-catalog-note">
-              <InfoCircleOutlined /> 来自 Doris 实际目录，包含未纳管的库表。
+              <InfoCircleOutlined /> 展示数据湖中的全部库表。
             </div>
           </aside>
 
@@ -894,7 +922,8 @@ const DataLakeCatalogPage: React.FC = () => {
                 {selectedTable ? <p title={selectedTablePath}>{selectedTablePath}</p> : null}
               </div>
               {selectedTable && <Space wrap>
-                <Tag>{selectedSource === 'logical' ? '逻辑挂载' : managementError ? '管理信息暂不可读' : management === undefined ? '读取管理信息…' : management?.managementLevel === 'MANAGED' ? '受管 ODS 表' : management?.managementLevel === 'AUTO_CREATED' ? '任务自动建表' : '未纳管表'}</Tag>
+                <Tag>{selectedSource === 'logical' ? '逻辑挂载' : managementError ? '管理信息暂不可读' : management === undefined ? '读取管理信息…' : management?.managementLevel === 'MANAGED' ? '物理入湖表' : management?.managementLevel === 'AUTO_CREATED' ? '任务自动建表' : '未纳管表'}</Tag>
+                {selectedSource === 'physical' && management?.tableModel === 'DUPLICATE' && <Tag>明细表</Tag>}
                 {selectedSource === 'logical' ? <Button onClick={() => history.push(`/lake/logical-access/${selectedCatalogId}`)}>查看挂载</Button>
                   : management?.id ? <Button onClick={() => history.push(`/lake/resources/table/${management.id}`)}>入湖配置与关联任务</Button> : null}
               </Space>}

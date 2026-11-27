@@ -45,12 +45,12 @@ import type {
 import {
   LakeRelationStatusTag,
   LakeResourceStatusTag,
-  relationSchemaMode,
   relationSourceDataSource,
   relationTargetTable,
 } from '../components/LakeStatus';
 import { useMasterDataNames } from '../useMasterDataNames';
 import { physicalResourcesPath, physicalTableCreatePath } from './paths';
+import { PHYSICAL_SOURCE_TYPES, relationSchemaModeLabel } from './presentation';
 import './detail.less';
 
 const { Text } = Typography;
@@ -72,8 +72,8 @@ const relationColumns: ProColumns<InventoryRelation>[] = [
   { title: '范围', dataIndex: 'relationScope', width: 110 },
   { title: '版本', dataIndex: 'jobVersion', width: 90 },
   { title: '目标表', key: 'targetTable', width: 180, ellipsis: true, render: (_, row) => relationTargetTable(row) || <Text type="secondary">按任务动态生成</Text> },
-  { title: 'Schema Mode', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaMode(row) || <Text type="secondary">未记录</Text> },
-  { title: '源 DataSource', key: 'sourceDataSource', width: 130, render: (_, row) => relationSourceDataSource(row) || '-' },
+  { title: '目标结构处理方式', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaModeLabel(row) },
+  { title: '来源数据源', key: 'sourceDataSource', width: 130, render: (_, row) => relationSourceDataSource(row) || '-' },
   { title: '关系状态', dataIndex: 'relationStatus', width: 120, render: (_, row) => <LakeRelationStatusTag status={row.relationStatus} /> },
 ];
 
@@ -155,7 +155,7 @@ const PhysicalResourceDetail: React.FC<{ sourceId: string }> = ({ sourceId }) =>
     if (prepared.resourceStatus === 'READY') {
       history.push(physicalTableCreatePath(sourceId, prepared.id));
     } else {
-      message.info('ODS 库尚未就绪，请查看状态或重试');
+      message.info('入湖库尚未就绪，请查看状态或重试');
       await load();
     }
   };
@@ -267,7 +267,7 @@ const PhysicalResourceDetail: React.FC<{ sourceId: string }> = ({ sourceId }) =>
   const canRetry = database && ['CREATE_FAILED', 'ERROR', 'MISSING', 'UNKNOWN', 'PENDING_CREATE'].includes(database.resourceStatus || '');
   const canRefresh = databaseId && !['CREATING', 'DELETING', 'DELETED'].includes(database?.resourceStatus || '');
   const ready = database?.resourceStatus === 'READY';
-  const canStart = source.sourceEnabled !== false && ['MYSQL', 'POSTGRE_SQL', 'ORACLE', 'JDBC', 'DORIS', 'DAMENG', 'KINGBASE', 'VASTBASE'].includes(source.dbType || '');
+  const canStart = source.sourceEnabled !== false && PHYSICAL_SOURCE_TYPES.includes(source.dbType || '');
   const emptyTables = canStart
     ? (ready ? '还没有入湖表。点击“新增入湖表”选择来源表。' : '入湖库就绪后可新增入湖表')
     : (source.sourceEnabled === false ? '请在数据源管理中开启来源用途' : '当前数据源类型暂不支持创建入湖表');

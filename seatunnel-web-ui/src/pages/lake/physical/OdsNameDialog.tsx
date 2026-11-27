@@ -29,7 +29,7 @@ const OdsNameDialog: React.FC<{
   return (
     <Modal
       open
-      title="设置 ODS 库名称"
+      title="设置目标入湖库名称"
       okText="开始入湖"
       cancelText="取消"
       confirmLoading={submitting}
@@ -43,18 +43,18 @@ const OdsNameDialog: React.FC<{
       <Form name="lake-ods-name" form={form} layout="vertical" initialValues={{ name: defaultName }} onFinish={submit} disabled={submitting}>
         <Form.Item
           name="name"
-          label="ODS 库名称"
+          label="目标入湖库名称"
           extra="系统会用此名称自动生成实际库名。"
           rules={[
-            { required: true, whitespace: true, message: '请输入 ODS 库名称' },
+            { required: true, whitespace: true, message: '请输入 目标入湖库名称' },
             {
               transform: (value) => value?.trim(),
               max: 64,
-              message: 'ODS 库名称不能超过 64 个字符',
+              message: '目标入湖库名称不能超过 64 个字符',
             },
           ]}
         >
-          <Input autoFocus placeholder="输入 ODS 库名称" />
+          <Input autoFocus placeholder="输入 目标入湖库名称" />
         </Form.Item>
       </Form>
       {error ? <Alert type="error" showIcon message={error} /> : null}

@@ -31,6 +31,7 @@ import { withTimeout } from '@/utils/withTimeout';
 import { DATA_SOURCE_CATEGORIES, type DataSourceCategoryKey } from '@/pages/data-source/dataSourceRegistry';
 import OdsNameDialog from './OdsNameDialog';
 import { physicalSourcePath, physicalTableCreatePath } from './paths';
+import { PHYSICAL_SOURCE_TYPES } from './presentation';
 import './index.less';
 
 const { Text } = Typography;
@@ -66,7 +67,13 @@ const unwrapPage = (data?: LakePage<PhysicalDataSource>): { rows: PhysicalDataSo
   total: Number(data?.pagination?.total || data?.bizData?.length || 0),
 });
 
-const sourceCategories = [{ key: 'ALL' as const, label: '全部' }, ...DATA_SOURCE_CATEGORIES];
+const sourceCategories = [
+  { key: 'ALL' as const, label: '全部', dbTypes: PHYSICAL_SOURCE_TYPES },
+  ...DATA_SOURCE_CATEGORIES.map((category) => ({
+    ...category,
+    dbTypes: category.dbTypes.filter((type) => PHYSICAL_SOURCE_TYPES.includes(type)),
+  })).filter(({ dbTypes }) => dbTypes.length > 0),
+];
 
 const resourceTag = (value?: LakeResourceStatus) => (
   <Tag color={value ? statusColor[value] : undefined}>
@@ -104,14 +111,13 @@ const PhysicalResourcesPage: React.FC = () => {
     actionRef.current?.reload();
   };
 
-  const physicalTypes = ['MYSQL', 'POSTGRE_SQL', 'ORACLE', 'JDBC', 'DORIS', 'DAMENG', 'KINGBASE', 'VASTBASE'];
   const openDatabase = (sourceId: number, database: OdsDatabase) => {
     if (database.sourceDataSourceId != null && String(database.sourceDataSourceId) !== String(sourceId)) {
       console.warn('[lake-physical-list] 入湖库与所选行不匹配', { sourceId, bindingId: database.id });
       throw new Error('入湖库与当前数据源不匹配，请刷新后重试。');
     }
     if (database.resourceStatus !== 'READY') {
-      message.info('ODS 库尚未就绪，请在资源详情中查看状态或重试');
+      message.info('入湖库尚未就绪，请在资源详情中查看状态或重试');
       history.push(physicalSourcePath(sourceId));
       return;
     }
@@ -177,14 +183,16 @@ const PhysicalResourcesPage: React.FC = () => {
         title: '数据源',
         dataIndex: 'sourceDataSourceName',
         key: 'sourceDataSourceName',
-        width: 210,
-        ellipsis: true,
-        render: (_, record) => (
-          <Button type="link" className="lake-source-link" onClick={() => openSource(record.sourceDataSourceId)}>
-            {record.sourceDataSourceName || `DataSource #${record.sourceDataSourceId}`}
-            <RightOutlined />
-          </Button>
-        ),
+        width: 255,
+        render: (_, record) => {
+          const name = record.sourceDataSourceName || `数据源 #${record.sourceDataSourceId}`;
+          return (
+            <Button type="link" className="lake-source-link" onClick={() => openSource(record.sourceDataSourceId)}>
+              <Text ellipsis={{ tooltip: name }}>{name}</Text>
+              <RightOutlined aria-hidden />
+            </Button>
+          );
+        },
       },
       {
         title: '入湖库',
@@ -212,11 +220,11 @@ const PhysicalResourcesPage: React.FC = () => {
           const database = record.odsDatabase;
           const hasDatabase = Boolean(database && database.resourceStatus !== 'DELETED');
           const ready = database?.resourceStatus === 'READY';
-          const supported = physicalTypes.includes(String(record.dbType || ''));
+          const supported = PHYSICAL_SOURCE_TYPES.includes(String(record.dbType || ''));
           // Existing bindings that need attention recover from their own detail page.
           return <Space className="lake-physical-actions" wrap size={0}>
             {(!hasDatabase || ready) && (
-              <Tooltip title={record.sourceEnabled === false ? '该连接未开启来源用途，请先到数据源管理中开启' : !supported ? '此数据类型尚不支持可视化创建 ODS 表' : undefined}>
+              <Tooltip title={record.sourceEnabled === false ? '该连接未开启来源用途，请先到数据源管理中开启' : !supported ? '此数据类型尚不支持创建入湖表' : undefined}>
                 <Button type="link" disabled={!supported || record.sourceEnabled === false} loading={startingId === record.sourceDataSourceId}
                   onClick={() => void startPhysical(record)}>{ready ? '新增入湖表' : '开始入湖'}</Button>
               </Tooltip>
@@ -261,7 +269,7 @@ const PhysicalResourcesPage: React.FC = () => {
           rowKey="sourceDataSourceId"
           cardBordered
           columns={columns}
-          scroll={{ x: '100%' }}
+          scroll={{ x: 1025 }}
           tableLayout="fixed"
           search={false}
           options={false}
@@ -283,7 +291,7 @@ const PhysicalResourcesPage: React.FC = () => {
                   pageSize: params.pageSize || 10,
                   keyword: params.keyword || undefined,
                   resourceStatus: params.resourceStatus,
-                  dbTypes: DATA_SOURCE_CATEGORIES.find((item) => item.key === params.category)?.dbTypes,
+                  dbTypes: sourceCategories.find((item) => item.key === params.category)?.dbTypes,
                 }),
                 10000,
                 '物理入湖列表请求超时，请稍后重试',

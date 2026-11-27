@@ -309,7 +309,7 @@ const LogicalCatalogDetail: React.FC = () => {
             disabled={unavailable || !catalogId}
             onClick={() => history.push(`/lake/catalog?catalogId=${encodeURIComponent(catalogId || '')}`)}
           >
-            在目录查看
+            查看数据与联合查询
           </Button>
           <Button
             icon={<EditOutlined />}
