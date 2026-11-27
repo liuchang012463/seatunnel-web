@@ -7,7 +7,6 @@ import {
   EditOutlined,
   EyeOutlined,
   FileOutlined,
-  FileSearchOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -17,6 +16,7 @@ import { Alert, App, Button, Divider, Dropdown, Popconfirm, Space, Table } from 
 import moment from 'moment';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getTaskTableScrollWidth, TASK_TABLE_COLUMN_WIDTHS } from '@/pages/common/components/taskTableLayout';
+import type { TaskSortField, TaskSortOrder } from '@/pages/common/components/TaskSortControls';
 import CatalogText from '@/pages/data-source/components/CatalogText';
 import TaskListEmpty from '@/pages/batch-link-up/components/SyncTaskList/components/TaskListEmpty';
 import TaskNameCell from '@/pages/batch-link-up/components/SyncTaskList/components/TaskNameCell';
@@ -86,9 +86,13 @@ const fetchMatchingPages = async (
 ) => {
   const first = parsePage(await requestPage(1, API_PAGE_SIZE));
   const pageCount = Math.ceil(Math.min(requiredCount, first.total) / API_PAGE_SIZE);
-  const following = await Promise.all(
-    Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) => requestPage(index + 2, API_PAGE_SIZE)),
-  );
+  const following = [];
+  for (let start = 2; start <= pageCount; start += 4) {
+    const group = await Promise.all(
+      Array.from({ length: Math.min(4, pageCount - start + 1) }, (_, index) => requestPage(start + index, API_PAGE_SIZE)),
+    );
+    following.push(...group);
+  }
   return {
     rows: [first, ...following.map(parsePage)].flatMap((page) => page.rows),
     total: first.total,
@@ -109,6 +113,7 @@ const ImportTaskList: React.FC<{
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string>();
   const [filters, setFilters] = useState<Record<string, any>>({});
+  const [sort, setSort] = useState<{ field: TaskSortField; order: TaskSortOrder }>({ field: 'createTime', order: 'desc' });
   const [pagination, setPagination] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const current = Number(params.get('current'));
@@ -147,22 +152,18 @@ const ImportTaskList: React.FC<{
       status: filters.status || undefined,
       createTimeStart: filters.createTimeStart || undefined,
       createTimeEnd: filters.createTimeEnd || undefined,
-      sortField: 'createTime',
-      sortOrder: 'desc',
+      sortField: sort.field,
+      sortOrder: sort.order,
     };
     try {
       let matchingTasks: UnifiedTask[];
       let matchingTotal: number;
 
       if (taskKind === 'FILE_INGEST') {
-        const fileResult = await fetchMatchingPages(
-          (pageNo, pageSize) => withTimeout(
-            fileIngestTaskApi.page({ ...fileParams, pageNo, pageSize }, { timeout: TASK_LIST_REQUEST_TIMEOUT }),
-            TASK_LIST_REQUEST_TIMEOUT,
-            '任务列表请求超时，请稍后重试',
-          ),
-          requiredCount,
-        );
+        const fileResult = parsePage(await withTimeout(
+          fileIngestTaskApi.page({ ...fileParams, pageNo: pagination.current, pageSize: pagination.pageSize }, { timeout: TASK_LIST_REQUEST_TIMEOUT }),
+          TASK_LIST_REQUEST_TIMEOUT, '任务列表请求超时，请稍后重试',
+        ));
         matchingTasks = fileResult.rows.map((item: any) => ({ ...item, taskKind: 'FILE_INGEST' as const }));
         matchingTotal = fileResult.total;
       } else {
@@ -182,22 +183,30 @@ const ImportTaskList: React.FC<{
             TASK_LIST_REQUEST_TIMEOUT,
             '任务列表请求超时，请稍后重试',
           ),
-          requiredCount,
+          // The existing DMP/SQL endpoint only sorts by descending creation date.
+          filters.id || sort.field === 'name' || sort.order === 'asc' ? Infinity : requiredCount,
         )));
         matchingTasks = offlineResults
           .flatMap((result) => result.rows)
           .map((item: OfflineImportTask) => ({ ...item, taskKind: 'OFFLINE_IMPORT' as const }));
         matchingTotal = offlineResults.reduce((sum, result) => sum + result.total, 0);
+        if (filters.id) {
+          matchingTasks = matchingTasks.filter((task) => String(task.id) === filters.id);
+          matchingTotal = matchingTasks.length;
+        }
+        const direction = sort.order === 'asc' ? 1 : -1;
+        matchingTasks.sort((left, right) => {
+          const compare = sort.field === 'name'
+            ? String(left.name || '').localeCompare(String(right.name || ''), 'zh-CN', { numeric: true })
+            : String(left.createTime || '').localeCompare(String(right.createTime || ''));
+          return direction * compare;
+        });
+        const start = (pagination.current - 1) * pagination.pageSize;
+        matchingTasks = matchingTasks.slice(start, start + pagination.pageSize);
       }
 
       if (seq !== requestSeqRef.current) return;
-      matchingTasks.sort((left, right) => {
-        const leftTime = new Date(left.createTime || 0).getTime();
-        const rightTime = new Date(right.createTime || 0).getTime();
-        return rightTime - leftTime;
-      });
-      const start = (pagination.current - 1) * pagination.pageSize;
-      setTasks(matchingTasks.slice(start, start + pagination.pageSize));
+      setTasks(matchingTasks);
       setTotal(matchingTotal);
       setLoadError(undefined);
     } catch (error: any) {
@@ -211,7 +220,7 @@ const ImportTaskList: React.FC<{
         if (!silent) setLoading(false);
       }
     }
-  }, [filters, pagination.current, pagination.pageSize, taskKind]);
+  }, [filters, pagination.current, pagination.pageSize, taskKind, sort.field, sort.order]);
 
   useEffect(() => {
     void load();
@@ -260,6 +269,7 @@ const ImportTaskList: React.FC<{
   const reset = () => {
     setPagination((previous) => ({ ...previous, current: 1 }));
     setFilters({});
+    setSort({ field: 'createTime', order: 'desc' });
   };
 
   const executeOfflineImport = async (task: OfflineImportTask) => {
@@ -320,8 +330,8 @@ const ImportTaskList: React.FC<{
       history.push(`/sync/file-ingest/import/config/${task.id}`);
       return;
     }
-    if (key === 'log') {
-      openOfflineImportHistory(task.id);
+    if (key === 'definition') {
+      history.push(`/sync/file-ingest/import/config/${encodeURIComponent(task.id)}?view=definition`);
       return;
     }
     if (key === 'delete') {
@@ -339,6 +349,9 @@ const ImportTaskList: React.FC<{
   const columns = useMemo(() => [
     {
       title: '任务名称',
+      key: 'name',
+      sorter: true,
+      sortOrder: sort.field === 'name' ? sort.order === 'asc' ? 'ascend' : 'descend' : undefined,
       dataIndex: 'jobName',
       width: TASK_TABLE_COLUMN_WIDTHS.name,
       fixed: 'left' as const,
@@ -425,6 +438,9 @@ const ImportTaskList: React.FC<{
     },
     {
       title: '创建时间',
+      key: 'createTime',
+      sorter: true,
+      sortOrder: sort.field === 'createTime' ? sort.order === 'asc' ? 'ascend' : 'descend' : undefined,
       dataIndex: 'createTime',
       width: TASK_TABLE_COLUMN_WIDTHS.createTime,
       ellipsis: { showTitle: false },
@@ -523,7 +539,7 @@ const ImportTaskList: React.FC<{
                     label: <span style={{ fontWeight: 500 }}>编辑配置{canManage ? '' : `（${blockedActionMessage}）`}</span>,
                     disabled: !canManage,
                   },
-                  { key: 'log', icon: <FileSearchOutlined />, label: <span style={{ fontWeight: 500 }}>查看日志</span> },
+                  ...(isOnline ? [{ key: 'definition', icon: <EyeOutlined />, label: '查看配置' }] : []),
                   { type: 'divider' },
                   {
                     key: 'delete',
@@ -554,7 +570,7 @@ const ImportTaskList: React.FC<{
         );
       },
     },
-  ], [executingId, goDetail, intl, load, message, modal]);
+  ], [executingId, goDetail, intl, load, message, modal, sort.field, sort.order]);
 
   return (
     <div className="batch-link-up-page sync-task-list">
@@ -566,7 +582,7 @@ const ImportTaskList: React.FC<{
               onSearch={search}
               onReset={reset}
               fileMode
-              hideAdvancedFilters
+              showConnectionFilters={false}
               forceChineseLabels
               showTableFilters={false}
               createAction={(
@@ -594,6 +610,14 @@ const ImportTaskList: React.FC<{
             columns={columns as any}
             dataSource={tasks}
             loading={loading}
+            onChange={(_page, _filters, sorter) => {
+              const active = Array.isArray(sorter) ? sorter[0] : sorter;
+              setSort(active?.order ? {
+                field: active.columnKey === 'name' ? 'name' : 'createTime',
+                order: active.order === 'ascend' ? 'asc' : 'desc',
+              } : { field: 'createTime', order: 'desc' });
+              setPagination((previous) => ({ ...previous, current: 1 }));
+            }}
             pagination={false}
             tableLayout="fixed"
             scroll={{ x: getTaskTableScrollWidth(columns) }}

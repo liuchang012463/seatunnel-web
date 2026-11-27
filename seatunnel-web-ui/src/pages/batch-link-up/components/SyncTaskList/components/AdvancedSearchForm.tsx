@@ -26,6 +26,7 @@ interface AdvancedSearchFormProps {
   sinkOptions?: TaskFilterOption[];
   showTableFilters?: boolean;
   hideAdvancedFilters?: boolean;
+  showConnectionFilters?: boolean;
   forceChineseLabels?: boolean;
 }
 
@@ -52,6 +53,7 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
   sinkOptions,
   showTableFilters = !fileMode,
   hideAdvancedFilters = false,
+  showConnectionFilters = true,
   forceChineseLabels = false,
 }) => {
   const intl = useIntl();
@@ -337,7 +339,7 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
               </Form.Item>
             </Col>
 
-            <Col xs={24} md={12} xl={7}>
+            {showConnectionFilters && <><Col xs={24} md={12} xl={7}>
               <Form.Item
                 {...commonFormItemProps}
                 name="sourceType"
@@ -381,7 +383,7 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
               </Form.Item>
             </Col>
 
-            <Col xs={24} md={12} xl={4} />
+            <Col xs={24} md={12} xl={4} /></>}
 
             {showTableFilters && (
               <>

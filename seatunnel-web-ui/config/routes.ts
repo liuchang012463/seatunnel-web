@@ -80,7 +80,6 @@ const hiddenRoutes = [
   ['/sync/file-ingest/select', './file-ingest/select', '/sync/file-ingest'],
   ['/sync/file-ingest/import/create', './file-ingest/import/create', '/sync/file-ingest'],
   ['/sync/file-ingest/import/config/:id', './file-ingest/import/config', '/sync/file-ingest'],
-  ['/sync/file-ingest/import/detail/:id', './file-ingest/import/detail', '/sync/file-ingest'],
   ['/sync/file-ingest/:id/detail', './file-ingest/detail', '/sync/file-ingest'],
   ['/sync/file-ingest/:id/config/single', './file-ingest/config/single', '/sync/file-ingest'],
   ['/sync/file-transfer/:id/detail', './file-transfer/detail', '/sync/file-transfer'],

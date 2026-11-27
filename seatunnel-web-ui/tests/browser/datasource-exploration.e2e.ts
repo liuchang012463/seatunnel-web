@@ -186,7 +186,7 @@ test('文件同步和达梦导入内联新建去向后按目标端重新选中',
     await page.setViewportSize({ width: flow.width, height: flow.height });
     await page.goto(flow.path);
     await page.getByRole('textbox', { name: '任务名称' }).fill('内联创建验收');
-    await page.getByRole('button', { name: /^下一步.*引擎/ }).click();
+    await page.getByRole('button', { name: /^下一步.*(?:引擎|文件与去向)/ }).click();
     await page.getByRole('combobox', { name: /数据源名称/ }).click();
     await page.getByRole('button', { name: flow.create }).click();
     const dialog = page.getByRole('dialog', { name: /新增数据源/ });
@@ -229,7 +229,7 @@ test('历史数据包保留 PostgreSQL 去向并可查询和切换 Schema', asyn
   await page.route('**/api/v1/data-source/catalog/tables/941?*', (route) =>
     route.fulfill({ json: { code: 0, data: [{ value: 'orders', label: 'orders' }] } }));
   await page.goto('/sync/file-ingest/import/config/940002');
-  await page.locator('.react-flow__node[data-id="sink"]').click();
+  await expect(page.getByRole('region', { name: '去向配置' })).toBeVisible();
   const schema = page.getByRole('combobox', { name: /^Schema/ });
   await expect(schema).toBeEnabled();
   await expect(page.locator('.ant-select-selection-item').getByText('历史 PG 去向', { exact: true })).toBeVisible();

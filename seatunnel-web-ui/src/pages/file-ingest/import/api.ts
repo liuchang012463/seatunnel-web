@@ -6,8 +6,6 @@ const OFFLINE_IMPORT_API_PREFIX = '/api/v1/offline-import-tasks';
 /** DMP/SQL types plus the encrypted single-table package import. */
 export type OfflineImportTypeCode = 'KINGBASE_DMP' | 'DAMENG_DMP' | 'KINGBASE_SQL' | 'DAMENG_SQL' | 'DATAPACK';
 
-export type OfflineImportCategory = 'DMP' | 'SQL' | 'DATAPACK';
-
 export interface OfflineDatapackFieldMapping {
   sourceField: string;
   targetField: string;
