@@ -34,6 +34,10 @@ const UnifiedLoginPage: React.FC = () => {
   const [form] = Form.useForm<LoginValues>();
 
   useEffect(() => {
+    document.title = `登录${APP_BRAND_NAME}`;
+  }, []);
+
+  useEffect(() => {
     if (initialState?.currentUser?.userid && initialState.authenticationMode !== 'DEV_BYPASS') {
       history.replace('/bi');
       return;

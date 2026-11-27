@@ -6,11 +6,10 @@ module.exports = {
   ],
   theme: {
     extend: {
-      // The design tokens are px-based while the root font-size is 14px, so the default
-      // rem-based scale rendered 10.5px/12.25px. Pin the common steps to the token sizes.
+      // 桌面正文和辅助文案最低 14px。使用像素令牌避免 14px 根字号缩小文字。
       fontSize: {
-        xs: ["12px", "18px"],
-        sm: ["13px", "20px"],
+        xs: ["14px", "20px"],
+        sm: ["14px", "20px"],
         base: ["14px", "22px"],
         lg: ["16px", "24px"],
         xl: ["20px", "28px"],

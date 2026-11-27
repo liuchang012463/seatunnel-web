@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { resolveDocumentTitle, SITE_NAME } from '../utils/documentTitle';
+import { APP_BRAND_NAME } from '../config/brand';
+import { resolveDocumentTitle } from '../utils/documentTitle';
 
 const normalize = () => {
   if (typeof document === 'undefined') {
@@ -8,9 +9,9 @@ const normalize = () => {
 
   // Umi may reset the title to the site default after a nested route mounts. Restore the
   // route-derived title, but never override a page-specific one (for example the 404 page).
-  if (!document.title || document.title === SITE_NAME) {
+  if (!document.title || document.title === APP_BRAND_NAME) {
     const title = resolveDocumentTitle(window.location.pathname);
-    if (title !== SITE_NAME) {
+    if (title !== APP_BRAND_NAME) {
       document.title = title;
     }
   }

@@ -21,6 +21,13 @@
   background: var(--st-color-bg-page, #03182a);
 }
 
+.alarm-page__views {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
 .alarm-page__content {
   flex: 1;
   min-height: 0;
@@ -197,9 +204,18 @@
   background: var(--st-color-hover) !important;
 }
 
+.alarm-record-view,
+.alarm-record-layout {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+}
+
 .alarm-record-table-shell {
   display: flex;
-  height: max(240px, calc(100vh - 330px));
+  flex: 1;
+  min-height: 0;
   flex-direction: column;
   background: var(--alarm-surface);
   border: 1px solid var(--alarm-border-subtle);
@@ -236,6 +252,7 @@
 // }
 
 .alarm-page__sticky {
+  flex: 0 0 auto;
   padding: 12px;
   background: var(--alarm-surface);
   border: 1px solid var(--alarm-border-subtle);

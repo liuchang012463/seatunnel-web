@@ -103,7 +103,7 @@ const TransformNode: FC<NodeProps<TransformNodeData>> = ({ data, selected }) => 
       top: "50%",
       transform: "translateY(-50%)",
       background: theme.dot,
-      border: "3px solid var(--st-color-bg-panel)",
+      border: "3px solid #fff",
       boxShadow: hovered ? `0 0 0 4px ${theme.dotShadow}` : "none",
       transition: "all 0.18s cubic-bezier(0.22, 1, 0.36, 1)",
       opacity: hovered ? 1 : 0.92,

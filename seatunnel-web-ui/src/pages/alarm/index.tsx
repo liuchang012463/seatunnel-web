@@ -81,7 +81,7 @@ const AlarmPage: React.FC = () => {
           animate="visible"
           variants={PAGE_ANIMATION.sectionStagger}
         >
-          <motion.div variants={PAGE_ANIMATION.fadeUp}>
+          <motion.div className="alarm-page__views" variants={PAGE_ANIMATION.fadeUp}>
             <div className="alarm-page__sticky">
               <ScrollableFilter
                 value={activeKey}
@@ -119,7 +119,7 @@ const AlarmPage: React.FC = () => {
                 <div
                   className={
                     activeKey === 'records'
-                      ? 'block'
+                      ? 'alarm-record-view'
                       : 'hidden'
                   }
                 >

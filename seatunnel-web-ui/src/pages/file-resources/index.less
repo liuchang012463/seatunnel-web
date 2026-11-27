@@ -139,11 +139,15 @@
   margin-bottom: 12px;
 }
 
-.file-resources-page__history-table {
+.file-resources-page__history-table,
+.file-resources-page__workspace .file-resource-browser__table {
   display: flex;
   flex: 1 1 0%;
   min-height: 0;
 
+  .ant-pro-table,
+  .ant-pro-card,
+  .ant-pro-card-body,
   .ant-table-wrapper,
   .ant-spin-nested-loading,
   .ant-spin-container {
@@ -378,10 +382,4 @@ html[data-st-theme='light'] {
   flex: 0 0 auto;
   justify-content: flex-end;
   margin: 12px 0 16px;
-}
-
-.file-resources-page__workspace .file-resource-browser__table {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: auto;
 }

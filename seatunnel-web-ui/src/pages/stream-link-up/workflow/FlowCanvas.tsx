@@ -513,7 +513,6 @@ export default function FlowCanvas({
           className="workflow-minimap"
           position="bottom-left"
           style={{ width: 102, height: 72 }}
-          bgColor="var(--st-color-bg-elevated)"
           nodeColor="var(--st-color-line-strong)"
           maskColor="var(--st-color-modal-mask)"
         />

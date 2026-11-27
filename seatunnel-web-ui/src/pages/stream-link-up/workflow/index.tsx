@@ -597,7 +597,7 @@ export default function Workflow({
                             event.dataTransfer.effectAllowed = "move";
                           }}
                         >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-indigo-50 to-indigo-100 text-indigo-600">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color:var(--st-color-bg-elevated)] text-[color:var(--st-color-accent)]">
                             <Braces size={16} />
                           </div>
 
@@ -627,7 +627,7 @@ export default function Workflow({
                             event.dataTransfer.effectAllowed = "move";
                           }}
                         >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-violet-50 to-violet-100 text-violet-600">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color:var(--st-color-bg-elevated)] text-[color:var(--st-color-accent)]">
                             <Database size={16} />
                           </div>
 

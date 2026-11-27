@@ -88,7 +88,7 @@ const SourceNode: FC<NodeProps<SourceNodeData>> = ({ data, selected }) => {
               width: 40,
               height: 40,
               borderRadius: 14,
-              background: "var(--st-color-bg-interactive)",
+              background: "linear-gradient(180deg, #EEF3FF 0%, #E3EBFF 100%)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",

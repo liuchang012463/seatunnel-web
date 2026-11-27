@@ -635,7 +635,7 @@ const RecordTab: React.FC = () => {
   return (
     <div className="alarm-record-layout">
       {/* 顶部说明 */}
-      <div className="mb-5 flex items-center justify-between gap-4">
+      <div className="mb-5 flex shrink-0 items-center justify-between gap-4">
         <div>
           <p className="alarm-record-summary-title m-0 text-sm font-medium">
             共 {total} 条告警记录

@@ -11,7 +11,7 @@ import {
 import { ProTable } from '@ant-design/pro-components';
 import type { ProColumns } from '@ant-design/pro-components';
 import { Alert, Button, Empty, Input, Pagination, Popconfirm, Select, Space, Tag, Typography } from 'antd';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { fetchFileResourcePage } from '../service';
 import type { FileResourceEntry, FileResourceId, FileResourcePagination } from '../types';
 import {
@@ -107,6 +107,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
   const [keyword, setKeyword] = useState('');
   const [resourceTypeFilter, setResourceTypeFilter] = useState<ResourceTypeFilter>('ALL');
   const [resources, setResources] = useState<FileResourceEntry[]>([]);
+  const tableRef = useRef<HTMLDivElement>(null);
   const [pagination, setPagination] = useState<FileResourcePagination>({ pageNo: 1, pageSize, total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -352,7 +353,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
   // 为管理页表头和分页预留空间，滚动表体使用剩余高度，避免挤出分页。
   const tableScroll = compact
     ? { x: 'max-content' }
-    : { x: 'max-content', y: 'calc(100vh - 280px)' };
+    : { x: 'max-content', y: '100%' };
 
   return (
     <div className={`file-resource-browser${compact ? ' file-resource-browser--compact' : ''}`}>
@@ -400,7 +401,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
           action={<Button onClick={reload}>重试</Button>}
         />
       ) : null}
-      <div className="file-resource-browser__table">
+      <div ref={tableRef} className="file-resource-browser__table">
         <ProTable<FileResourceEntry>
           rowKey={fileResourceKey}
           columns={columns}
@@ -426,7 +427,10 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         disabled={loading || (hasActiveFilter ? visibleResources.length : pagination.total) === 0}
         showSizeChanger
         showTotal={(total) => `共 ${total} 项`}
-        onChange={(page, size) => setPagination((current) => ({ ...current, pageNo: page, pageSize: size }))}
+        onChange={(page, size) => {
+          tableRef.current?.querySelector('.ant-table-body')?.scrollTo({ top: 0 });
+          setPagination((current) => ({ ...current, pageNo: page, pageSize: size }));
+        }}
       />
     </div>
   );
