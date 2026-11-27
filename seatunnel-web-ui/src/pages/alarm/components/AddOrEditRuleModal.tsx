@@ -11,7 +11,6 @@ import {
   Switch,
 } from 'antd';
 import {
-  Check,
   ShieldAlert,
   X,
 } from 'lucide-react';
@@ -433,6 +432,12 @@ const AddOrEditRuleModal = forwardRef<
       maskClosable={!confirmLoading}
       keyboard={!confirmLoading}
       destroyOnHidden
+      footer={(
+        <div className="flex items-center justify-end gap-2">
+          <Button onClick={handleClose} disabled={confirmLoading}>取消</Button>
+          <Button type="primary" loading={confirmLoading} onClick={handleSubmit}>保存</Button>
+        </div>
+      )}
       styles={{
         body: {
           padding: 0,
@@ -475,21 +480,6 @@ const AddOrEditRuleModal = forwardRef<
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="primary"
-              size="small"
-              icon={
-                <Check className="h-3.5 w-3.5" />
-              }
-              loading={confirmLoading}
-              onClick={handleSubmit}
-              className="rounded-lg px-4 shadow-none"
-            >
-              <span className="hidden sm:inline">
-                保存
-              </span>
-            </Button>
-
             <button
               type="button"
               aria-label="关闭抽屉"

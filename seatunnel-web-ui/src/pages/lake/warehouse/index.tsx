@@ -247,7 +247,7 @@ const WarehousePage: React.FC = () => {
       return {
         label: '目录待修复',
         tone: 'error' as StatusTone,
-        description: 'Doris 集群已连接，但数据目录投影未就绪，请重新保存连接配置。',
+        description: '集群已连接，但尚无法查看数据目录，请重新保存连接配置。',
       };
     }
     return meta;
@@ -331,11 +331,14 @@ const WarehousePage: React.FC = () => {
                 </div>
                 <div className={`lake-cluster-description lake-cluster-description--${clusterStatus.tone}`}>
                   {clusterStatus.tone === 'success' ? <CheckCircleOutlined /> : <WarningOutlined />}
-                  <span>{status?.message || clusterStatus.description}</span>
+                  <span>{config?.catalogReady === false ? clusterStatus.description : status?.message || clusterStatus.description}</span>
                 </div>
               </div>
             </div>
             <div className="lake-cluster-hero-actions">
+              <Button id="warehouse-config-edit" type="primary" icon={<SettingOutlined />} onClick={openConfig}>
+                编辑连接配置
+              </Button>
               <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>刷新指标</Button>
             </div>
           </section>
@@ -354,7 +357,7 @@ const WarehousePage: React.FC = () => {
               <div className="lake-cluster-notice-icon"><SettingOutlined /></div>
               <div>
                 <strong>Doris 已连接，但数据目录尚未就绪</strong>
-                <p>{config.lastError || '系统数据源投影不存在，请重新保存连接配置以自动修复。'}</p>
+                <p>请重新保存连接配置，恢复数据目录后即可查看库表。</p>
               </div>
               <Button id="warehouse-config-repair" type="primary" onClick={openConfig}>重新保存配置</Button>
             </div>
@@ -413,7 +416,7 @@ const WarehousePage: React.FC = () => {
             <div className="lake-section-heading">
               <div>
                 <h3>主机硬件</h3>
-                <p>将 Doris Home 的 Hardware Info 归纳为可读指标，快速判断 FE 主机资源压力。</p>
+                <p>查看前端节点主机的资源使用情况。</p>
               </div>
               <span className="lake-section-caption"><InfoCircleOutlined /> FE 主机 · {hardwareCheckedAt}</span>
             </div>

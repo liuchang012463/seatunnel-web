@@ -15,6 +15,7 @@ const ClientPageTailwind: React.FC = () => {
     selectedClient,
     confirmLoading,
     metricsLoading,
+    metricsError,
     openAddModal,
     editingClient,
     deleteLoadingId,
@@ -63,6 +64,7 @@ const ClientPageTailwind: React.FC = () => {
                 selectedClientId={selectedClientId}
                 metrics={metrics}
                 metricsLoading={metricsLoading}
+                metricsError={metricsError}
                 onRefresh={loadClientMetrics}
               />
             )}

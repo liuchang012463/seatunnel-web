@@ -1,4 +1,5 @@
 import { useIntl } from '@umijs/max';
+import { Input } from 'antd';
 import { motion } from 'framer-motion';
 import React, { useMemo, useState } from 'react';
 import ChannelTab from './components/ChannelTab';
@@ -16,7 +17,9 @@ const AlarmPage: React.FC = () => {
   const intl = useIntl();
 
   const [activeKey, setActiveKey] =
-    useState<AlarmViewKey>('channels');
+    useState<AlarmViewKey>('records');
+  const [channelKeyword, setChannelKeyword] = useState('');
+  const [ruleKeyword, setRuleKeyword] = useState('');
 
   /**
    * 首次访问时才挂载对应模块。
@@ -25,9 +28,9 @@ const AlarmPage: React.FC = () => {
   const [visited, setVisited] = useState<
     Record<AlarmViewKey, boolean>
   >({
-    channels: true,
+    channels: false,
     rules: false,
-    records: false,
+    records: true,
   });
 
   const navigationOptions = useMemo(
@@ -88,6 +91,26 @@ const AlarmPage: React.FC = () => {
                 options={navigationOptions}
                 onChange={handleViewChange}
               />
+              {activeKey === 'channels' && (
+                <Input
+                  aria-label="搜索告警通道"
+                  placeholder="搜索告警通道"
+                  allowClear
+                  value={channelKeyword}
+                  onChange={(event) => setChannelKeyword(event.target.value)}
+                  className="mt-3 max-w-[360px]"
+                />
+              )}
+              {activeKey === 'rules' && (
+                <Input
+                  aria-label="搜索告警规则"
+                  placeholder="搜索告警规则"
+                  allowClear
+                  value={ruleKeyword}
+                  onChange={(event) => setRuleKeyword(event.target.value)}
+                  className="mt-3 max-w-[360px]"
+                />
+              )}
             </div>
 
             <div className="alarm-page__content mt-4">
@@ -99,7 +122,7 @@ const AlarmPage: React.FC = () => {
                       : 'hidden'
                   }
                 >
-                  <ChannelTab />
+                  <ChannelTab keyword={channelKeyword} />
                 </div>
               )}
 
@@ -111,7 +134,7 @@ const AlarmPage: React.FC = () => {
                       : 'hidden'
                   }
                 >
-                  <RuleTab />
+                  <RuleTab keyword={ruleKeyword} />
                 </div>
               )}
 

@@ -38,7 +38,6 @@ const ClientListPanel: React.FC<Props> = ({
           return (
             <div
               key={client.id}
-              onClick={() => onSelect(client.id)}
               className={[
                 "client-list-panel__item",
                 active ? "is-active" : "",
@@ -46,16 +45,21 @@ const ClientListPanel: React.FC<Props> = ({
                 .filter(Boolean)
                 .join(" ")}
             >
-              <div className="client-list-panel__item-main">
+              <button
+                type="button"
+                aria-pressed={active}
+                className="client-list-panel__item-main"
+                onClick={() => onSelect(client.id)}
+              >
                 <span className="client-list-panel__icon">
                   <LinkOutlined />
                 </span>
 
-                <div className="client-list-panel__meta">
-                  <div className="client-list-panel__name">
+                <span className="client-list-panel__meta">
+                  <span className="client-list-panel__name">
                     {client.clientName || "--"}
-                  </div>
-                  <div className="client-list-panel__remark">
+                  </span>
+                  <span className="client-list-panel__remark">
                     <span
                       className={`client-list-panel__dot ${itemHealth.dot}`}
                     />
@@ -64,18 +68,16 @@ const ClientListPanel: React.FC<Props> = ({
                     ) : (
                       <span className="truncate">暂无备注</span>
                     )}
-                  </div>
-                </div>
-              </div>
+                  </span>
+                </span>
+              </button>
 
-              <div
-                className="client-list-panel__actions"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="client-list-panel__actions">
                 <Tooltip title="编辑">
                   <Button
                     size="small"
                     type="text"
+                    aria-label={`编辑 ${client.clientName || '引接引擎'}`}
                     icon={<EditOutlined />}
                     onClick={() => onEdit(client)}
                   />
@@ -97,6 +99,7 @@ const ClientListPanel: React.FC<Props> = ({
                       size="small"
                       type="text"
                       danger
+                      aria-label={`删除 ${client.clientName || '引接引擎'}`}
                       icon={<DeleteOutlined />}
                       loading={deleting}
                     />

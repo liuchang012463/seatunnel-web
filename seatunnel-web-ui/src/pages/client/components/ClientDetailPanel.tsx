@@ -1,5 +1,5 @@
 import { ApiOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Empty } from "antd";
+import { Alert, Button, Empty } from "antd";
 import { AnimatePresence } from "framer-motion";
 import React, { useMemo } from "react";
 import StatusChip from "@/components/StatusChip";
@@ -11,6 +11,7 @@ interface Props {
   selectedClientId?: number;
   metrics: any;
   metricsLoading: boolean;
+  metricsError?: string;
   onRefresh: (id?: number) => void;
 }
 
@@ -43,6 +44,7 @@ const ClientDetailPanel: React.FC<Props> = ({
   selectedClientId,
   metrics,
   metricsLoading,
+  metricsError,
   onRefresh,
 }) => {
   const healthMeta = useMemo(
@@ -148,10 +150,17 @@ const ClientDetailPanel: React.FC<Props> = ({
           </div>
         </section>
 
-        <ClientMetricsSection
-          metrics={metrics}
-          metricsLoading={metricsLoading}
-        />
+        {metricsError ? (
+          <Alert
+            type="error"
+            showIcon
+            message="运行指标获取失败"
+            description={metricsError}
+            action={<Button onClick={() => onRefresh(selectedClientId)}>重试</Button>}
+          />
+        ) : (
+          <ClientMetricsSection metrics={metrics} metricsLoading={metricsLoading} />
+        )}
       </MotionDiv>
     </AnimatePresence>
   );

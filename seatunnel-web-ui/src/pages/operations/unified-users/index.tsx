@@ -2,7 +2,7 @@ import AdvancedConfig from "@/components/AdvancedConfig";
 import { LockOutlined, ReloadOutlined, SaveOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
-import { Alert, Button, Card, Col, Form, Input, message, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Input, message, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import type { FormProps } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import './index.less';
@@ -27,6 +27,15 @@ type FormValues = Omit<UnifiedAuthConfigPayload, 'enabled' | 'autoProvisionGener
 
 const oidcCredentialFields = ['issuer', 'clientId', 'clientSecret'] satisfies (keyof FormValues)[];
 
+type MappingAction =
+  | { type: 'bind'; identity: UnifiedAuthIdentity; user: UnifiedAuthLocalUser }
+  | { type: 'unbind'; identity: UnifiedAuthIdentity };
+
+const identityName = (identity: UnifiedAuthIdentity) => identity.displayName || identity.email || identity.subject;
+const userRole = (type?: UnifiedAuthLocalUser['userType']) => (
+  type === 'ADMIN_USER' ? '管理员' : type === 'GENERAL_USER' ? '普通用户' : '未记录角色'
+);
+
 const statusTag = (identity: UnifiedAuthIdentity) => {
   if (!identity.localUserId) {
     return <Tag color="gold">待绑定</Tag>;
@@ -50,6 +59,8 @@ const UnifiedUsersPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [binding, setBinding] = useState<number>();
+  const [mappingAction, setMappingAction] = useState<MappingAction>();
+  const [mappingError, setMappingError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -162,41 +173,46 @@ const UnifiedUsersPage: React.FC = () => {
     }
   };
 
-  const bind = async (identity: UnifiedAuthIdentity, localUserId?: number) => {
-    if (!localUserId) {
-      return;
-    }
-    setBinding(identity.identityId);
-    try {
-      await bindUnifiedAuthMapping(identity.identityId, localUserId);
-      message.success('外部身份已绑定');
-      await load();
-    } catch (_error) {
-      message.error('外部身份绑定失败');
-    } finally {
-      setBinding(undefined);
-    }
+  const requestMapping = (action: MappingAction) => {
+    setMappingError('');
+    setMappingAction(action);
   };
 
-  const unbind = async (identity: UnifiedAuthIdentity) => {
+  const confirmMapping = async () => {
+    if (!mappingAction || binding != null) return;
+    const { identity, type } = mappingAction;
     setBinding(identity.identityId);
+    setMappingError('');
     try {
-      await unbindUnifiedAuthMapping(identity.identityId);
-      message.success('外部身份已解除绑定');
-      await load();
-    } catch (_error) {
-      message.error('外部身份解除绑定失败');
+      if (type === 'bind') await bindUnifiedAuthMapping(identity.identityId, mappingAction.user.id);
+      else await unbindUnifiedAuthMapping(identity.identityId);
+    } catch {
+      setMappingError(type === 'bind' ? '绑定失败，请重试。' : '解除绑定失败，请重试。');
+      return;
     } finally {
       setBinding(undefined);
+    }
+    setMappingAction(undefined);
+    message.success(type === 'bind' ? '外部身份已绑定' : '外部身份已解除绑定');
+    try {
+      // 绑定只刷新映射，不覆盖管理员正在填写的 OIDC 或 Ticket 配置。
+      const result = await getUnifiedAuthMappings();
+      setIdentities(result.data || []);
+    } catch {
+      message.error('操作已生效，但列表刷新失败，请点击刷新。');
     }
   };
 
   if (initialState?.currentUser?.access !== 'admin') {
-    return <PageContainer><Alert type="error" showIcon message="此页面仅供管理员使用" /></PageContainer>;
+    return <PageContainer title={false}><Alert type="error" showIcon message="此页面仅供管理员使用" /></PageContainer>;
   }
 
+  const targetAccount = mappingAction?.type === 'bind'
+    ? mappingAction.user.userName
+    : mappingAction?.identity.localUserName || `用户 ${mappingAction?.identity.localUserId}`;
+
   return (
-    <PageContainer>
+    <PageContainer title={false}>
       <Row className="unified-users-page__layout" gutter={16} wrap={false}>
         <Col className="unified-users-page__column" span={11}>
         <Card
@@ -364,50 +380,83 @@ const UnifiedUsersPage: React.FC = () => {
             dataSource={identities}
             pagination={{ pageSize: 6, showSizeChanger: false }}
             size="middle"
-            scroll={{ x: 760 }}
+            tableLayout="fixed"
             columns={[
               {
                 title: '外部身份',
+                width: '28%',
                 dataIndex: 'displayName',
                 render: (_value, identity) => (
                   <Space direction="vertical" size={2}>
-                    <span>{identity.displayName || identity.email || identity.subject}</span>
+                    <span>{identityName(identity)}</span>
                     <Typography.Text type="secondary">{identity.email || identity.issuer}</Typography.Text>
                     <Typography.Text copyable={{ text: identity.subject }}>sub: {identity.subject}</Typography.Text>
                   </Space>
                 ),
               },
-              { title: '角色', width: 100, render: (_value, identity) => statusTag(identity) },
+              { title: '角色', width: '15%', render: (_value, identity) => statusTag(identity) },
               {
                 title: '本地用户',
-                width: 270,
+                width: '34%',
                 render: (_value, identity) => identity.localUserId ? (
-                  <Space>
+                  <Space wrap>
                     <span>{identity.localUserName || `用户 ${identity.localUserId}`}</span>
-                    <Button size="small" danger loading={binding === identity.identityId} onClick={() => void unbind(identity)}>解除绑定</Button>
+                    <Button size="small" danger loading={binding === identity.identityId}
+                      onClick={() => requestMapping({ type: 'unbind', identity })}>解除绑定</Button>
                   </Space>
                 ) : (
                   <Select
-                    aria-label={`绑定 ${identity.displayName || identity.subject}`}
-                    style={{ width: 250 }}
+                    aria-label={`绑定 ${identityName(identity)}`}
+                    style={{ width: '100%' }}
+                    value={null}
                     placeholder="选择本地用户"
                     showSearch
                     optionFilterProp="label"
                     loading={binding === identity.identityId}
-                    onChange={(value: number) => void bind(identity, value)}
+                    onChange={(value: number) => {
+                      const user = users.find((candidate) => candidate.id === value);
+                      if (user) requestMapping({ type: 'bind', identity, user });
+                    }}
                     options={users.map((user) => ({
                       value: user.id,
-                      label: `${user.userName}（${user.userType === 'ADMIN_USER' ? '管理员' : '普通用户'}）`,
+                      label: `${user.userName}（${userRole(user.userType)}）`,
                     }))}
                   />
                 ),
               },
-              { title: '最近验证', dataIndex: 'lastObservedAt', width: 160 },
+              { title: '最近验证', dataIndex: 'lastObservedAt', width: '23%' },
             ]}
           />
         </Card>
         </Col>
       </Row>
+      <Modal
+        title={mappingAction?.type === 'unbind' ? '确认解除绑定' : '确认绑定外部身份'}
+        open={Boolean(mappingAction)}
+        onCancel={() => { if (binding == null) setMappingAction(undefined); }}
+        onOk={() => void confirmMapping()}
+        okText={mappingAction?.type === 'unbind' ? '确认解除绑定' : '确认绑定'}
+        cancelText="取消"
+        confirmLoading={binding != null}
+        maskClosable={false}
+        okButtonProps={{ danger: mappingAction?.type === 'unbind' }}
+        cancelButtonProps={{ disabled: binding != null }}
+      >
+        {mappingAction && (
+          <Space direction="vertical" size={8}>
+            <Typography.Text>外部身份：{identityName(mappingAction.identity)}（{mappingAction.identity.subject}）</Typography.Text>
+            <Typography.Text>
+              本地账号：{targetAccount}（{userRole(mappingAction.type === 'bind' ? mappingAction.user.userType : mappingAction.identity.localUserType)}）
+            </Typography.Text>
+            <Typography.Text type="secondary">
+              {mappingAction.type === 'bind'
+                ? '绑定后，该外部身份将使用此本地账号登录，并获得该账号的角色权限。'
+                : '解除后，该外部身份不能再使用当前本地账号登录。'}
+            </Typography.Text>
+            {mappingError && <Alert type="error" showIcon message={mappingError} />}
+          </Space>
+        )}
+      </Modal>
     </PageContainer>
   );
 };

@@ -1,10 +1,10 @@
 import ZetaIcon from "@/pages/batch-link-up/workflow/sider/icon/ZetaIcon";
 import {
   ApiOutlined,
+  CloudServerOutlined,
   ClusterOutlined,
   DeleteOutlined,
   PlusOutlined,
-  SmileOutlined,
 } from "@ant-design/icons";
 import {
   Button,
@@ -190,7 +190,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
       title={
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[color:var(--st-color-bg-selected)]">
-            <SmileOutlined style={{ color: "var(--st-color-accent)", fontSize: 18 }} />
+            <CloudServerOutlined style={{ color: "var(--st-color-accent)", fontSize: 18 }} />
           </div>
 
           <div>
@@ -198,7 +198,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
               {isEdit ? "编辑数据引接引擎" : "新增数据引接引擎"}
             </div>
             <div className="mt-0.5 text-[14px] text-[color:var(--st-color-text-muted)]">
-              配置数据引接引擎（SeaTunnel Zeta）的 REST 连接信息。
+              设置引擎节点的访问地址与认证信息。
             </div>
           </div>
         </div>
@@ -266,7 +266,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                 label="引擎名称"
                 rules={[{ required: true, message: "请输入引擎名称" }]}
               >
-                <Input placeholder="例如：ZETA-prod-01" style={inputStyle} />
+                <Input placeholder="例如：生产引接节点 01" style={inputStyle} />
               </Form.Item>
             </Col>
 
@@ -333,7 +333,7 @@ const AddClientModal: React.FC<AddClientModalProps> = ({
                         <>
                           <div className="mb-2 flex items-center justify-between">
                             <div className="text-[14px] font-medium text-[color:var(--st-color-text-muted)]">
-                              Master REST 地址
+                              主节点地址
                             </div>
 
                             <button

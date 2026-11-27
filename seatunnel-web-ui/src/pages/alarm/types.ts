@@ -131,7 +131,7 @@ export interface AlarmRecordPage {
 export interface AlarmRecordQuery {
   pageNo: number;
   pageSize: number;
-  jobInstanceId?: number;
+  jobInstanceId?: string | number;
   channelType?: string;
   severity?: string;
   success?: number;

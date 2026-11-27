@@ -147,7 +147,7 @@ export const seatunnelClientApi = {
     msg?: string;
     message?: string;
   }> => {
-    return HttpUtils.get(`${apiPrefix}/${id}/metrics`);
+    return HttpUtils.get(`${apiPrefix}/${id}/metrics`, { skipErrorHandler: true });
   },
 
 

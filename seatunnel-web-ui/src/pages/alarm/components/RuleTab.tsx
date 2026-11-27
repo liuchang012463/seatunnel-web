@@ -11,10 +11,8 @@ import {
   Modal,
   Spin,
   Switch,
-  Tooltip,
 } from 'antd';
 import {
-  ArrowRight,
   BellRing,
   Clock3,
   ShieldAlert,
@@ -27,7 +25,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { SEVERITY_CONFIG } from '../constants';
+import { JOB_STATUS_LABELS, SEVERITY_CONFIG } from '../constants';
 import {
   deleteRule,
   fetchAllJobDefinitions,
@@ -270,6 +268,7 @@ const RuleTab: React.FC<RuleTabProps> = ({
         rule.description,
         rule.severity,
         rule.triggerStatuses,
+        ...parseStringList(rule.triggerStatuses).map((status) => JOB_STATUS_LABELS[status]),
         ...targetJobNames,
         ...channelNames,
       ]
@@ -622,7 +621,7 @@ const RuleTab: React.FC<RuleTabProps> = ({
                               key={status}
                               className="alarm-card__status"
                             >
-                              {status}
+                              {JOB_STATUS_LABELS[status] || '未知状态'}
                             </span>
                           ))}
 
@@ -735,18 +734,6 @@ const RuleTab: React.FC<RuleTabProps> = ({
                               '删除',
                           })}
                         </Button>
-
-                        <Tooltip title="查看详情">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleEdit(rule)
-                            }
-                            className="alarm-card__detail ml-1"
-                          >
-                            <ArrowRight className="h-4 w-4" />
-                          </button>
-                        </Tooltip>
                       </div>
                     </div>
                   </div>

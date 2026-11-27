@@ -48,20 +48,24 @@ export const SEVERITY_OPTIONS = [
  * 用于规则的 triggerStatuses 多选。
  */
 export const JOB_STATUS_OPTIONS = [
-  { label: 'INITIALIZING', value: 'INITIALIZING' },
-  { label: 'CREATED', value: 'CREATED' },
-  { label: 'PENDING', value: 'PENDING' },
-  { label: 'SCHEDULED', value: 'SCHEDULED' },
-  { label: 'RUNNING', value: 'RUNNING' },
-  { label: 'FAILING', value: 'FAILING' },
-  { label: 'FAILED', value: 'FAILED' },
-  { label: 'DOING_SAVEPOINT', value: 'DOING_SAVEPOINT' },
-  { label: 'SAVEPOINT_DONE', value: 'SAVEPOINT_DONE' },
-  { label: 'CANCELING', value: 'CANCELING' },
-  { label: 'CANCELED', value: 'CANCELED' },
-  { label: 'FINISHED', value: 'FINISHED' },
-  { label: 'UNKNOWABLE', value: 'UNKNOWABLE' },
+  { label: '初始化中', value: 'INITIALIZING' },
+  { label: '已创建', value: 'CREATED' },
+  { label: '等待运行', value: 'PENDING' },
+  { label: '等待调度', value: 'SCHEDULED' },
+  { label: '运行中', value: 'RUNNING' },
+  { label: '失败处理中', value: 'FAILING' },
+  { label: '运行失败', value: 'FAILED' },
+  { label: '检查点处理中', value: 'DOING_SAVEPOINT' },
+  { label: '检查点完成', value: 'SAVEPOINT_DONE' },
+  { label: '取消中', value: 'CANCELING' },
+  { label: '已取消', value: 'CANCELED' },
+  { label: '已完成', value: 'FINISHED' },
+  { label: '未知状态', value: 'UNKNOWABLE' },
 ];
+
+export const JOB_STATUS_LABELS: Record<string, string> = Object.fromEntries(
+  JOB_STATUS_OPTIONS.map(({ value, label }) => [value, label]),
+);
 
 /** 任务状态展示配色（用于记录 newStatus 列的 Tag） */
 export const JOB_STATUS_TAG_COLOR: Record<string, string> = {

@@ -195,7 +195,7 @@ const MetadataEngineConfigPage: React.FC = () => {
                     const text = String(value || '').trim();
                     if (!text) return;
                     if (text.includes(':8082') || text.includes('/airflow')) {
-                      throw new Error('禁止使用 Airflow 端点');
+                      throw new Error('请填写 OpenMetadata 服务地址，不要填写工作流调度服务地址');
                     }
                     const normalized = text.endsWith('/') ? text.slice(0, -1) : text;
                     if (!normalized.endsWith('/api')) {
@@ -249,7 +249,7 @@ const MetadataEngineConfigPage: React.FC = () => {
               </Checkbox>
             </Form.Item>
             <Text type="secondary">
-              勾选后，保存会在新 OM 中重新创建 ACTIVE 数据源服务和探查管道；删除中的数据源仍按删除状态清理。轮换 Token 时必须勾选：只保存新 Token 不会更新既有 pipeline 内嵌的旧 Token，会导致 Airflow Unauthorized。
+              勾选后，保存会为仍在使用的数据源重建服务和探查任务，删除中的数据源按原流程清理。更新 Token 时也必须勾选，否则现有探查任务仍会使用旧凭据并无法通过认证。
             </Text>
             <div className="meta-engine-timeout-row">
               <Form.Item

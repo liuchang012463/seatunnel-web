@@ -1,6 +1,8 @@
 import { Form, message } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { seatunnelClientApi } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { seatunnelClientApi, type SeatunnelClientMetrics } from "../api";
+
+type MetricsState = { nodeId: number; loading: boolean; data?: SeatunnelClientMetrics; error?: string };
 
 
 export const useClientPageState = () => {
@@ -11,9 +13,9 @@ export const useClientPageState = () => {
   const [openAddModal, setOpenAddModal] = useState(false);
   const [editingClient, setEditingClient] = useState<any>();
   const [confirmLoading, setConfirmLoading] = useState(false);
-  const [metricsLoading, setMetricsLoading] = useState(false);
   const [deleteLoadingId, setDeleteLoadingId] = useState<number>();
-  const [metrics, setMetrics] = useState<any>();
+  const [metricsState, setMetricsState] = useState<MetricsState>();
+  const metricsRequest = useRef(0);
 
   const selectedClient = useMemo(() => {
     return clients.find((item) => item.id === selectedClientId);
@@ -49,7 +51,6 @@ export const useClientPageState = () => {
 
       if (!records.length) {
         setSelectedClientId(undefined);
-        setMetrics(undefined);
         return records;
       }
 
@@ -68,22 +69,26 @@ export const useClientPageState = () => {
   );
 
   const loadClientMetrics = useCallback(async (id?: number) => {
-    const targetId = id;
-    if (!targetId) {
-      setMetrics(undefined);
+    // Do not let a slow response for the previous node overwrite the active panel.
+    const requestId = ++metricsRequest.current;
+    if (id == null) {
+      setMetricsState(undefined);
       return;
     }
 
-    setMetricsLoading(true);
+    setMetricsState({ nodeId: id, loading: true });
     try {
-      const res = await seatunnelClientApi.metrics(targetId);
-      setMetrics(res?.data || res);
-    } catch (e){
-      // 产生异常都认为client存在问题
-      setMetrics(-1);
-      console.error(e);
-    } finally {
-      setMetricsLoading(false);
+      const res = await seatunnelClientApi.metrics(id);
+      if (res?.code !== 0 || !res.data || !Object.values(res.data).some(Number.isFinite)) {
+        throw new Error("引擎未返回可用指标");
+      }
+      if (requestId === metricsRequest.current) {
+        setMetricsState({ nodeId: id, loading: false, data: res.data });
+      }
+    } catch {
+      if (requestId === metricsRequest.current) {
+        setMetricsState({ nodeId: id, loading: false, error: "暂时无法获取指标，请检查引擎连接后重试。" });
+      }
     }
   }, []);
 
@@ -160,12 +165,10 @@ export const useClientPageState = () => {
   }, []);
 
   useEffect(() => {
-    if (selectedClientId) {
-      loadClientMetrics(selectedClientId);
-    } else {
-      setMetrics(undefined);
-    }
+    void loadClientMetrics(selectedClientId);
+    return () => { metricsRequest.current += 1; };
   }, [selectedClientId, loadClientMetrics]);
+  const currentMetrics = metricsState?.nodeId === selectedClientId ? metricsState : undefined;
 
   return {
     clients,
@@ -178,10 +181,11 @@ export const useClientPageState = () => {
     editingClient,
 
     confirmLoading,
-    metricsLoading,
+    metricsLoading: currentMetrics?.loading ?? (selectedClientId != null),
+    metricsError: currentMetrics?.error,
     deleteLoadingId,
 
-    metrics,
+    metrics: currentMetrics?.data,
     form,
 
     handleOpenCreate,

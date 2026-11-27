@@ -13,7 +13,6 @@ import {
 import type { Rule } from 'antd/es/form';
 import {
   ArrowLeft,
-  Check,
   ChevronRight,
   FlaskConical,
   RadioTower,
@@ -694,6 +693,27 @@ const AddOrEditChannelModal =
           !confirmLoading && !testing
         }
         destroyOnHidden
+        footer={(
+          <div className="flex items-center justify-end gap-2">
+            {showFormStep && (
+              <Button
+                icon={<FlaskConical className="h-4 w-4" />}
+                loading={testing}
+                disabled={confirmLoading}
+                onClick={handleTest}
+                className="mr-auto"
+              >
+                测试
+              </Button>
+            )}
+            <Button onClick={handleClose} disabled={confirmLoading || testing}>取消</Button>
+            {showFormStep && (
+              <Button type="primary" loading={confirmLoading} disabled={testing} onClick={handleSubmit}>
+                保存
+              </Button>
+            )}
+          </div>
+        )}
         styles={{
           body: {
             padding: 0,
@@ -771,41 +791,6 @@ const AddOrEditChannelModal =
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              {showFormStep && (
-                <>
-                  <Button
-                    size="small"
-                    icon={
-                      <FlaskConical className="h-3.5 w-3.5" />
-                    }
-                    loading={testing}
-                    disabled={confirmLoading}
-                    onClick={handleTest}
-                    className="rounded-lg"
-                  >
-                    <span className="hidden sm:inline">
-                      测试
-                    </span>
-                  </Button>
-
-                  <Button
-                    type="primary"
-                    size="small"
-                    icon={
-                      <Check className="h-3.5 w-3.5" />
-                    }
-                    loading={confirmLoading}
-                    disabled={testing}
-                    onClick={handleSubmit}
-                    className="rounded-lg px-4 shadow-none"
-                  >
-                    <span className="hidden sm:inline">
-                      保存
-                    </span>
-                  </Button>
-                </>
-              )}
-
               <button
                 type="button"
                 aria-label="关闭抽屉"

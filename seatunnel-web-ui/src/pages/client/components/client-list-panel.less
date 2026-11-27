@@ -31,7 +31,6 @@
 
 .client-list-panel__item {
   position: relative;
-  padding: 12px;
   border: 1px solid var(--st-color-divider);
   border-radius: var(--st-radius-md, 4px);
   background: var(--st-color-bg-control);
@@ -54,6 +53,7 @@
   }
 
   &:hover .client-list-panel__actions,
+  &:focus-within .client-list-panel__actions,
   &.is-active .client-list-panel__actions {
     opacity: 1;
   }
@@ -61,9 +61,19 @@
 
 .client-list-panel__item-main {
   display: flex;
+  width: 100%;
   align-items: flex-start;
   gap: 10px;
-  padding-right: 56px;
+  padding: 12px 68px 12px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--st-color-focus);
+    outline-offset: -2px;
+  }
 }
 
 .client-list-panel__icon {
@@ -85,6 +95,7 @@
 }
 
 .client-list-panel__name {
+  display: block;
   overflow: hidden;
   color: var(--st-color-text-primary);
   font-size: 14px;

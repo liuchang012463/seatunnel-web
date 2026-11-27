@@ -2,6 +2,7 @@ import { useIntl } from '@umijs/max';
 import {
   Button,
   Empty,
+  Input,
   Pagination,
   Select,
   Table,
@@ -23,6 +24,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { JOB_STATUS_LABELS, SEVERITY_OPTIONS } from '../constants';
 import {
   fetchAlarmRecords,
   fetchChannels,
@@ -39,6 +41,7 @@ interface RecordFilters {
   channelType?: string;
   severity?: string;
   success?: number;
+  jobInstanceId?: string;
 }
 
 interface DisplayStyle {
@@ -72,64 +75,50 @@ const SEVERITY_STYLE_MAP: Record<
  */
 const STATUS_STYLE_MAP: Record<
   string,
-  DisplayStyle
+  Pick<DisplayStyle, 'className'>
 > = {
   CREATED: {
-    label: '已创建',
     className: 'alarm-record-badge--neutral',
   },
   SCHEDULED: {
-    label: '等待调度',
     className: 'alarm-record-badge--info',
   },
   PENDING: {
-    label: '等待运行',
     className: 'alarm-record-badge--warning',
   },
   INITIALIZING: {
-    label: '初始化中',
     className: 'alarm-record-badge--info',
   },
   RUNNING: {
-    label: '运行中',
     className: 'alarm-record-badge--info',
   },
   FINISHED: {
-    label: '已完成',
     className: 'alarm-record-badge--success',
   },
   FAILED: {
-    label: '运行失败',
     className: 'alarm-record-badge--critical',
   },
   FAILING: {
-    label: '失败处理中',
     className: 'alarm-record-badge--critical',
   },
   CANCELED: {
-    label: '已取消',
     className: 'alarm-record-badge--neutral',
   },
   CANCELING: {
-    label: '取消中',
     className: 'alarm-record-badge--warning',
   },
   DOING_SAVEPOINT: {
-    label: '检查点处理中',
     className: 'alarm-record-badge--warning',
   },
   SAVEPOINT_DONE: {
-    label: '检查点完成',
     className: 'alarm-record-badge--success',
   },
   UNKNOWABLE: {
-    label: '未知状态',
     className: 'alarm-record-badge--neutral',
   },
 };
 
-const DEFAULT_STATUS_STYLE: DisplayStyle = {
-  label: '未知状态',
+const DEFAULT_STATUS_STYLE: Pick<DisplayStyle, 'className'> = {
   className: 'alarm-record-badge--neutral',
 };
 
@@ -166,6 +155,11 @@ const RecordTab: React.FC = () => {
    */
   const [appliedFilters, setAppliedFilters] =
     useState<RecordFilters>({});
+  const instanceId = filterValues.jobInstanceId?.trim();
+  const invalidInstanceId = Boolean(instanceId && (
+    !/^[1-9][0-9]{0,18}$/.test(instanceId)
+    || (instanceId.length === 19 && instanceId > '9223372036854775807')
+  ));
 
   /**
    * 查询告警记录。
@@ -183,6 +177,7 @@ const RecordTab: React.FC = () => {
           pageNo: page,
           pageSize: size,
           channelType: filters.channelType,
+          jobInstanceId: filters.jobInstanceId,
           severity: filters.severity,
           success: filters.success,
         });
@@ -266,7 +261,8 @@ const RecordTab: React.FC = () => {
     () =>
       filterValues.channelType != null ||
       filterValues.severity != null ||
-      filterValues.success != null,
+      filterValues.success != null ||
+      Boolean(filterValues.jobInstanceId),
     [filterValues],
   );
 
@@ -277,7 +273,8 @@ const RecordTab: React.FC = () => {
     () =>
       appliedFilters.channelType != null ||
       appliedFilters.severity != null ||
-      appliedFilters.success != null,
+      appliedFilters.success != null ||
+      Boolean(appliedFilters.jobInstanceId),
     [appliedFilters],
   );
 
@@ -285,8 +282,11 @@ const RecordTab: React.FC = () => {
    * 提交筛选。
    */
   const handleFilter = () => {
+    if (invalidInstanceId) return;
     const nextFilters: RecordFilters = {
       ...filterValues,
+      // 保留原字符串，避免任务实例 Long ID 在浏览器中丢失精度。
+      jobInstanceId: instanceId || undefined,
     };
 
     setAppliedFilters(nextFilters);
@@ -416,10 +416,7 @@ const RecordTab: React.FC = () => {
           }
 
           const statusStyle =
-            STATUS_STYLE_MAP[status] || {
-              ...DEFAULT_STATUS_STYLE,
-              label: status,
-            };
+            STATUS_STYLE_MAP[status] || DEFAULT_STATUS_STYLE;
 
           return (
             <span
@@ -431,7 +428,7 @@ const RecordTab: React.FC = () => {
                 statusStyle.className,
               ].join(' ')}
             >
-              {statusStyle.label}
+              {JOB_STATUS_LABELS[status] || '未知状态'}
             </span>
           );
         },
@@ -634,7 +631,58 @@ const RecordTab: React.FC = () => {
 
   return (
     <div className="alarm-record-layout">
-      {/* 顶部说明 */}
+      <div className="mb-4 flex shrink-0 flex-wrap items-start gap-3">
+        <Select
+          aria-label="严重级别"
+          placeholder="严重级别"
+          allowClear
+          className="w-[130px]"
+          value={filterValues.severity}
+          options={SEVERITY_OPTIONS}
+          onChange={(severity) => setFilterValues((prev) => ({ ...prev, severity }))}
+        />
+        <Select
+          aria-label="告警通道"
+          placeholder="告警通道"
+          allowClear
+          className="w-[150px]"
+          value={filterValues.channelType}
+          options={channelTypes.map((value) => ({ value, label: value }))}
+          onChange={(channelType) => setFilterValues((prev) => ({ ...prev, channelType }))}
+        />
+        <Select
+          aria-label="投递状态"
+          placeholder="投递状态"
+          allowClear
+          className="w-[130px]"
+          value={filterValues.success}
+          options={[{ value: 1, label: '投递成功' }, { value: 0, label: '投递失败' }]}
+          onChange={(success) => setFilterValues((prev) => ({ ...prev, success }))}
+        />
+        <div className="w-[200px]">
+          <Input
+            aria-label="任务实例 ID"
+            aria-invalid={invalidInstanceId}
+            aria-describedby={invalidInstanceId ? 'alarm-record-instance-error' : undefined}
+            placeholder="任务实例 ID"
+            allowClear
+            inputMode="numeric"
+            value={filterValues.jobInstanceId}
+            status={invalidInstanceId ? 'error' : undefined}
+            onChange={(event) => setFilterValues((prev) => ({ ...prev, jobInstanceId: event.target.value }))}
+            onPressEnter={handleFilter}
+          />
+          {invalidInstanceId && (
+            <span id="alarm-record-instance-error" className="text-[color:var(--st-color-error)]">
+              请输入有效的任务实例 ID
+            </span>
+          )}
+        </div>
+        <Button type="primary" onClick={handleFilter} disabled={invalidInstanceId} loading={loading}>筛选</Button>
+        <Button icon={<RotateCcw className="h-4 w-4" />} onClick={handleReset}
+          disabled={!hasFilterValues && !hasAppliedFilters}>重置</Button>
+      </div>
+
       <div className="mb-5 flex shrink-0 items-center justify-between gap-4">
         <div>
           <p className="alarm-record-summary-title m-0 text-sm font-medium">

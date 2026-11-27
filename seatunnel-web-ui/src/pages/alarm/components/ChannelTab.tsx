@@ -13,9 +13,8 @@ import {
   Modal,
   Spin,
   Switch,
-  Tooltip,
 } from 'antd';
-import { ArrowRight, RadioTower } from 'lucide-react';
+import { RadioTower } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteChannel,
@@ -317,16 +316,6 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
                       >
                         删除
                       </Button>
-
-                      <Tooltip title="查看详情">
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(channel)}
-                          className="alarm-card__detail"
-                        >
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
                     </div>
                   </div>
                 </div>
