@@ -540,10 +540,10 @@ test('explains blocked file-transfer connections and tests them from the same st
     const next = page.getByRole('button', { name: '进入同步配置' });
     await next.click();
     const testAll = page.getByRole('button', { name: '一键测试全部连接' });
-    await expect(testAll).toBeDisabled();
-    await page.getByRole('combobox', { name: '数据源名称' }).click();
-    await page.getByText('验收文件去向', { exact: true }).last().click();
+    await expect(page.getByRole('alert').filter({ hasText: '请先通过连接测试' })).toBeVisible();
+    await expect.poll(() => checked.filter((req) => req.triggerMode === 'AUTO').length).toBeGreaterThan(0);
     await expect(testAll).toBeEnabled();
+    await expect(testAll).not.toHaveClass(/ant-btn-loading/);
     await testAll.click();
     await expect(testAll).toBeHidden();
     await next.click();
