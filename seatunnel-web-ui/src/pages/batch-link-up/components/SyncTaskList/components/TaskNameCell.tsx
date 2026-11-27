@@ -5,12 +5,11 @@ import CatalogText from '@/pages/data-source/components/CatalogText';
 interface TaskNameCellProps {
   name: string;
   id: string | number;
-  engineJobId?: string | number;
   onCopy?: () => void;
   onOpen?: () => void;
 }
 
-export default function TaskNameCell({ name, id, engineJobId, onCopy, onOpen }: TaskNameCellProps) {
+export default function TaskNameCell({ name, id, onCopy, onOpen }: TaskNameCellProps) {
   return (
     <div className="sync-task-name-cell">
       <CatalogText className="sync-task-name-cell__title" text={name} onClick={onOpen} />
@@ -32,9 +31,6 @@ export default function TaskNameCell({ name, id, engineJobId, onCopy, onOpen }: 
           </Tooltip>
         )}
       </div>
-      {engineJobId != null && (
-        <CatalogText className="sync-task-name-cell__engine-id" text={`引擎 Job ID：${engineJobId}`} />
-      )}
     </div>
   );
 }

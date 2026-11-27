@@ -173,7 +173,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
       {
         title: intl.formatMessage({
           id: 'pages.job.table.col.name',
-          defaultMessage: '链路名称/ID',
+          defaultMessage: '任务名称',
         }),
         dataIndex: 'jobName',
         width: TASK_TABLE_COLUMN_WIDTHS.name,
@@ -185,7 +185,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
           <TaskNameCell
             name={record.jobName || '-'}
             id={record.id}
-            engineJobId={record.engineJobId || '-'}
+
             onCopy={() => void copyId(record.id)}
           />
         ),
@@ -193,7 +193,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
       {
         title: intl.formatMessage({
           id: 'pages.job.table.col.status',
-          defaultMessage: '健康状态',
+          defaultMessage: '运行状态',
         }),
         dataIndex: 'lastJobStatus',
         width: TASK_TABLE_COLUMN_WIDTHS.status,
@@ -225,7 +225,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
       {
         title: intl.formatMessage({
           id: 'pages.job.table.col.schedule',
-          defaultMessage: '链路动态调度',
+          defaultMessage: '调度计划',
         }),
         key: 'schedule',
         width: TASK_TABLE_COLUMN_WIDTHS.schedule,
@@ -266,7 +266,7 @@ const FileTaskList: React.FC<FileTaskListProps> = ({
         width: TASK_TABLE_COLUMN_WIDTHS.action,
         fixed: 'right',
         render: (_value: unknown, record: any) => (
-          <ActionColumn record={record} cbk={() => void fetchTaskList()} goDetail={goDetail} />
+          <ActionColumn taskKind="文件导入" record={record} cbk={() => void fetchTaskList()} goDetail={goDetail} />
         ),
       },
     ],

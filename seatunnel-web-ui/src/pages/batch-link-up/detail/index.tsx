@@ -125,8 +125,8 @@ const DetailPage = () => {
     : STEP_THEME.client.dotInactive;
 
   const nextText = (() => {
-    if (isBaseStep) return "下一步：引接链路配置";
-    return "进入逻辑关系配置";
+    if (isBaseStep) return "下一步：连接与引擎";
+    return "进入同步配置";
   })();
 
   // 底部不再展示「确认客户端链接关系后…」等解释性小字
@@ -223,7 +223,7 @@ const DetailPage = () => {
               >
                 2
               </span>
-              引接链路配置
+              连接与引擎
             </button>
           </div>
         </div>

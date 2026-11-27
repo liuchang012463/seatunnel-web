@@ -21,6 +21,19 @@ import CountUp from "react-countup";
 import TaskStatus from "./TaskStatus";
 import { ST_CHART_ACCENT, ST_CHART_ACCENT_STRONG } from "@/utils/echarts-theme-st";
 
+const SYNC_MODE_LABELS: Record<string, string> = {
+  GUIDE_SINGLE: "单表全量",
+  GUIDE_SINGLE_INCREMENTAL: "单表增量",
+  GUIDE_MULTI: "多表同步",
+  SCRIPT: "自定义脚本",
+  STREAMING: "实时同步",
+};
+const TABLE_STATUS_LABELS: Record<string, string> = {
+  NORMAL: "正常",
+  LAGGING: "滞后",
+  IDLE: "空闲",
+};
+
 type RealtimeGrafanaLightModalRef = {
   onOpen: (visible: boolean, record?: Partial<JobInstanceVO>) => void;
 };
@@ -264,7 +277,7 @@ const RealtimeGrafanaLightModal = forwardRef<
       Date.parse(instance.endTime || "") - Date.parse(instance.startTime || instance.submitTime || "");
 
     return {
-      jobName: instance.jobName || "实时任务 (Streaming Job)",
+      jobName: instance.jobName || "实时任务",
       jobInstanceId: instance.id || current.jobInstanceId || "-",
       engineJobId: instance.engineJobId || current.engineJobId || "-",
       clientId: instance.clientId || current.clientId || "-",
@@ -290,7 +303,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
       source: instance.sourceTable || instance.sourceType || "-",
       sink: instance.sinkTable || instance.sinkType || "-",
-      syncMode: instance.definitionMode || instance.jobType || "STREAMING",
+      syncMode: SYNC_MODE_LABELS[instance.definitionMode || instance.jobType || "STREAMING"] || "实时同步",
       runningDuration: calcRunningDuration(
         instance.startTime,
         instance.endTime
@@ -308,12 +321,12 @@ const RealtimeGrafanaLightModal = forwardRef<
       xAxis,
       series: [
         {
-          name: "读取 QPS (Read QPS)",
+          name: "读取 QPS",
           color: ST_CHART_ACCENT,
           data: trends.map((item) => toNumber(item.readQps)),
         },
         {
-          name: "写入 QPS (Write QPS)",
+          name: "写入 QPS",
           color: ST_CHART_ACCENT_STRONG,
           dashed: true,
           data: trends.map((item) => toNumber(item.writeQps)),
@@ -330,16 +343,16 @@ const RealtimeGrafanaLightModal = forwardRef<
     );
 
     return buildLightLineOption({
-      unit: "行 (rows)",
+      unit: "行",
       xAxis,
       series: [
         {
-          name: "读取行数 (Read Rows)",
+          name: "读取行数",
           color: ST_CHART_ACCENT,
           data: trends.map((item) => toNumber(item.readRowCount)),
         },
         {
-          name: "写入行数 (Write Rows)",
+          name: "写入行数",
           color: ST_CHART_ACCENT_STRONG,
           dashed: true,
           data: trends.map((item) => toNumber(item.writeRowCount)),
@@ -384,10 +397,10 @@ const RealtimeGrafanaLightModal = forwardRef<
               </div>
 
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-[var(--st-color-text-secondary)]">
-                <span>实例 (Instance)：{viewData.jobInstanceId}</span>
-                <span>引擎 (Engine)：{viewData.engineJobId}</span>
-                <span>模式 (Mode)：{viewData.syncMode}</span>
-                <span>开始时间 (Start)：{viewData.startTime}</span>
+                <span>实例：{viewData.jobInstanceId}</span>
+                <span>引擎任务 ID：{viewData.engineJobId}</span>
+                <span>模式：{viewData.syncMode}</span>
+                <span>开始时间：{viewData.startTime}</span>
               </div>
             </div>
           </div>
@@ -448,9 +461,9 @@ const RealtimeGrafanaLightModal = forwardRef<
             <div className="grid grid-cols-12 gap-4">
               <LightStatPanel
                 className="col-span-12 md:col-span-6 xl:col-span-3"
-                title="读取行数 (Read Rows)"
+                title="读取行数"
                 value={viewData.readRows}
-                unit="行 (rows)"
+                unit="行"
                 icon={<Activity className="h-4 w-4" />}
                 secondaryLabel="累计读取数据量"
                 secondaryValue={formatMetric(viewData.readMegabytes, "MB")}
@@ -458,9 +471,9 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightStatPanel
                 className="col-span-12 md:col-span-6 xl:col-span-3"
-                title="写入行数 (Write Rows)"
+                title="写入行数"
                 value={viewData.writeRows}
-                unit="行 (rows)"
+                unit="行"
                 icon={<Zap className="h-4 w-4" />}
                 secondaryLabel="累计写入数据量"
                 secondaryValue={formatMetric(viewData.writeMegabytes, "MB")}
@@ -468,7 +481,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightStatPanel
                 className="col-span-12 md:col-span-6 xl:col-span-3"
-                title="读取 QPS (Read QPS)"
+                title="读取 QPS"
                 value={viewData.readQps}
                 unit="行/秒 (rows/s)"
                 icon={<Gauge className="h-4 w-4" />}
@@ -478,7 +491,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightStatPanel
                 className="col-span-12 md:col-span-6 xl:col-span-3"
-                title="写入 QPS (Write QPS)"
+                title="写入 QPS"
                 value={viewData.writeQps}
                 unit="行/秒 (rows/s)"
                 icon={<Clock3 className="h-4 w-4" />}
@@ -488,7 +501,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightPanel
                 className="col-span-12 xl:col-span-8"
-                title="吞吐量 (Throughput)"
+                title="吞吐量"
                 description="读取 QPS / 写入 QPS (Read QPS / Write QPS)"
               >
                 <ChartOrEmpty hasData={trends.length > 0}>
@@ -504,24 +517,24 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightPanel
                 className="col-span-12 xl:col-span-4"
-                title="任务概览 (Job Summary)"
-                description="当前运行状态 (Current runtime status)"
+                title="任务概览"
+                description="当前运行状态"
               >
                 <div className="grid h-[330px] grid-cols-2 gap-3">
                   <MiniInfo
-                    label="表数量 (Tables)"
+                    label="表数量"
                     value={viewData.tableCount}
                   />
                   <MiniInfo
-                    label="Pipeline 数 (Pipelines)"
+                    label="流水线数量"
                     value={viewData.pipelineCount}
                   />
                   <MiniInfo
-                    label="队列大小 (Queue Size)"
+                    label="队列大小"
                     value={formatNumber(viewData.queueSize)}
                   />
                   <MiniInfo
-                    label="运行时长 (Duration)"
+                    label="运行时长"
                     value={viewData.runningDuration}
                   />
                   <MiniInfo
@@ -529,7 +542,7 @@ const RealtimeGrafanaLightModal = forwardRef<
                     value={viewData.clientId}
                   />
                   <MiniInfo
-                    label="最近采集时间 (Last Collect)"
+                    label="最近采集时间"
                     value={viewData.lastCollectTime}
                   />
                 </div>
@@ -537,7 +550,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightPanel
                 className="col-span-12 xl:col-span-8"
-                title="行数 (Rows)"
+                title="行数"
                 description="读取行数 / 写入行数 (Read Rows / Write Rows)"
               >
                 <ChartOrEmpty hasData={trends.length > 0}>
@@ -553,7 +566,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightPanel
                 className="col-span-12 xl:col-span-4"
-                title="最大行差 (Top Row Diff)"
+                title="最大行差"
                 description="按表统计读取行数 - 写入行数 (Read rows - Write rows by table)"
               >
                 <ChartOrEmpty hasData={tableMetrics.length > 0}>
@@ -569,25 +582,25 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               {/* <LightPanel
                 className="col-span-12 xl:col-span-5"
-                title="基本信息 (Basic Info)"
+                title="基本信息"
                 description="来源 / 去向 (Source / Sink)"
               >
                 <div className="grid gap-3 text-base">
                   <BasicRow
-                    label="来源 (Source)"
+                    label="来源"
                     value={viewData.source}
                   />
-                  <BasicRow label="去向 (Sink)" value={viewData.sink} />
+                  <BasicRow label="去向" value={viewData.sink} />
                   <BasicRow
-                    label="同步模式 (Sync Mode)"
+                    label="同步模式"
                     value={viewData.syncMode}
                   />
                   <BasicRow
-                    label="引擎任务 ID (Engine Job ID)"
+                    label="引擎任务 ID"
                     value={viewData.engineJobId}
                   />
                   <BasicRow
-                    label="任务状态 (Job Status)"
+                    label="任务状态"
                     value={viewData.status}
                   />
                 </div>
@@ -595,7 +608,7 @@ const RealtimeGrafanaLightModal = forwardRef<
 
               <LightPanel
                 className="col-span-12 xl:col-span-12"
-                title="表级指标 (Table Metrics)"
+                title="表级指标"
                 description="表级读写进度 (Table level read/write progress)"
               >
                 <TableMetricsView rows={tableMetrics} />
@@ -747,7 +760,7 @@ const TableMetricsView: React.FC<{
         { title: "行差", key: "rowDiff", align: "right", render: (_, item) => formatNumber(calcRowDiff(item)) },
         { title: "读取 QPS", dataIndex: "readQps", align: "right", render: (value) => formatMetric(value) },
         { title: "写入 QPS", dataIndex: "writeQps", align: "right", render: (value) => formatMetric(value) },
-        { title: "状态", dataIndex: "status", align: "right", render: (status) => status ? <Tag>{status}</Tag> : "—" },
+        { title: "状态", dataIndex: "status", align: "right", render: (status) => status ? <Tag>{TABLE_STATUS_LABELS[String(status)] || "未知"}</Tag> : "—" },
       ]}
     />
   );
@@ -775,7 +788,7 @@ const buildRowDiffBarOption = (rows: JobTableMetricsVO[]) => {
           return "";
         }
 
-        return `${item.name}<br/>行差 (Row Diff)：${formatNumber(item.value)}`;
+        return `${item.name}<br/>行差：${formatNumber(item.value)}`;
       },
     },
     xAxis: {
@@ -806,7 +819,7 @@ const buildRowDiffBarOption = (rows: JobTableMetricsVO[]) => {
     },
     series: [
       {
-        name: "行差 (Row Diff)",
+        name: "行差",
         type: "bar",
         data: values,
         barWidth: 12,

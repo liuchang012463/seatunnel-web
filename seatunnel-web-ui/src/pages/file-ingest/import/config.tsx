@@ -953,7 +953,7 @@ const OfflineImportConfigPage: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                  {isDatapack ? '逻辑关系配置（离线数据包单表导入）' : '逻辑关系配置（SQL/DMP 导入任务）'}
+                  导入配置
                 </div>
                 <div className="mt-1 truncate text-[14px] text-slate-500">{task.name} · 任务 ID：{task.id}</div>
               </div>

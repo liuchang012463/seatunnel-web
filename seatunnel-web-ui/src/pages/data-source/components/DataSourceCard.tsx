@@ -90,7 +90,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
               ? (assetStatus.color === 'default' ? 'neutral' : assetStatus.color)
               : profileStatus.tone}
             label={assetStatus ? assetStatus.label : profileStatus.text}
-            detail={assetStatus ? 'OpenMetadata 元数据同步状态' : profileStatus.detail}
+            detail={assetStatus ? '元数据同步状态' : profileStatus.detail}
           />
         </div>
 

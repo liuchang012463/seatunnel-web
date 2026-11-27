@@ -115,11 +115,11 @@ const STATUS_STYLE_MAP: Record<
     className: 'alarm-record-badge--warning',
   },
   DOING_SAVEPOINT: {
-    label: '保存点处理中',
+    label: '检查点处理中',
     className: 'alarm-record-badge--warning',
   },
   SAVEPOINT_DONE: {
-    label: '保存点完成',
+    label: '检查点完成',
     className: 'alarm-record-badge--success',
   },
   UNKNOWABLE: {

@@ -30,7 +30,7 @@ export default function useDetailPage() {
   const [loadError, setLoadError] = useState<string>();
   const [sourceType, setSourceType] = useState<SourceTargetType>(defaultSourceType);
   const [targetType, setTargetType] = useState<SourceTargetType>(defaultTargetType);
-  // 支持 ?step=client：从逻辑关系配置「返回上一步」时回到引接链路配置
+  // 支持 ?step=client：从同步配置「返回上一步」时回到连接与引擎
   const [activeStep, setActiveStep] = useState<StepKey>(() =>
     readStepFromSearch(location.search),
   );

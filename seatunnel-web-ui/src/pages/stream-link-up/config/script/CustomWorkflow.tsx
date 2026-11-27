@@ -222,7 +222,7 @@ export default function CustomWorkflow({
                           <CodeBlockWithCopy
                             content={previewContent}
                             height={670}
-                            title="HOCON Preview"
+                            title="脚本预览（高级）"
                             onClose={() => setPreviewOpen(false)}
                           />
                         </div>

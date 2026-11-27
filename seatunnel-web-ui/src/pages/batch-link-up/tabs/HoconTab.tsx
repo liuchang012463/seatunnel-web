@@ -15,7 +15,7 @@ const HoconTab: React.FC<any> = ({ config = "" }) => {
           <CodeBlockWithCopy
             content={config}
             height={670}
-            title="HOCON Preview"
+            title="脚本预览（高级）"
           />
         </div>
       </div>

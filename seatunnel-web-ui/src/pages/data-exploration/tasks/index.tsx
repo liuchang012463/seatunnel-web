@@ -93,9 +93,9 @@ function explorationErrorText(status?: DataSourceMetadataStatus['exploration']) 
   const code = status?.lastError;
   if (!code) return '指标统计任务执行失败，请查看运行记录。';
   const labels: Record<string, string> = {
-    OM_SERVICE_SYNC_ERROR: 'OpenMetadata 指标统计管道同步失败（常见于网络超时）',
-    OM_PIPELINE_TRIGGER_ERROR: 'OpenMetadata 指标统计管道触发失败',
-    OM_PIPELINE_STATUS_ERROR: '无法同步 OpenMetadata 指标统计状态',
+    OM_SERVICE_SYNC_ERROR: '元数据引擎 指标统计管道同步失败（常见于网络超时）',
+    OM_PIPELINE_TRIGGER_ERROR: '元数据引擎 指标统计管道触发失败',
+    OM_PIPELINE_STATUS_ERROR: '无法同步 元数据引擎 指标统计状态',
     PIPELINE_EXECUTION_ERROR: '指标统计管道执行失败',
   };
   return labels[code] || `指标统计任务执行失败（${code}）`;
@@ -346,7 +346,7 @@ const DataExplorationTasksPage: React.FC = () => {
             setExplorationFeedback({
               type: 'success',
               message: `${trackingExploration.name} 指标统计已完成`,
-            description: '指标统计结果已写入 OpenMetadata，可前往结果页查看。',
+            description: '指标统计结果已写入 元数据引擎，可前往结果页查看。',
             });
             setTrackingExploration(undefined);
             void load();
@@ -658,7 +658,7 @@ const DataExplorationTasksPage: React.FC = () => {
       setExplorationFeedback({
         type: 'info',
         message: `${record.name || '数据源'} 样例采集已提交`,
-        description: '任务已提交到后台，完成后可在运行记录中查看 AutoClassification 执行结果。',
+        description: '任务已提交到后台，完成后可在运行记录中查看 自动分类结果。',
       });
       if (record.sampleAgentSupported) {
         const id = String(record.id);
@@ -844,7 +844,7 @@ const DataExplorationTasksPage: React.FC = () => {
         className="exploration-task-schedule-hint mt-3"
         type="info"
         showIcon
-        message="Metadata、Profiler 和 AutoClassification 三个 agent 由系统自动调度。新建数据源会自动进行首次扫描；扫描完成后可按需统计指标或采集样例。"
+        message="元数据扫描、指标统计和自动分类任务 由系统自动调度。新建数据源会自动进行首次扫描；扫描完成后可按需统计指标或采集样例。"
       /> */}
 
       <Card className="exploration-panel exploration-filter-panel" size="small">

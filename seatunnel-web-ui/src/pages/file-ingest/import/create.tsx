@@ -951,7 +951,7 @@ const CreateOfflineImportPage: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                      {isDatapack ? '逻辑关系配置（离线数据包单表导入）' : '逻辑关系配置（DMP/SQL 导入任务）'}
+                      导入配置
                     </div>
                     <div className="mt-1 truncate text-[14px] text-slate-500">{basicConfig.jobName || '新建导入任务'} · {OFFLINE_IMPORT_TYPE_LABELS[importType]}</div>
                   </div>
@@ -1021,7 +1021,7 @@ const CreateOfflineImportPage: React.FC = () => {
                               预览
                             </Button>
                           </Popover>
-                          <Tooltip title="保存配置后会进入任务配置页，导入仍需手动启动">
+                          <Tooltip title="保存配置后会进入导入配置页，导入仍需手动启动">
                             <span className="inline-flex h-[34px] select-none items-center justify-center rounded-full border border-blue-200 bg-blue-50 px-3 text-[14px] font-medium leading-none text-blue-600">
                               配置未保存
                             </span>
@@ -1119,7 +1119,7 @@ const CreateOfflineImportPage: React.FC = () => {
               className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-[14px] transition-all duration-200 ${clientPillClass}`}
             >
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[14px] font-semibold transition-all duration-200 ${clientDotClass}`}>2</span>
-              引擎连接
+              连接与引擎
             </button>
             <div className="offline-import-create__step-track relative h-[2px] flex-1 overflow-hidden rounded-full">
               <div className="offline-import-create__step-progress absolute left-0 top-0 h-full rounded-full transition-[width] duration-500" style={{ width: isConfigStep ? '100%' : '0%' }} />
@@ -1131,7 +1131,7 @@ const CreateOfflineImportPage: React.FC = () => {
               disabled={!isConfigStep && !canEnterConfig}
             >
               <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[14px] font-semibold transition-all duration-200 ${configDotClass}`}>3</span>
-              具体配置
+              导入配置
             </button>
           </div>
         </div>
@@ -1221,7 +1221,7 @@ const CreateOfflineImportPage: React.FC = () => {
           else if (activeStep === 'client') goConfigStep();
           else void submit();
         }}
-        nextText={activeStep === 'base' ? '下一步：引擎连接' : activeStep === 'client' ? '下一步：具体配置' : '创建导入任务'}
+        nextText={activeStep === 'base' ? '下一步：连接与引擎' : activeStep === 'client' ? '下一步：导入配置' : '创建导入任务'}
         hintText={activeStep === 'base'
           ? '填写基础信息后，选择引接引擎并测试目标数据源连接'
           : activeStep === 'client'

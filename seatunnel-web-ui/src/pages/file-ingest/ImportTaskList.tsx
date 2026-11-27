@@ -25,7 +25,6 @@ import AdvancedSearchForm from '@/pages/batch-link-up/components/SyncTaskList/co
 import ActionColumn from '@/pages/batch-link-up/components/SyncTaskList/components/ActionColumn';
 import DataSourceSyncPlan from '@/pages/batch-link-up/components/SyncTaskList/components/DataSourceSyncPlan';
 import ExecutionStatus from '@/pages/batch-link-up/components/SyncTaskList/components/ExecutionStatus';
-import ScheduleInfo from '@/pages/batch-link-up/components/SyncTaskList/components/ScheduleInfo';
 import TaskStatus from '@/pages/batch-link-up/components/SyncTaskList/components/TaskStatus';
 import CustomPagination from '@/pages/batch-link-up/CustomPagination';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
@@ -350,7 +349,7 @@ const ImportTaskList: React.FC<{
         <TaskNameCell
           name={record.jobName || '-'}
           id={record.id}
-          engineJobId={record.engineJobId || '-'}
+
           onCopy={() => {
             navigator.clipboard.writeText(String(record.id ?? ''))
               .then(() => message.success('任务定义 ID 已复制'))
@@ -360,7 +359,7 @@ const ImportTaskList: React.FC<{
       ),
     },
     {
-      title: '健康状态',
+      title: '运行状态',
       dataIndex: 'lastJobStatus',
       width: TASK_TABLE_COLUMN_WIDTHS.status,
       fixed: 'left' as const,
@@ -425,14 +424,6 @@ const ImportTaskList: React.FC<{
       ) : <ExecutionStatus record={record} />,
     },
     {
-      title: '链路动态调度',
-      key: 'schedule',
-      width: TASK_TABLE_COLUMN_WIDTHS.schedule,
-      render: (_: unknown, record: UnifiedTask) => record.taskKind === 'OFFLINE_IMPORT'
-        ? <ScheduleInfo record={{ executionMode: 'MANUAL', lastScheduleTime: record.endTime || record.startTime }} />
-        : <ScheduleInfo record={record} />,
-    },
-    {
       title: '创建时间',
       dataIndex: 'createTime',
       width: TASK_TABLE_COLUMN_WIDTHS.createTime,
@@ -453,10 +444,11 @@ const ImportTaskList: React.FC<{
       fixed: 'right' as const,
       render: (_: unknown, record: UnifiedTask) => {
         if (record.taskKind !== 'OFFLINE_IMPORT') {
-          return <ActionColumn record={record} cbk={() => void load()} goDetail={goDetail} />;
+          return <ActionColumn taskKind="文件导入" record={record} cbk={() => void load()} goDetail={goDetail} />;
         }
 
         // 导入任务的确认层和更多菜单提示保持与常规任务一致。
+        const taskKindLabel = String(record.importType).endsWith('_SQL') ? 'SQL 导入' : 'DMP 导入';
         const isOnline = record.releaseState === 'ONLINE';
         const isBusy = record.status === 'RUNNING' || record.status === 'QUEUED';
         const canRun = isOnline && !isBusy && executingId !== String(record.id);
@@ -472,10 +464,7 @@ const ImportTaskList: React.FC<{
               })}
               description={(
                 <div style={{ marginRight: 12 }}>
-                  {intl.formatMessage({
-                    id: 'pages.job.action.run.desc',
-                    defaultMessage: 'Are you sure to start this job?',
-                  })}
+                  确认立即启动一次此{taskKindLabel}任务吗？
                 </div>
               )}
               okText={intl.formatMessage({ id: 'pages.common.yes', defaultMessage: 'Yes' })}
@@ -499,15 +488,11 @@ const ImportTaskList: React.FC<{
                 <div style={{ marginRight: 12 }}>
                   {isOnline ? (
                     <>
-                      下线后任务将不会再被调度触发，
-                      <br />
-                      确认下线该任务吗？
+                      此{taskKindLabel}任务下线后暂不能手动运行。确认下线吗？
                     </>
                   ) : (
                     <>
-                      上线后任务将恢复可运行状态，并同步恢复调度，
-                      <br />
-                      确认上线该任务吗？
+                      此{taskKindLabel}任务上线后可手动运行，不会自动开始导入。确认上线吗？
                     </>
                   )}
                 </div>

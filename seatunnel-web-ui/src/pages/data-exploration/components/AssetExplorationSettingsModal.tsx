@@ -22,17 +22,17 @@ export interface AssetExplorationSettingsModalProps {
 function sampleDescription(dbType?: string): string {
   switch (normalizeExplorationDbType(dbType)) {
     case 'KAFKA':
-      return '扫描时读取主题最近消息（约 10 条），写入 OpenMetadata。';
+      return '扫描时读取主题最近消息（约 10 条），写入 元数据引擎。';
     case 'ELASTICSEARCH':
-      return '扫描时读取索引样本文档，最多 10 条，写入 OpenMetadata。';
+      return '扫描时读取索引样本文档，最多 10 条，写入 元数据引擎。';
     case 'SFTP':
     case 'FTP':
       return '扫描时下载 CSV/TSV 文件内容，最多 50 行；大文件会带来 IO 开销，非 CSV/TSV 不采样。';
     case 'MINIO':
     case 'S3':
-      return '仅对结构化容器采集；需先配置容器清单，扫描后由 AutoClassification 采集。';
+      return '仅对结构化容器采集；需先配置容器清单，扫描后在自动分类时采集。';
     default:
-      return '开启后，扫描会读取真实内容并写入 OpenMetadata。';
+      return '开启后，扫描会读取真实内容并写入 元数据引擎。';
   }
 }
 
@@ -240,7 +240,7 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
           );
         }
       }
-      message.success('探查设置已保存，正在同步到 OpenMetadata');
+      message.success('探查设置已保存，正在同步到 元数据引擎');
       const ready = await waitForReady();
       if (!ready) {
         onSaved?.();
@@ -352,7 +352,7 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
                   <div>
                     <strong>结构化容器清单</strong>
                     <p>
-                      OpenMetadata 用这份清单把普通容器识别成有 Schema 的结构化容器。
+                      元数据引擎 用这份清单把普通容器识别成有 Schema 的结构化容器。
                       内容与桶里的 <code>openmetadata.json</code> 相同，必须包含 entries 数组，
                       例如 <code>{'{"entries":[{"dataPath":"orders/**","structureFormat":"parquet"}]}'}</code>。
                       保存后需要重新扫描。
@@ -390,7 +390,7 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
               <Alert
                 type="success"
                 showIcon
-                message="配置已同步到 OpenMetadata"
+                message="配置已同步到 元数据引擎"
                 description="样本或容器清单已生效；重新扫描后生成新的元数据与样本。"
                 action={(
                   <Space>
@@ -406,7 +406,7 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
             )}
             {syncing && (
               <div className="asset-exploration-settings__syncing">
-                <Spin size="small" /> 正在等待 OpenMetadata 配置同步…
+                <Spin size="small" /> 正在等待 元数据引擎 配置同步…
               </div>
             )}
 

@@ -32,7 +32,7 @@ const RealtimeSyncPlan: React.FC<RealtimeSyncPlanProps> = ({ record }) => {
   };
 
   const getPlanTitle = () => {
-    if (record?.mode === "GUIDE_SINGLE") return "单表同步";
+    if (record?.mode === "GUIDE_SINGLE") return "单表全量";
     if (record?.mode === "GUIDE_MULTI") return "多表同步";
     if (record?.mode === "SCRIPT") return "脚本模式";
     return "实时同步";

@@ -52,7 +52,7 @@ interface WorkflowProps {
   goBack: () => void;
   backLabel?: string;
   readOnly?: boolean;
-  /** 返回引接链路配置（上一步） */
+  /** 返回连接与引擎（上一步） */
   goPreviousStep?: () => void;
   sourceType: any;
   setSourceType: (value: any) => void;
@@ -667,9 +667,7 @@ export default function Workflow({
 
             <div>
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                {basicConfig?.mode === "GUIDE_SINGLE_INCREMENTAL"
-                  ? "逻辑关系配置（单表增量引接）"
-                  : "逻辑关系配置（单表引接）"}
+                同步配置
               </div>
             </div>
           </div>
@@ -723,7 +721,7 @@ export default function Workflow({
                           <CodeBlockWithCopy
                             content={previewContent}
                             height={670}
-                            title="HOCON Preview"
+                            title="脚本预览（高级）"
                             onClose={() => setPreviewOpen(false)}
                           />
                         </div>

@@ -38,7 +38,7 @@ export async function readTaskDefinition(kind: TaskKind, id: string): Promise<Ta
 }
 
 const modes: Record<string, string> = {
-  GUIDE_SINGLE: '单表同步',
+  GUIDE_SINGLE: '单表全量',
   GUIDE_SINGLE_INCREMENTAL: '单表增量',
   GUIDE_MULTI: '多表同步',
   SCRIPT: '脚本模式',

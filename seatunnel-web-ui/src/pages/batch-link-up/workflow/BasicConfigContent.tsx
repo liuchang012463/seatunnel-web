@@ -12,7 +12,7 @@ const { TextArea } = Input;
 const getModeLabel = (mode?: string) => {
   switch (mode) {
     case "GUIDE_SINGLE":
-      return "单表同步";
+      return "单表全量";
     case "GUIDE_SINGLE_INCREMENTAL":
       return "单表增量";
     case "GUIDE_MULTI":

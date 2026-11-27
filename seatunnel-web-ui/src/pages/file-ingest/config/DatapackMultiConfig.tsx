@@ -223,7 +223,7 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
   return (
     <div className="datapack-multi-config">
       <header className="datapack-multi-config__header">
-        <h1><LayoutGrid size={22} />逻辑关系配置（多表导入）</h1>
+        <h1><LayoutGrid size={22} />导入配置</h1>
         <Button icon={<ArrowLeft size={16} />} onClick={goBack} disabled={!!busy}>返回任务列表</Button>
       </header>
 

@@ -101,7 +101,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
       key: "jobName",
       title: intl.formatMessage({
         id: "pages.job.table.col.name",
-        defaultMessage: "链路名称/ID",
+        defaultMessage: "任务名称",
       }),
       dataIndex: "jobName",
       width: TASK_TABLE_COLUMN_WIDTHS.name,
@@ -113,7 +113,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
         <TaskNameCell
           name={record.jobName || "未命名实时任务"}
           id={record.id}
-          engineJobId={record.engineJobId || "-"}
+
           onCopy={() => void copyToClipboard(record.id)}
         />
       ),
@@ -122,7 +122,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
       key: "status",
       title: intl.formatMessage({
         id: "pages.job.table.col.status",
-        defaultMessage: "健康状态",
+        defaultMessage: "运行状态",
       }),
       dataIndex: "taskParams",
       width: TASK_TABLE_COLUMN_WIDTHS.status,

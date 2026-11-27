@@ -255,7 +255,7 @@ const createPreviewTheme = (height: number) =>
 const CodeBlockWithCopy: React.FC<CodeBlockWithCopyProps> = ({
   content = "",
   height = 460,
-  title = "HOCON Preview",
+  title = "脚本预览（高级）",
   onClose,
 }) => {
   const [copied, setCopied] = useState(false);

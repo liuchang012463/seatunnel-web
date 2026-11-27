@@ -248,7 +248,7 @@ function completionFailureMessage(job?: DataExplorationMetadataJob) {
   if (normalizeCompletionStatus(job?.status) === 'cancelled') {
     return '任务已取消，可以重新发起补全。';
   }
-  return '本次未能生成并保存元数据描述，请检查 OpenMetadata 和模型服务后重试。';
+  return '本次未能生成并保存元数据描述，请检查 元数据引擎 和模型服务后重试。';
 }
 
 const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
@@ -1032,7 +1032,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                   allowClear
                   value={tableSearch}
                   prefix={<SearchOutlined />}
-                  placeholder="搜索表名或 FQN"
+                  placeholder="搜索表名或完整路径"
                   onChange={(event) => setTableSearch(event.target.value)}
                 />
                 <div className="exploration-drawer__table-list">
@@ -1148,7 +1148,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                     <div className="exploration-drawer__asset-copy">
                       <h1 title={tableDetail.fullyQualifiedName}>{selectedTableTitle}</h1>
                       <div className="exploration-drawer__fqn" title={tableDetail.fullyQualifiedName}>
-                        <span>FQN</span>
+                        <span>完整路径</span>
                         <code>{tableDetail.fullyQualifiedName}</code>
                       </div>
                     </div>
@@ -1162,7 +1162,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                   <div className="exploration-drawer__asset-summary">
                     <span><TableOutlined /> {tableDetail.columns?.length || 0} 列</span>
                     <span><DatabaseOutlined /> {tableDetail.schemaFullyQualifiedName || schemaFqn}</span>
-                    {tableDetail.profileAvailable && <span className="is-ready"><CheckCircleOutlined /> Profile 已就绪</span>}
+                    {tableDetail.profileAvailable && <span className="is-ready"><CheckCircleOutlined /> 探查指标已就绪</span>}
                   </div>
 
                   <Tabs
@@ -1249,7 +1249,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                               <span>{profile?.profileTime ? `最近更新 ${formatTime(profile.profileTime)}` : '切换到此页后按需读取'}</span>
                             </div>
                             {profileLoading ? (
-                              <div className="exploration-drawer__lazy-state"><Spin tip="正在读取 Profile 指标…" /></div>
+                              <div className="exploration-drawer__lazy-state"><Spin tip="正在读取 探查指标…" /></div>
                             ) : profile ? (
                               <>
                                 <div className="exploration-drawer__metric-strip">
@@ -1273,7 +1273,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                             ) : (
                               <div className="exploration-drawer__lazy-state">
                                 <div className="exploration-drawer__lazy-icon"><ProfileOutlined /></div>
-                                <strong>暂无成功的 Profile 结果</strong>
+                                <strong>暂无探查指标</strong>
                                 <span>当前表尚未生成数据指标，或探查结果暂不可用。</span>
                               </div>
                             )}
@@ -1343,7 +1343,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                   </section>
                   <section className="exploration-drawer__agent-status">
                     <div className="exploration-drawer__agent-status-head">
-                      <span><BulbOutlined /> Metadata agent</span>
+                      <span><BulbOutlined /> 探查任务</span>
                       {completionJob ? (
                         <Tag color={normalizeCompletionStatus(completionJob.status) === 'completed'
                           && completionHasFailures(completionJob)
@@ -1434,7 +1434,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                         )}
                       </>
                     ) : (
-                      <span className="exploration-drawer__agent-status-copy">当前元数据来自 OpenMetadata 缓存</span>
+                      <span className="exploration-drawer__agent-status-copy">当前元数据来自 元数据引擎 缓存</span>
                     )}
                   </section>
                 </div>

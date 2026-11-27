@@ -150,7 +150,7 @@ export default function CustomWorkflow({
 
             <div>
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
-                逻辑关系配置（自定义引接）
+                同步配置
               </div>
               <div className="text-[14px] leading-6 text-slate-500">
                 直接编写 HOCON 配置，并补充基础信息、调度策略与运行参数。
@@ -207,7 +207,7 @@ export default function CustomWorkflow({
                           <CodeBlockWithCopy
                             content={previewContent}
                             height={670}
-                            title="HOCON Preview"
+                            title="脚本预览（高级）"
                             onClose={() => setPreviewOpen(false)}
                           />
                         </div>

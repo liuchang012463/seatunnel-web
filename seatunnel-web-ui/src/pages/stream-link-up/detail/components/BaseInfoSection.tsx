@@ -91,7 +91,7 @@ const BaseConfigSection: React.FC<Props> = ({
                 <ModeCard
                   value="GUIDE_SINGLE"
                   current={mode}
-                  title="单表引接"
+                  title="单表全量"
                   desc="一次配置一张表的同步，按页面步骤选表与字段即可，适合日常单表引接。"
                   tag="推荐"
                   onSelect={setMode}
@@ -99,14 +99,14 @@ const BaseConfigSection: React.FC<Props> = ({
                 <ModeCard
                   value="GUIDE_MULTI"
                   current={mode}
-                  title="多表引接"
+                  title="多表同步"
                   desc="一次选择多张表并配置映射，适合同步结构相近的表。"
                   onSelect={setMode}
                 />
                 <ModeCard
                   value="SCRIPT"
                   current={mode}
-                  title="自定义引接"
+                  title="自定义脚本"
                   desc="直接编写或调整引接脚本，需熟悉配置语法，适合复杂转换与高级定制。"
                   tag="高级"
                   onSelect={setMode}

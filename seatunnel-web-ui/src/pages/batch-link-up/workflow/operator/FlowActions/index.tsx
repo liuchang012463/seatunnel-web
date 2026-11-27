@@ -37,7 +37,7 @@ export const FlowActions = ({
                       message.warning(
                         intl.formatMessage({
                           id: "pages.hoconPreview.resolveIssuesFirst",
-                          defaultMessage: "Resolve all issues first 😊",
+                          defaultMessage: "Resolve all issues first",
                         }),
                       );
                       return;

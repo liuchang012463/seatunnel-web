@@ -54,8 +54,8 @@ const BasicConfig = () => {
         rules={[{ required: true, message: "请选择同步模式" }]}
       >
         <Radio.Group size="small">
-          <Radio value="DAG">单表模式</Radio>
-          <Radio value="WHOLE_SYNC">多表模式</Radio>
+          <Radio value="DAG">单表全量</Radio>
+          <Radio value="WHOLE_SYNC">多表同步</Radio>
         </Radio.Group>
       </Form.Item>
     </>

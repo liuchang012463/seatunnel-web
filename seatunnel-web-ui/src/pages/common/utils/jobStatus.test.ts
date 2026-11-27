@@ -81,7 +81,7 @@ describe("任务状态展示", () => {
     expect(stream.tone).toBe("error");
   });
 
-  it("保存点完成归入成功桶", () => {
+  it("检查点完成归入成功桶", () => {
     expect(getJobStatusView("SAVEPOINT_DONE", "batch").category).toBe("FINISHED");
     expect(getJobStatusView("SAVEPOINT_DONE", "stream").category).toBe("FINISHED");
   });
@@ -99,7 +99,7 @@ describe("任务状态展示", () => {
       "成功",
     );
     expect(getJobStatusView("SAVEPOINT_DONE", "stream").label.defaultMessage).toBe(
-      "保存点完成",
+      "检查点完成",
     );
     expect(getJobStatusView(undefined, "batch").label.defaultMessage).toBe("未执行");
     expect(getJobStatusView(undefined, "stream").label.defaultMessage).toBe("未开始");

@@ -317,10 +317,10 @@ export function SingleConfigPage({ modeOverride }: { modeOverride?: string } = {
     history.push(lakeTablePath || "/sync/batch-link-up");
   };
 
-  /** 回到引接链路配置步骤（保留当前任务草稿） */
+  /** 回到连接与引擎步骤（保留当前任务草稿） */
   const goPreviousStep = () => {
     if (id) {
-      // 回到第二步「引接链路配置」，而不是基础配置
+      // 回到第二步「连接与引擎」，而不是基础配置
       history.push(`/sync/batch-link-up/${id}/detail?step=client`);
       return;
     }

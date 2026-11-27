@@ -94,8 +94,8 @@ export default {
   'pages.datasource.form.loadConfigFail': '加载表单配置失败',
 
   // custom other kv
-  'pages.datasource.form.other.keyPlaceholder': 'key',
-  'pages.datasource.form.other.valuePlaceholder': 'value',
+  'pages.datasource.form.other.keyPlaceholder': '参数名',
+  'pages.datasource.form.other.valuePlaceholder': '参数值',
   'pages.datasource.form.other.keyRequired': 'key不能为空',
   'pages.datasource.form.other.valueRequired': 'value不能为空',
   'pages.datasource.form.other.addConnSetting': '新增数据库连接配置',
@@ -105,7 +105,7 @@ export default {
   'pages.datasource.filter.inputPlaceholder': '请输入...',
 
   'pages.datasync.header.title': '批量数据引接',
-  'pages.datasync.header.subtitle': '统一管理采集引接链路：配置、调度与健康状态监测',
+  'pages.datasync.header.subtitle': '统一管理采集引接链路：配置、调度与运行状态监测',
 
   'pages.datasync.header.source.placeholder': '源端',
   'pages.datasync.header.source.prefix': '来源：',
@@ -121,12 +121,12 @@ export default {
   'pages.job.menu.delete': '删除',
 
   // table columns
-  'pages.job.table.col.name': '链路名称/ID',
+  'pages.job.table.col.name': '任务名称',
   'pages.job.table.col.syncPlan': '数据源同步方案',
-  'pages.job.table.col.status': '健康状态',
+  'pages.job.table.col.status': '运行状态',
   'pages.job.table.col.metrics': '负载情况',
   'pages.job.table.col.execution': '执行概况',
-  'pages.job.table.col.schedule': '链路动态调度',
+  'pages.job.table.col.schedule': '调度计划',
   'pages.job.table.col.createTime': '创建时间',
   'pages.job.table.col.updateTime': '最近更新时间',
   'pages.job.table.col.operate': '操作',
@@ -181,7 +181,7 @@ export default {
   // actions: run/stop
   'pages.job.action.run': '运行',
   'pages.job.action.run.title': '运行任务',
-  'pages.job.action.run.desc': '确认触发该离线任务？任务将立即执行一次，并按既定周期持续运行。',
+  'pages.job.action.run.desc': '确认立即运行一次任务吗？',
 
   'pages.job.action.stop': '停止',
   'pages.job.action.stop.title': '停止任务',
@@ -235,14 +235,14 @@ export default {
   'pages.job.status.not_started': '未开始',
   'pages.job.status.unknown': '状态未知',
   'pages.job.status.failing': '失败中',
-  'pages.job.status.savepoint_done': '保存点完成',
+  'pages.job.status.savepoint_done': '检查点完成',
   'pages.job.status.starting': '启动中',
   'pages.job.status.initializing': '初始化中',
   'pages.job.status.created': '已创建',
   'pages.job.status.pending': '等待中',
   'pages.job.status.scheduled': '已调度',
   'pages.job.status.paused': '已暂停',
-  'pages.job.status.doing_savepoint': '保存点中',
+  'pages.job.status.doing_savepoint': '正在生成检查点',
   'pages.job.status.canceling': '取消中',
   'pages.job.status.unrecognized': '未识别',
 
@@ -320,8 +320,8 @@ export default {
   'pages.job.node.sink.fieldsValidate.col.index': '序号',
   'pages.job.node.sink.fieldsValidate.col.targetField': '目标字段',
 
-  'pages.hoconPreview.resolveIssuesFirst': '请先解决所有问题 😊',
-  'pages.hoconPreview.title': 'Aircas Hocon',
+  'pages.hoconPreview.resolveIssuesFirst': '请先解决所有问题',
+  'pages.hoconPreview.title': '脚本预览（高级）',
   'pages.hoconPreview.tooltip': 'Hocon 模拟生成',
 
   // 建议全局复用
@@ -387,7 +387,7 @@ export default {
   "pages.job.detail.tabs.operationReplay": "操作可视化回放",
   "pages.job.detail.tabs.dataSnapshots": "数据读取快照",
 
-  "pages.job.history.tip.last3days": "仅展示最近三天的运行历史 😊",
+  "pages.job.history.tip.last3days": "仅展示最近三天的运行历史",
   "pages.job.history.status.placeholder": "按状态筛选",
   "pages.job.history.search.placeholder": "根据任务名称搜索",
   "pages.job.history.refresh": "刷新",

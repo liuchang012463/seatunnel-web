@@ -13,7 +13,7 @@ const ModeSection: React.FC<Props> = ({ mode, setMode }) => {
       <div className="mb-5">
         <div className="text-[18px] font-semibold text-[#101828]">配置模式</div>
         <div className="mt-1 text-[14px] leading-6 text-[color:var(--st-color-text-secondary)]">
-          选择配置方式后，进入逻辑关系配置（表/字段映射）与环境参数设置。
+          选择配置方式后，进入同步配置（表/字段映射）与环境参数设置。
         </div>
       </div>
 
@@ -23,7 +23,7 @@ const ModeSection: React.FC<Props> = ({ mode, setMode }) => {
             <ModeCard
               value="GUIDE_SINGLE"
               current={mode}
-              title="单表引接"
+              title="单表全量"
               desc="一次配置一张表的全量同步，按页面步骤选表与字段即可，适合日常单表引接。"
               tag="推荐"
               onSelect={setMode}
@@ -32,7 +32,7 @@ const ModeSection: React.FC<Props> = ({ mode, setMode }) => {
             <ModeCard
               value="GUIDE_SINGLE_INCREMENTAL"
               current={mode}
-              title="单表增量引接"
+              title="单表增量"
               desc="按调度周期只同步新增或变更数据，适合持续更新的业务表。"
               tag="增量"
               onSelect={setMode}
@@ -41,7 +41,7 @@ const ModeSection: React.FC<Props> = ({ mode, setMode }) => {
             <ModeCard
               value="GUIDE_MULTI"
               current={mode}
-              title="多表引接"
+              title="多表同步"
               desc="一次选择多张表并配置映射，适合同步结构相近的表。"
               onSelect={setMode}
             />
@@ -49,7 +49,7 @@ const ModeSection: React.FC<Props> = ({ mode, setMode }) => {
             <ModeCard
               value="SCRIPT"
               current={mode}
-              title="自定义引接"
+              title="自定义脚本"
               desc="直接编写或调整引接脚本，需熟悉配置语法，适合复杂转换与高级定制。"
               tag="高级"
               onSelect={setMode}

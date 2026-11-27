@@ -139,7 +139,7 @@ const MultiSyncActions: React.FC<Props> = ({
                   }}
                 >
                   <div className="latest-publish" style={{ fontWeight: 500 }}>
-                    Aircas Hocon
+                    脚本预览（高级）
                   </div>
                   <div
                     onClick={() => setOpen(false)}

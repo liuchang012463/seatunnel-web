@@ -88,17 +88,17 @@ export function schemaStatusCopy(status?: ExplorationAssetSchemaStatus): AssetSt
     case 'NEEDS_DATA_MODEL':
       return {
         title: '尚未识别为结构化容器',
-        description: 'OpenMetadata 需要结构化容器清单才能生成列结构。请先配置清单并重新扫描。',
+        description: '元数据引擎 需要结构化容器清单才能生成列结构。请先配置清单并重新扫描。',
       };
     case 'NOT_APPLICABLE':
       return {
         title: '该文件不提供结构',
-        description: 'OpenMetadata 只对 CSV/TSV 文件抽取列结构。',
+        description: '元数据引擎 只对 CSV/TSV 文件抽取列结构。',
       };
     case 'NOT_SUPPORTED':
       return {
         title: '该类元数据不提供结构',
-        description: '目录与接口分组在 OpenMetadata 中没有列结构。',
+        description: '目录与接口分组在 元数据引擎 中没有列结构。',
       };
     case 'NO_SCHEMA':
       return {
@@ -123,7 +123,7 @@ export function sampleStatusCopy(status?: ExplorationAssetSampleStatus): AssetSt
     case 'DISABLED':
       return {
         title: '样本采集未开启',
-        description: '样本数据需要显式开启采集；开启后重新扫描，OpenMetadata 才会读取真实内容。',
+        description: '样本数据需要显式开启采集；开启后重新扫描，元数据引擎 才会读取真实内容。',
       };
     case 'NOT_COLLECTED':
       return {
@@ -138,22 +138,22 @@ export function sampleStatusCopy(status?: ExplorationAssetSampleStatus): AssetSt
     case 'NOT_APPLICABLE':
       return {
         title: '该文件不提供样本',
-        description: 'OpenMetadata 只对 CSV/TSV 文件采集样本。',
+        description: '元数据引擎 只对 CSV/TSV 文件采集样本。',
       };
     case 'NOT_SUPPORTED':
       return {
         title: '该类元数据不提供样本',
-        description: '目录与接口在 OpenMetadata 2.0.4 中没有样本数据。',
+        description: '目录与接口在 元数据引擎 中没有样本数据。',
       };
     case 'PERMISSION_DENIED':
       return {
         title: '没有查看样本的权限',
-        description: 'OpenMetadata 服务账号缺少 VIEW_SAMPLE_DATA 权限，请联系管理员。',
+        description: '元数据引擎 服务账号缺少查看样本数据的权限，请联系管理员。',
       };
     case 'ERROR':
       return {
         title: '样本读取失败',
-        description: 'OpenMetadata 返回了错误；结构仍可查看，请稍后重试。',
+        description: '元数据引擎 返回了错误；结构仍可查看，请稍后重试。',
       };
     default:
       return {

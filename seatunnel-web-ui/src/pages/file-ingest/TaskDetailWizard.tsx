@@ -366,7 +366,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
               >
                 2
               </span>
-              引擎连接
+              连接与引擎
             </button>
           </div>
         </div>
@@ -508,11 +508,11 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
         onCancel={goBack}
         onNext={() => void handleNextWithGuard()}
         onPrev={isClientStep ? goBaseStep : undefined}
-        nextText={isBaseStep ? '下一步：引擎连接' : '进入任务配置'}
+        nextText={isBaseStep ? '下一步：连接与引擎' : '进入导入配置'}
         hintText={
           isBaseStep
             ? '先完成基础信息，再选择引接引擎并测试来源与去向连接'
-            : '确认引擎连接关系后，将进入任务配置'
+            : '确认引擎连接关系后，将进入导入配置'
         }
         nextDisabled={isClientStep && !canGoNextFromClient}
       />

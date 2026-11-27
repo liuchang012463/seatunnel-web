@@ -21,6 +21,7 @@ import RunLogDrawer from "./RunLogDrawer";
 
 interface ActionColumnProps {
   record: any;
+  taskKind?: "批量同步" | "文件同步" | "文件导入";
   cbk: () => void;
   goDetail: (value: any, item: any) => void;
 }
@@ -61,6 +62,7 @@ const EXECUTION_BLOCKING_STATUS_SET = new Set([
 
 const ActionColumn: React.FC<ActionColumnProps> = ({
   record,
+  taskKind = "批量同步",
   cbk,
   goDetail,
 }) => {
@@ -77,6 +79,8 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
   const jobStatus = String(record?.lastJobStatus || "").toUpperCase();
   const isEngineActive = ENGINE_ACTIVE_STATUS_SET.has(jobStatus);
   const isBusy = EXECUTION_BLOCKING_STATUS_SET.has(jobStatus);
+  const hasSchedule = taskKind !== "文件导入"
+    && (record?.executionMode ?? (record?.cronExpression ? "AUTO" : "MANUAL")) === "AUTO";
   const canRun = isOnline && !isBusy;
 
   const getBusyMessage = () => "任务正在运行中，请稍后再操作";
@@ -379,10 +383,7 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
       okButtonProps={{ loading: runLoading }}
       description={
         <div style={{ marginRight: 12 }}>
-          {intl.formatMessage({
-            id: "pages.job.action.run.desc",
-            defaultMessage: "Are you sure to start this job?",
-          })}
+          确认立即运行一次此{taskKind}任务吗？
         </div>
       }
       okText={yesText}
@@ -434,9 +435,9 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
       title="任务下线"
       description={
         <div style={{ marginRight: 12 }}>
-          下线后任务将不会再被调度触发，
-          <br />
-          确认下线该任务吗？
+          {hasSchedule
+            ? `此${taskKind}任务下线后将暂停调度。确认下线吗？`
+            : `此${taskKind}任务下线后暂不能手动运行。确认下线吗？`}
         </div>
       }
       okText="确认"
@@ -459,9 +460,9 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
       title="任务上线"
       description={
         <div style={{ marginRight: 12 }}>
-          上线后任务将恢复可运行状态，并同步恢复调度，
-          <br />
-          确认上线该任务吗？
+          {hasSchedule
+            ? `此${taskKind}任务上线后将按已配置的计划运行。确认上线吗？`
+            : `此${taskKind}任务上线后可以手动运行，不会自动启动。确认上线吗？`}
         </div>
       }
       okText="确认"

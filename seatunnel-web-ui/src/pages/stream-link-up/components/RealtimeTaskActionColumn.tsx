@@ -230,11 +230,11 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
         <div className="mr-3">
           实时任务会持续运行，
           <br />
-          确认立即启动该任务吗？
+          确认立即启动此实时任务吗？
           {hasSavepoint ? (
             <>
               <br />
-              <span>存在保存点：{record.savepointPath}</span>
+              <span>存在检查点：{record.savepointPath}</span>
             </>
           ) : null}
         </div>
@@ -286,9 +286,7 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
       }}
       description={
         <div className="mr-3">
-          下线后任务将不会再被调度触发，
-          <br />
-          确认下线该任务吗？
+          下线后暂不能启动此实时任务。确认下线吗？
         </div>
       }
       okText="确认"
@@ -322,7 +320,7 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
       title="任务上线"
       description={
         <div className="mr-3">
-          上线后任务将恢复可运行状态，确认上线该任务吗？
+          上线后可以手动启动此实时任务，不会自动开始运行。确认上线吗？
         </div>
       }
       okText="确认"
@@ -376,7 +374,7 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
               icon: <SyncOutlined />,
               label: canResumeFromSavepoint
                 ? "从检查点恢复"
-                : "从检查点恢复（需上线且存在保存点）",
+                : "从检查点恢复（需上线且存在检查点）",
               disabled: !canResumeFromSavepoint,
             },
             {

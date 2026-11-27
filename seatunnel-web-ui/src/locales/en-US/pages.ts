@@ -314,8 +314,8 @@ export default {
   'pages.job.node.sink.fieldsValidate.col.index': 'Index',
   'pages.job.node.sink.fieldsValidate.col.targetField': 'Target Field',
 
-  'pages.hoconPreview.resolveIssuesFirst': 'Resolve all issues first 😊',
-  'pages.hoconPreview.title': 'Aircas HOCON',
+  'pages.hoconPreview.resolveIssuesFirst': 'Resolve all issues first',
+  'pages.hoconPreview.title': 'Script preview (advanced)',
   'pages.hoconPreview.tooltip': 'HOCON preview (simulated generation)',
 
   // common
@@ -418,7 +418,7 @@ export default {
 
   "pages.job.history.title": "Run History",
 
-  "pages.datasource.form.installPlugin": "Install Plugin",
+  "pages.datasource.form.installPlugin": "Enable Connector",
 
   "pages.alarm.header.title": "Alarm Management",
   "pages.alarm.header.desc":

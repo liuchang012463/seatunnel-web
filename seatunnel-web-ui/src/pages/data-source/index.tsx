@@ -579,7 +579,7 @@ const DataSourcePage: React.FC = () => {
         if (isAssetExplorationDbType(record.dbType)) {
           const status = assetExplorationStatus(record);
           const tone = status.color === 'default' ? 'neutral' : status.color;
-          return <StatusChip tone={tone} label={status.label} detail="OpenMetadata 元数据同步状态" />;
+          return <StatusChip tone={tone} label={status.label} detail="元数据同步状态" />;
         }
         const status = profileStatusConfig(record.profileStatus);
         return <StatusChip tone={status.tone} label={status.text} detail={status.detail} />;

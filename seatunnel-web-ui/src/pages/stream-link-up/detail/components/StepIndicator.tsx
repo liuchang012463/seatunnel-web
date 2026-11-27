@@ -50,7 +50,7 @@ const StepIndicator: React.FC<Props> = ({ activeStep }) => {
           >
             2
           </span>
-          引接链路配置
+          连接与引擎
         </div>
       </div>
     </div>

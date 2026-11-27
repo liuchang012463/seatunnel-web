@@ -232,7 +232,7 @@ export default function KafkaNodeConfig({
         <Field label="Schema（JSON）">
           <JsonField
             value={config.schema}
-            placeholder="Aircas Kafka schema JSON"
+            placeholder="请输入 Kafka 消息结构（JSON）"
             onChange={(value) => onChange({ schema: value })}
           />
         </Field>

@@ -286,7 +286,7 @@ const App: React.FC<Props> = ({
         <TaskNameCell
           name={record.jobName || "-"}
           id={record.id}
-          engineJobId={record.engineJobId || "-"}
+
           onCopy={() => copyToClipboard(record.id)}
         />
       ),
@@ -374,7 +374,7 @@ const App: React.FC<Props> = ({
       width: TASK_TABLE_COLUMN_WIDTHS.action,
       fixed: "right",
       render: (_content: any, record: any) => (
-        <ActionColumn record={record} cbk={fetchTaskList} goDetail={goDetail} />
+        <ActionColumn taskKind={mode === "FILE_SYNC" ? "文件同步" : "批量同步"} record={record} cbk={fetchTaskList} goDetail={goDetail} />
       ),
     },
   ];

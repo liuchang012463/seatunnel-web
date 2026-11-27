@@ -22,7 +22,7 @@ export const HoconPreview = ({ onGenerate, checkStat, checkGroups }: any) => {
       message.warning(
         intl.formatMessage({
           id: "pages.hoconPreview.resolveIssuesFirst",
-          defaultMessage: "Resolve all issues first 😊",
+          defaultMessage: "Resolve all issues first",
         }),
       );
       return;
@@ -62,7 +62,7 @@ export const HoconPreview = ({ onGenerate, checkStat, checkGroups }: any) => {
               >
                 {intl.formatMessage({
                   id: "pages.hoconPreview.title",
-                  defaultMessage: "Aircas HOCON",
+                  defaultMessage: "脚本预览（高级）",
                 })}
               </div>
 

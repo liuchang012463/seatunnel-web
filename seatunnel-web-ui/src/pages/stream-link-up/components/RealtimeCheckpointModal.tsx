@@ -109,7 +109,7 @@ const StatusTag: React.FC<{ status?: CheckpointStatus }> = ({ status }) => {
   if (nextStatus === "COMPLETED") {
     return (
       <Tag color="success" className="m-0 rounded-full px-2">
-        COMPLETED
+        已完成
       </Tag>
     );
   }
@@ -117,16 +117,16 @@ const StatusTag: React.FC<{ status?: CheckpointStatus }> = ({ status }) => {
   if (nextStatus === "FAILED") {
     return (
       <Tag color="error" className="m-0 rounded-full px-2">
-        FAILED
+        失败
       </Tag>
     );
   }
 
   if (nextStatus === "CANCELED") {
-    return <Tag className="m-0 rounded-full px-2 text-slate-500">CANCELED</Tag>;
+    return <Tag className="m-0 rounded-full px-2 text-slate-500">已取消</Tag>;
   }
 
-  return <Tag className="m-0 rounded-full px-2">{nextStatus}</Tag>;
+  return <Tag className="m-0 rounded-full px-2">{nextStatus === "IN_PROGRESS" ? "进行中" : nextStatus === "-" ? "—" : "未知"}</Tag>;
 };
 
 const MetricItem: React.FC<{
@@ -310,9 +310,9 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
     );
 
     return [
-      { label: "全部 Pipeline", value: "ALL" },
+      { label: "全部流水线", value: "ALL" },
       ...ids.map((id) => ({
-        label: `Pipeline ${id}`,
+        label: `流水线 ${id}`,
         value: id,
       })),
     ];
@@ -333,29 +333,29 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
 
   const pipelineColumns: ColumnsType<PipelineCheckpointOverview> = [
     {
-      title: "Pipeline",
+      title: "流水线",
       dataIndex: "pipelineId",
       width: 120,
       render: (value) => (
         <span className="font-medium text-slate-900">
-          Pipeline {value ?? "-"}
+          流水线 {value ?? "-"}
         </span>
       ),
     },
     {
-      title: "Triggered",
+      title: "已触发",
       dataIndex: ["counts", "triggered"],
       width: 110,
       render: (value) => value ?? 0,
     },
     {
-      title: "Completed",
+      title: "已完成",
       dataIndex: ["counts", "completed"],
       width: 110,
       render: (value) => value ?? 0,
     },
     {
-      title: "Failed",
+      title: "失败",
       dataIndex: ["counts", "failed"],
       width: 100,
       render: (value) => (
@@ -365,13 +365,13 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
       ),
     },
     {
-      title: "In Progress",
+      title: "进行中",
       dataIndex: ["counts", "inProgress"],
       width: 120,
       render: (value) => value ?? 0,
     },
     {
-      title: "Restored",
+      title: "已恢复",
       dataIndex: ["counts", "restored"],
       width: 110,
       render: (value) => value ?? 0,
@@ -395,7 +395,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                   key={`${item.checkpointId}-${item.triggerTimestamp}`}
                   className="text-[14px] text-slate-600"
                 >
-                  #{item.checkpointId} · ACK {acknowledged}/{total}
+                  #{item.checkpointId} · 已确认 {acknowledged}/{total}
                 </div>
               );
             })}
@@ -415,10 +415,10 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
       ),
     },
     {
-      title: "Pipeline",
+      title: "流水线",
       dataIndex: "pipelineId",
       width: 120,
-      render: (value) => <span>Pipeline {value ?? "-"}</span>,
+      render: (value) => <span>流水线 {value ?? "-"}</span>,
     },
     {
       title: "状态",
@@ -546,25 +546,25 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                 <div className="mb-4 rounded-xl border border-slate-200 bg-white px-5 py-4 ">
                   <div className="grid grid-cols-6 gap-8">
                     <MetricItem
-                      label="Triggered"
+                      label="已触发"
                       value={summary.triggered}
                     />
                     <MetricItem
-                      label="Completed"
+                      label="已完成"
                       value={summary.completed}
                     />
-                    <MetricItem label="Failed" value={summary.failed} />
+                    <MetricItem label="失败" value={summary.failed} />
                     <MetricItem
-                      label="In Progress"
+                      label="进行中"
                       value={summary.inProgress}
                     />
                     <MetricItem
-                      label="Restored"
+                      label="已恢复"
                       value={summary.restored}
                     />
 
                     <div className="flex items-center justify-end text-sm font-medium text-slate-400">
-                      {pipelines.length} Pipelines
+                      {pipelines.length} 条流水线
                     </div>
                   </div>
                 </div>
@@ -581,7 +581,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                     type="failed"
                   />
                   <LatestItem
-                    title="最新保存点"
+                    title="最新检查点"
                     checkpoint={latestSavepoint}
                     type="savepoint"
                   />
@@ -590,10 +590,10 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                 <div className="overflow-hidden rounded-xl border border-slate-200 bg-white ">
                   <div className="border-b border-slate-200 px-5 py-3">
                     <div className="text-sm font-semibold text-slate-950">
-                      Pipeline Overview
+                      流水线概览
                     </div>
                     <div className="mt-1 text-sm text-slate-400">
-                      每个 Pipeline 的检查点统计与运行中检查点
+                      每条流水线 的检查点统计与运行中检查点
                     </div>
                   </div>
 
@@ -609,7 +609,7 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                       emptyText: (
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description="暂无 Pipeline 检查点数据"
+                          description="暂无流水线 检查点数据"
                         />
                       ),
                     }}
@@ -630,10 +630,10 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                   <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
                     <div>
                       <div className="text-sm font-semibold text-slate-950">
-                        Checkpoint History
+                        检查点历史
                       </div>
                       <div className="mt-1 text-sm text-slate-400">
-                        作业的 Checkpoint 历史记录
+                        任务的检查点 历史记录
                       </div>
                     </div>
 
@@ -653,9 +653,9 @@ const RealtimeCheckpointModal: React.FC<RealtimeCheckpointModalProps> = ({
                         size="small"
                         options={[
                           { label: "全部状态", value: "ALL" },
-                          { label: "COMPLETED", value: "COMPLETED" },
-                          { label: "FAILED", value: "FAILED" },
-                          { label: "CANCELED", value: "CANCELED" },
+                          { label: "已完成", value: "COMPLETED" },
+                          { label: "失败", value: "FAILED" },
+                          { label: "已取消", value: "CANCELED" },
                         ]}
                       />
                     </div>

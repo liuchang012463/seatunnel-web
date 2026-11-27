@@ -119,7 +119,7 @@ const App: React.FC = () => {
 
   const completedTasks =
     summaryData.successTasks + summaryData.failedTasks + summaryData.stoppedTasks;
-  const taskStatusText = `成功 ${summaryData.successTasks || 0} 个 · 失败 ${summaryData.failedTasks || 0} 个 · 运行中 ${summaryData.runningTasks || 0} 个 · 已停止/保存点结束 ${summaryData.stoppedTasks || 0} 个`;
+  const taskStatusText = `成功 ${summaryData.successTasks || 0} 个 · 失败 ${summaryData.failedTasks || 0} 个 · 运行中 ${summaryData.runningTasks || 0} 个 · 已停止/检查点结束 ${summaryData.stoppedTasks || 0} 个`;
 
   const successRate = useMemo(() => {
     return calculateSuccessRate(summaryData.successTasks, completedTasks);
@@ -198,7 +198,7 @@ const App: React.FC = () => {
           {
             title: "失败任务数",
             value: summaryData.failedTasks || 0,
-            subText: `运行中 ${summaryData.runningTasks || 0} 个 · 已停止/保存点结束 ${summaryData.stoppedTasks || 0} 个`,
+            subText: `运行中 ${summaryData.runningTasks || 0} 个 · 已停止/检查点结束 ${summaryData.stoppedTasks || 0} 个`,
             iconBg: "bg-[rgba(77,210,255,0.12)]",
             iconColor: "text-[#4dd2ff]",
             icon: <BarChart3 size={18} strokeWidth={2} />,
@@ -255,7 +255,7 @@ const App: React.FC = () => {
         },
         {
           title: "运行状态",
-          content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.failedTasks || 0} 个任务异常，${summaryData.stoppedTasks || 0} 个已停止或保存点结束，平均记录延迟 ${summaryData.avgRecordDelay || 0} ms。`,
+          content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.failedTasks || 0} 个任务异常，${summaryData.stoppedTasks || 0} 个已停止或检查点结束，平均记录延迟 ${summaryData.avgRecordDelay || 0} ms。`,
         },
       ]
     : isFileTransfer
@@ -270,7 +270,7 @@ const App: React.FC = () => {
           },
           {
             title: "任务状态",
-            content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.failedTasks || 0} 个任务失败，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.stoppedTasks || 0} 个已停止或保存点结束。`,
+            content: `${summaryData.successTasks || 0} 个任务已完成，${summaryData.failedTasks || 0} 个任务失败，${summaryData.runningTasks || 0} 个任务运行中，${summaryData.stoppedTasks || 0} 个已停止或检查点结束。`,
           },
         ]
       : [

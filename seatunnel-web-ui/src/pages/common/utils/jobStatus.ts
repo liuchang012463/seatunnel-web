@@ -12,7 +12,7 @@ import type { StatusChipTone } from "@/components/StatusChip";
  */
 export type JobStatusCategory = "FINISHED" | "FAILED" | "RUNNING" | "UNSTARTED";
 
-/** 文案口径：批量沿用 成功/失败/运行中/未执行，实时沿用 已完成/保存点完成/… */
+/** 文案口径：批量沿用 成功/失败/运行中/未执行，实时沿用 已完成/检查点完成/… */
 export type JobStatusProduct = "batch" | "stream";
 
 export interface JobStatusLabel {
@@ -114,7 +114,7 @@ const STATUS_LABELS: Record<JobStatusProduct, Record<string, JobStatusLabel>> = 
   stream: {
     SAVEPOINT_DONE: {
       id: "pages.job.status.savepoint_done",
-      defaultMessage: "保存点完成",
+      defaultMessage: "检查点完成",
     },
     CANCELED: { id: "pages.job.status.canceled", defaultMessage: "已取消" },
     CANCELLED: { id: "pages.job.status.canceled", defaultMessage: "已取消" },
@@ -131,7 +131,7 @@ const STATUS_LABELS: Record<JobStatusProduct, Record<string, JobStatusLabel>> = 
     PAUSED: { id: "pages.job.status.paused", defaultMessage: "已暂停" },
     DOING_SAVEPOINT: {
       id: "pages.job.status.doing_savepoint",
-      defaultMessage: "保存点中",
+      defaultMessage: "正在生成检查点",
     },
     CANCELING: { id: "pages.job.status.canceling", defaultMessage: "取消中" },
   },

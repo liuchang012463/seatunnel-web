@@ -284,7 +284,7 @@ const RunRecordLogModal: React.FC<RunRecordLogModalProps> = ({
                       )}
                     </Spin>
                     <div className="exploration-run-record__note">
-                      OpenMetadata 2.0.4 只保留每个 agent 最近一次运行的日志，历史运行仅显示状态与时间。
+                      元数据引擎只保留每类探查任务最近一次运行的日志，历史运行仅显示状态与时间。
                     </div>
                   </section>
                 </div>
