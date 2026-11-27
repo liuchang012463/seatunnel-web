@@ -287,7 +287,7 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     await expect(dialog.getByText('读取行数', { exact: true }).first()).toBeVisible();
     await expect(dialog.getByText('滞后', { exact: true })).toBeVisible();
     await expect(dialog).not.toContainText(/Read Rows|LAGGING/);
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
     await page.getByRole('menuitem', { name: '查看检查点' }).click();
