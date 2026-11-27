@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { App, Button, Popover, Space, Tooltip } from 'antd';
@@ -653,6 +654,7 @@ export default function FileWorkflow({
 
     try {
       const finalPayload = buildSavePayload();
+      await verifyChangedConnections(params, finalPayload);
       const res = await seatunnelJobDefinitionApi.saveOrUpdateFileSync(finalPayload);
       if (res?.code !== 0) throw new Error(res?.message || res?.msg || '保存配置失败，请稍后重试');
 

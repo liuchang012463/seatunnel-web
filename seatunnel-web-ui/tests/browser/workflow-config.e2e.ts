@@ -262,6 +262,9 @@ test('saves a streaming single-table configuration with its timestamp and interv
     data: { ...config, title: config.dbType, nodeType, config },
   });
   let storedTimestamp = '';
+  await page.route('**/api/v1/job/streaming-definition/900303', (route) => route.fulfill({
+    json: { code: 0, data: { id: 900303, jobName: '实时单表验收', mode: 'GUIDE_SINGLE', releaseState: 'OFFLINE' } },
+  }));
   await page.route('**/api/v1/job/streaming-definition/900303/edit-detail', (route) => route.fulfill({
     json: { code: 0, data: {
       id: 900303, mode: 'GUIDE_SINGLE', state: { editorSyncState: 'SYNCED', releaseState: 'OFFLINE' },
@@ -340,9 +343,14 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
   await page.route('**/api/v1/job/streaming-definition/page', (route) => route.fulfill({
     json: { code: 0, data: {
       bizData: [{ id: 90310, jobName, clientId: 1, instanceId, engineJobId, releaseState: 'ONLINE',
-        mode: 'GUIDE_SINGLE', lastJobStatus: 'RUNNING' }],
-      pagination: { total: 1, pageNo: 1, pageSize: 10 },
+        mode: 'GUIDE_SINGLE', lastJobStatus: 'RUNNING' },
+      { id: 90315, jobName: '实时失败验收', mode: 'GUIDE_MULTI',
+        lastJobStatus: 'FAILED', lastErrorMessage: '验收错误日志', releaseState: 'OFFLINE' }],
+      pagination: { total: 2, pageNo: 1, pageSize: 10 },
     } },
+  }));
+  await page.route('**/api/v1/job/streaming-definition/90310', (route) => route.fulfill({
+    json: { code: 0, data: { id: 90310, jobName, releaseState: 'ONLINE', mode: 'GUIDE_SINGLE' } },
   }));
   await page.route(`**/api/v1/job/streaming-instance/${instanceId}/metrics-dashboard?*`, (route) => route.fulfill({
     json: { code: 0, data: {
@@ -362,6 +370,16 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await page.goto('/sync/stream-link-up');
+    await expect(page.getByRole('columnheader', { name: '负载情况' })).toHaveCount(0);
+    const failed = page.getByRole('row', { name: /实时失败验收/ });
+    await expect(failed.getByText('多表同步', { exact: true })).toBeVisible();
+    await failed.getByRole('button', { name: '查看任务错误日志' }).hover();
+    await expect(page.getByText('验收错误日志', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
+    await page.getByRole('menuitem', { name: '查看配置' }).click();
+    await expect(page.getByText('实时任务定义', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0);
+    await page.getByRole('button', { name: '返回任务列表' }).click();
     await page.getByRole('button', { name: `实时监控 ${jobName}` }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('读取行数', { exact: true }).first()).toBeVisible();
@@ -440,5 +458,100 @@ test('keeps all five offline-ingest cards and reports only usable entries', asyn
     await page.getByRole('button', { name: '返回任务列表' }).click();
     await expect(page).toHaveURL(/\/sync\/file-ingest(?:\?|$)/);
   }
+  expect(errors).toEqual([]);
+});
+
+test('imports DMP and SQL from a sequential form and retries only the failed execution', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const calls: string[] = [];
+  let created: Record<string, unknown> = {};
+  let executions = 0;
+  await page.route('**/api/v1/data-source/option?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: '701', label: '验收目标库' }] } }));
+  await page.route('**/api/v1/data-source/catalog/databases/701', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: 'warehouse', label: 'warehouse' }] } }));
+  await page.route('**/api/v1/data-source/catalog/schemas/701?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: 'public', label: 'public' }] } }));
+  await page.route('**/api/v1/file-resources/upload', (route) =>
+    route.fulfill({ json: { code: 0, data: { resources: [{ id: '702', size: 40 }] } } }));
+  await page.route('**/api/v1/offline-import-tasks', (route) => {
+    calls.push('save');
+    created = route.request().postDataJSON();
+    return route.fulfill({ json: { code: 0, data: { id: '703' } } });
+  });
+  await page.route('**/api/v1/offline-import-tasks/703/online', (route) => {
+    calls.push('online');
+    return route.fulfill({ json: { code: 0, data: true } });
+  });
+  await page.route('**/api/v1/offline-import-tasks/703/execute', (route) => {
+    calls.push('execute');
+    executions += 1;
+    return route.fulfill({ json: { code: 0, data: executions % 2 === 0 } });
+  });
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    const sql = viewport.width === 1280;
+    const importType = sql ? 'KINGBASE_SQL' : 'DAMENG_DMP';
+    await page.goto(`/sync/file-ingest/import/create?type=${sql ? 'SQL' : 'DMP'}&importType=${importType}`);
+    await page.getByRole('textbox', { name: '任务名称' }).fill('离线导入验收');
+    await page.getByRole('button', { name: /下一步.*文件与去向/ }).click();
+    await expect(page.getByText('引接引擎', { exact: true })).toHaveCount(0);
+    await expect(page.locator('.react-flow')).toHaveCount(0);
+    const target = page.getByRole('combobox', { name: '数据源名称' });
+    await target.click();
+    await page.getByText('验收目标库', { exact: true }).last().click();
+    if (sql) {
+      await page.getByRole('combobox', { name: '目标数据库' }).click();
+      await page.getByText('warehouse', { exact: true }).last().click();
+    }
+    await page.locator('input[type=file]').setInputFiles({
+      name: sql ? 'fixture.sql' : 'fixture.dmp', mimeType: 'application/octet-stream', buffer: Buffer.alloc(0),
+    });
+    await expect(page.getByText(sql ? 'fixture.sql' : 'fixture.dmp', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '保存并立即运行' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
+    await page.getByRole('button', { name: '重试启动' }).click();
+    await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);
+    expect(created).toMatchObject({ importType, targetDatasourceId: '701', fileResourceId: '702' });
+    expect(created).not.toHaveProperty('clientId');
+    expect(created).not.toHaveProperty('scheduleConfig');
+    expect(calls.slice(-4)).toEqual(['save', 'online', 'execute', 'execute']);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('explains blocked file-transfer connections and tests them from the same step', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  const checked: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/devops/client/option', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: '877', label: '验收引擎' }] } }));
+  await page.route('**/api/v1/data-source/option?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: '878', label: '验收文件去向' }] } }));
+  await page.route('**/api/v1/devops/client/877/verify-datasource', (route) => {
+    const req = route.request().postDataJSON();
+    checked.push(req);
+    return route.fulfill({ json: { code: 0, data: { success: req.triggerMode === 'MANUAL', items: [] } } });
+  });
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/sync/file-transfer/${viewport.width}/detail?scene=create`);
+    await page.getByRole('textbox', { name: '任务名称' }).fill('文件连接验收');
+    await page.getByRole('button', { name: /下一步.*引擎/ }).click();
+    const next = page.getByRole('button', { name: '进入同步配置' });
+    await next.click();
+    const testAll = page.getByRole('button', { name: '一键测试全部连接' });
+    await expect(testAll).toBeDisabled();
+    await page.getByRole('combobox', { name: '数据源名称' }).click();
+    await page.getByText('验收文件去向', { exact: true }).last().click();
+    await expect(testAll).toBeEnabled();
+    await testAll.click();
+    await expect(testAll).toBeHidden();
+    await next.click();
+    await expect(page).toHaveURL(/\/config\/file-sync\?scene=create/);
+    await page.getByRole('button', { name: '返回上一步' }).click();
+    await expect(page).toHaveURL(/\/detail\?step=client/);
+    await expect(page.locator('.ant-select-selection-item').getByText('验收文件去向', { exact: true })).toBeVisible();
+  }
+  expect(checked.filter((req) => req.triggerMode === 'MANUAL')).toHaveLength(2);
   expect(errors).toEqual([]);
 });

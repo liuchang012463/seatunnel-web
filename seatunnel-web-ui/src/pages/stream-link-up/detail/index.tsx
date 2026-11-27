@@ -1,6 +1,6 @@
 import { useState } from "react";
 import TaskConfigStatusPanel from "@/pages/common/components/TaskConfigStatusPanel";
-import TaskDefinitionView from "@/pages/common/workflow/TaskDefinitionView";
+import TaskDefinitionView, { taskDefinitionPath } from "@/pages/common/workflow/TaskDefinitionView";
 import { history, useLocation, useParams } from "@umijs/max";
 import { Button, Descriptions, Form, Space } from "antd";
 import BaseInfoSection from "./components/BaseInfoSection";
@@ -20,6 +20,7 @@ const DetailPage = () => {
     configStatus,
     retryConfig,
     savedConfig,
+    released,
     sourceType,
     targetType,
     activeStep,
@@ -58,7 +59,7 @@ const DetailPage = () => {
           status={configStatus}
           onBack={goBack}
           onRetry={retryConfig}
-          onView={id ? () => history.push(`/sync/stream-link-up/${id}/detail?view=definition`) : undefined}
+          onView={id ? () => history.push(taskDefinitionPath("STREAMING", id, "stream-link-up")) : undefined}
         />
       </Form>
     );
@@ -81,8 +82,10 @@ const DetailPage = () => {
             ]}
           />
           <Space className="mt-4">
-            <Button type="primary" onClick={() => history.push(`/sync/stream-link-up/${id}/config/${routeMode}?scene=edit`)}>
-              打开同步配置
+            <Button type="primary" onClick={() => history.push(released
+              ? taskDefinitionPath("STREAMING", id, "stream-link-up")
+              : `/sync/stream-link-up/${id}/config/${routeMode}?scene=edit`)}>
+              {released ? "查看配置" : "打开同步配置"}
             </Button>
             <Button onClick={goBack}>返回任务列表</Button>
           </Space>

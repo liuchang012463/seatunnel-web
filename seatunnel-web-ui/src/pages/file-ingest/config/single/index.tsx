@@ -119,20 +119,21 @@ const FileIngestConfigPage: React.FC = () => {
   const goBack = () => {
     history.push("/sync/file-ingest");
   };
+  const goPreviousStep = scene === 'create' && id ? () => history.push(`/sync/file-ingest/${id}/detail?step=client`) : undefined;
 
   if (status !== 'ready') {
     return <TaskConfigStatusPanel status={status} onBack={goBack} onRetry={retry} />;
   }
 
   if (params.content?.datapack || params.datapackMode === 'multi') {
-    return <DatapackMultiConfig key={id} params={params} goBack={goBack} />;
+    return <DatapackMultiConfig key={id} params={params} goBack={goBack} goPreviousStep={goPreviousStep} />;
   }
 
   if (params.datapackCsvImport === true) {
     return (
       <div className="mx-auto w-full max-w-[1080px] p-6">
         <DatapackCsvImportStep
-          onBack={goBack}
+          onBack={goPreviousStep ?? goBack}
           onImported={(selection) => {
             const { outputSchema, schemaStatus, schemaError, ...sourceConfig } = datapackSourceConfig(selection);
             setParams((previous: any) => {
@@ -167,7 +168,7 @@ const FileIngestConfigPage: React.FC = () => {
         pageScene={scene}
         contextKey={workflowContextKey}
         params={params}
-        goPreviousStep={scene === "create" && id ? () => history.push(`/sync/file-ingest/${id}/detail?step=client`) : undefined}
+        goPreviousStep={goPreviousStep}
         goBack={goBack}
         sourceType={params?.sourceType || FILE_RESOURCE_SOURCE}
         setSourceType={() => undefined}

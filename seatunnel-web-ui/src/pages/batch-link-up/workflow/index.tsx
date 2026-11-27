@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { App, Button, Col, Form, Popover, Row, Space, Tag, Tooltip } from "antd";
@@ -555,6 +556,7 @@ export default function Workflow({
         env: nextEnv,
       };
 
+      await verifyChangedConnections(params, finalPayload);
       const saveDefinition = basicConfig?.mode === "GUIDE_SINGLE_INCREMENTAL"
         ? seatunnelJobDefinitionApi.saveOrUpdateGuideSingleIncremental
         : seatunnelJobDefinitionApi.saveOrUpdateGuideSingle;

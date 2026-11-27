@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import { FormInstance, message } from "antd";
 import { debounce } from "lodash";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1116,6 +1117,7 @@ export function useMultiWorkflowState({
       content: workflowData,
     };
 
+    await verifyChangedConnections(params, finalPayload);
     const res = await seatunnelJobDefinitionApi.saveOrUpdateGuideMulti(
       finalPayload
     );
@@ -1175,9 +1177,9 @@ export function useMultiWorkflowState({
     });
 
     if (!combined) message.success("配置已保存，请返回任务列表上线并运行。", 5);
-      return jobDefineId;
+    return jobDefineId;
   } catch (error: any) {
-      if (combined) throw error;
+    if (combined) throw error;
     console.error(error);
   } finally {
     setPublishLoading(false);

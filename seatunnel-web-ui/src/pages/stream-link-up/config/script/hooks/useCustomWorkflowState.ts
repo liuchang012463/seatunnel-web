@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import { message } from "antd";
 import {
   useCallback,
@@ -300,6 +301,7 @@ export function useCustomWorkflowState({
 
       const finalPayload = buildFinalPayload();
 
+      await verifyChangedConnections(params, finalPayload, "realtime");
       const res = await seatunnelStremJobDefinitionApi.saveOrUpdateScript(
         finalPayload
       );

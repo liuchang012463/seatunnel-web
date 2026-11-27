@@ -110,6 +110,7 @@ const TaskStatus: React.FC<TaskStatusProps> = ({
         {showErrorDetailsLink ? (
           <button
             type="button"
+            aria-label="查看任务错误日志"
             className="border-0 bg-transparent p-0"
             style={{
               fontSize: 14,

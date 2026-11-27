@@ -321,6 +321,7 @@ export default function useDetailPage() {
         targetDataSourceId,
         sourceTestStatus,
         targetTestStatus,
+        checkedConnections: { clientId, sourceId: sourceDataSourceId, targetId: targetDataSourceId },
       };
 
       if (id) {

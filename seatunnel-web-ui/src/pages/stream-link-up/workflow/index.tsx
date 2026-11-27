@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button, Col, Form, message, Popover, Row, Space, Tooltip } from "antd";
@@ -389,6 +390,7 @@ export default function Workflow({
         env: nextEnv,
       };
 
+      await verifyChangedConnections(params, finalPayload, "realtime");
       const res = await seatunnelJobDefinitionApi.saveOrUpdateGuideSingle(
         finalPayload
       );

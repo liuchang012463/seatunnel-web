@@ -1,3 +1,4 @@
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import { message } from "antd";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
@@ -245,6 +246,7 @@ export function useCustomWorkflowState({
       setPublishLoading(true);
 
       const finalPayload = buildFinalPayload();
+      await verifyChangedConnections(params, finalPayload);
       const res = await seatunnelJobDefinitionApi.saveOrUpdateScript(
         finalPayload
       );

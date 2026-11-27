@@ -1,7 +1,9 @@
 import { Alert, App, Button, Modal, Select, Space, Tag } from 'antd';
-import { ArrowLeft, Eye, LayoutGrid, Save } from 'lucide-react';
+import { ArrowLeft, Eye, LayoutGrid } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { seatunnelJobDefinitionApi } from '@/pages/batch-link-up/api';
+import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
+import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import TableTransferPanel from '@/pages/batch-link-up/config/multi/components/TableTransferPanel';
 import {
   buildSchedulePayload,
@@ -66,7 +68,7 @@ const optionsOf = (items: any[]) => items.map((item) => ({
   label: String(item.label ?? item.name ?? item.value ?? ''),
 })).filter((item) => item.value);
 
-const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => void }) => {
+const DatapackMultiConfig = ({ params, goBack, goPreviousStep }: { params: any; goBack: () => void; goPreviousStep?: () => void }) => {
   const { message } = App.useApp();
   const saved: SavedDatapack | undefined = params.content?.datapack;
   const [initialFiles] = useState(() => saved?.files ?? saved?.mappings?.map(
@@ -154,7 +156,7 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
     setDirty(true);
   };
 
-  const submit = async (action: 'preview' | 'save') => {
+  const submit = async (action: 'preview' | 'save', combined = false): Promise<string | number | void> => {
     if (submitting.current || packet.action) return;
     if (!resource || !inspection || !selected.length || !canUseDatasource || !canUseDatabase || !canUseSchema) {
       message.warning('请选择要导入的 CSV 和目标库');
@@ -206,17 +208,24 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
         if (response.code !== 0) throw new Error(response.message || '预览失败');
         setHocon(response.data);
       } else {
+        await verifyChangedConnections(params, payload);
         const response = await seatunnelJobDefinitionApi.saveOrUpdateGuideMulti(payload);
         if (response.code !== 0) throw new Error(response.message || response.msg || '保存配置失败');
-        message.success('配置已保存，请返回任务列表上线并运行');
-        goBack();
+        setDirty(false);
+        if (!combined) {
+          message.success('配置已保存，请返回任务列表上线并运行');
+          goBack();
+        }
+        return params.id;
       }
     } catch (error: any) {
+      if (combined) throw error;
       message.error(error?.message || '操作失败');
     } finally {
       submitting.current = false;
       setBusy(undefined);
     }
+    return undefined;
   };
 
   const locked = !!busy || !!packet.action;
@@ -224,7 +233,10 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
     <div className="datapack-multi-config">
       <header className="datapack-multi-config__header">
         <h1><LayoutGrid size={22} />导入配置</h1>
-        <Button icon={<ArrowLeft size={16} />} onClick={goBack} disabled={!!busy}>返回任务列表</Button>
+        <Space>
+          {goPreviousStep && <Button onClick={goPreviousStep} disabled={!!busy}>返回上一步</Button>}
+          <Button icon={<ArrowLeft size={16} />} onClick={goBack} disabled={!!busy}>返回任务列表</Button>
+        </Space>
       </header>
 
       <section className="datapack-multi-config__frame">
@@ -237,10 +249,8 @@ const DatapackMultiConfig = ({ params, goBack }: { params: any; goBack: () => vo
                 预览
               </Button>
               <Tag color={dirty ? 'warning' : 'success'}>{dirty ? '配置未保存' : '配置已保存'}</Tag>
-              <Button type="primary" icon={<Save size={16} />} loading={busy === 'save'} disabled={locked}
-                onClick={() => void submit('save')}>
-                保存配置
-              </Button>
+              <SaveAndActivateControls save={(combined) => submit('save', combined)} online={seatunnelJobDefinitionApi.online}
+                onSuccess={goBack} disabled={busy === 'preview' || !!packet.action} isDirty={dirty} />
             </Space>
           </div>
           <div className="datapack-multi-config__body">

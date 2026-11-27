@@ -41,6 +41,7 @@ export default function useDetailPage() {
 
   const [mode, setMode] = useState<SyncMode>("GUIDE_SINGLE");
   const [savedConfig, setSavedConfig] = useState(false);
+  const [released, setReleased] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const baseSectionRef = useRef<HTMLDivElement>(null);
@@ -75,12 +76,14 @@ export default function useDetailPage() {
   const initialize = useCallback((data: any, scene: "create" | "edit") => {
     const basic = data.basic || {};
     const workflow = data.workflow || {};
-    const persisted = scene === "edit" || data.__pageScene === "edit";
+    const persisted = scene === "edit" || data.__pageScene === "edit" || data.state?.editorSyncState === "SYNCED";
     setSavedConfig(persisted);
+    const releaseState = data.state?.releaseState ?? data.releaseState;
+    setReleased(releaseState === "ONLINE" || releaseState === 1);
     setParams(data);
 
     const nextSource = readSide(workflow.sourceType ?? data.sourceType ?? basic.sourceType, defaultSourceType);
-    const nextTarget = readSide(workflow.targetType ?? data.targetType ?? basic.targetType, defaultTargetType);
+    const nextTarget = readSide(workflow.targetType ?? data.targetType ?? data.sinkType ?? basic.targetType, defaultTargetType);
     setSourceType(nextSource);
     setTargetType(nextTarget);
 
@@ -91,7 +94,7 @@ export default function useDetailPage() {
 
     form.setFieldsValue({
       jobName,
-      description: data.description ?? basic.jobDesc ?? "",
+      description: data.description ?? basic.jobDesc ?? data.jobDesc ?? "",
       mode: currentMode,
     });
 
@@ -100,8 +103,8 @@ export default function useDetailPage() {
     setSourceClientId(readId(data.sourceClientId ?? basic.sourceClientId));
     setTargetClientId(readId(data.targetClientId ?? basic.targetClientId));
     setClientId(readId(data.clientId ?? basic.clientId));
-    setSourceDataSourceId(readId(data.sourceDataSourceId ?? workflow.sourceDataSourceId ?? basic.sourceDataSourceId));
-    setTargetDataSourceId(readId(data.targetDataSourceId ?? workflow.targetDataSourceId ?? basic.targetDataSourceId));
+    setSourceDataSourceId(readId(data.sourceDataSourceId ?? data.sourceDatasourceId ?? workflow.sourceDataSourceId ?? basic.sourceDataSourceId));
+    setTargetDataSourceId(readId(data.targetDataSourceId ?? data.sinkDatasourceId ?? workflow.targetDataSourceId ?? basic.targetDataSourceId));
     setSourceTestStatus(data.sourceTestStatus === "success" ? "success" : "idle");
     setTargetTestStatus(data.targetTestStatus === "success" ? "success" : "idle");
   }, [form]);
@@ -110,8 +113,7 @@ export default function useDetailPage() {
     scene: "cached-or-saved",
     draftKey: `stream-link-up-detail-${id}`,
     fallBackFromUnreadableDraft: true,
-    readSaved: seatunnelJobDefinitionApi.selectEditDetail,
-    readReleaseState: seatunnelJobDefinitionApi.selectById,
+    readSaved: seatunnelJobDefinitionApi.selectById,
     initialize,
   });
 
@@ -209,6 +211,7 @@ export default function useDetailPage() {
         targetDataSourceId,
         sourceTestStatus,
         targetTestStatus,
+        checkedConnections: { clientId, sourceId: sourceDataSourceId, targetId: targetDataSourceId },
         __pageScene: savedConfig ? "edit" : "create",
       };
 
@@ -235,6 +238,7 @@ export default function useDetailPage() {
     configStatus,
     retryConfig,
     savedConfig,
+    released,
     sourceType,
     targetType,
     activeStep,
