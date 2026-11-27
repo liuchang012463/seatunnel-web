@@ -29,7 +29,7 @@ function classifyPreviewFailure(reason: unknown): PreviewFailure {
     return 'invalid-file';
   }
   if (status === 401 || status === 403 || status === 404) return 'unavailable';
-  console.warn('[湖文件管理] 预览请求失败', { status, code: error?.code });
+  console.warn('[文件资源库] 预览请求失败', { status, code: error?.code });
   return 'temporary';
 }
 

@@ -1,33 +1,47 @@
 import {
+  AlertOutlined,
   ApiOutlined,
   ApartmentOutlined,
   BarChartOutlined,
   CloudServerOutlined,
+  ClusterOutlined,
+  CompassOutlined,
+  CodeOutlined,
+  DashboardOutlined,
   DatabaseOutlined,
-  FormOutlined,
+  FieldTimeOutlined,
+  FileAddOutlined,
   FolderOpenOutlined,
   LinkOutlined,
-  MonitorOutlined,
+  OrderedListOutlined,
+  ProjectOutlined,
   ReadOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
   SettingOutlined,
   SwapOutlined,
-  ThunderboltOutlined,
+  TableOutlined,
+  ToolOutlined,
 } from '@ant-design/icons';
 import type { MenuDataItem } from '@ant-design/pro-components';
 import React from 'react';
 import { ONLINE_INGESTION_LABEL, ONLINE_INGESTION_PATH, onlineIngestionTabs } from '../config/onlineIngestion';
+import { SHOW_PLANNED_FEATURES } from './config/featureFlags';
 
 // ProLayout 用 key 匹配菜单项，可让旧列表和它们的详情/配置路由点亮同一个菜单。
 const onlineIngestionMenuKey = `/sync/:onlineTask(${onlineIngestionTabs.map(({ path }) => path.slice('/sync/'.length)).join('|')})`;
+const SYSTEM_MENU_PATH = '/menu/system';
+const UNIFIED_USERS_PATH = '/operations/unified-users';
 
 export const menuData: MenuDataItem[] = [
   {
-    path: '/bi',
+    path: '/menu/situation',
     name: '引接态势',
-    icon: <BarChartOutlined />,
-    disabledTooltip: true,
-    collapsedHoverPanel: true,
+    icon: <CompassOutlined />,
+    children: [
+      { path: '/bi', name: '态势大屏', icon: <DashboardOutlined /> },
+      { path: '/metrics', name: '运行效率分析', icon: <BarChartOutlined /> },
+    ],
   },
   {
     path: '/data-source',
@@ -39,54 +53,38 @@ export const menuData: MenuDataItem[] = [
   {
     path: '/menu/exploration',
     name: '数据探查',
-    icon: <ReadOutlined />,
+    icon: <SearchOutlined />,
     children: [
       { path: '/data-exploration/overview', name: '探查概览', icon: <BarChartOutlined /> },
-      { path: '/data-exploration/tasks', name: '探查任务配置', icon: <ThunderboltOutlined /> },
-      { path: '/data-exploration/results', name: '探查结果展示', icon: <ApartmentOutlined /> },
+      { path: '/data-exploration/tasks', name: '探查任务配置', icon: <OrderedListOutlined /> },
+      { path: '/data-exploration/results', name: '探查结果展示', icon: <TableOutlined /> },
     ],
-  },
-  {
-    path: '/reporting/forms',
-    name: '数据采报',
-    icon: <FormOutlined />,
-    disabledTooltip: true,
-    collapsedHoverPanel: true,
   },
   {
     path: '/menu/ingestion',
     name: '数据引接',
     icon: <SwapOutlined />,
     children: [
-      { path: '/metrics', name: '运行效率分析', icon: <MonitorOutlined /> },
       {
         path: ONLINE_INGESTION_PATH,
         key: onlineIngestionMenuKey,
         name: ONLINE_INGESTION_LABEL,
-        icon: <SwapOutlined />,
+        icon: <LinkOutlined />,
       },
-      { path: '/sync/file-ingest', name: '离线文件导入', icon: <FolderOpenOutlined /> },
-      { path: '/sync/cloud-edge-tasks', name: '云边协同任务', icon: <CloudServerOutlined /> },
-      {
-        path: '/sync/edge-access-tasks',
-        name: '边缘接入任务',
-        icon: <ApiOutlined />,
-      },
+      { path: '/sync/file-ingest', name: '离线文件导入', icon: <FileAddOutlined /> },
+      { path: '/lake/file-resources', name: '文件资源库', icon: <FolderOpenOutlined /> },
       { path: '/sync/topology', name: '数据拓扑', icon: <ApartmentOutlined /> },
     ],
   },
   {
     path: '/menu/operations',
     name: '运行运维',
-    icon: <MonitorOutlined />,
+    icon: <ToolOutlined />,
     children: [
       { path: '/client', name: '引接引擎管理', icon: <ApiOutlined /> },
-      { path: '/operations/metadata-engine', name: '探查引擎管理', icon: <ReadOutlined /> },
-      { path: '/operations/unified-users', name: '统一用户', icon: <SafetyCertificateOutlined /> },
-      { path: '/lake/warehouse', name: '数据湖管理', icon: <SettingOutlined /> },
-      { path: '/alarm', name: '告警管理', icon: <SettingOutlined /> },
-      { path: '/operations/protocol', name: '协议管理', icon: <ApiOutlined /> },
-      { path: '/operations/diagnostics', name: '安全加密', icon: <SafetyCertificateOutlined /> },
+      { path: '/operations/metadata-engine', name: '探查引擎管理', icon: <SearchOutlined /> },
+      { path: '/lake/warehouse', name: '数据湖集群管理', icon: <ClusterOutlined /> },
+      { path: '/alarm', name: '告警管理', icon: <AlertOutlined /> },
     ],
   },
   {
@@ -94,20 +92,29 @@ export const menuData: MenuDataItem[] = [
     name: '入湖管理',
     icon: <CloudServerOutlined />,
     children: [
-      { path: '/lake/catalog', name: '数据湖目录', icon: <DatabaseOutlined /> },
       { path: '/lake/resources', name: '物理入湖管理', icon: <DatabaseOutlined /> },
       { path: '/lake/logical-access', name: '逻辑入湖管理', icon: <LinkOutlined /> },
-      { path: '/lake/lifecycle', name: '数据生命周期管理', icon: <FolderOpenOutlined /> },
-      { path: '/lake/file-resources', name: '湖文件管理', icon: <FolderOpenOutlined /> },
+      { path: '/lake/catalog', name: '数据湖目录', icon: <FolderOpenOutlined /> },
+      { path: '/lake/lifecycle', name: '数据生命周期管理', icon: <FieldTimeOutlined /> },
     ],
   },
   {
-    path: '/menu/system',
+    path: SYSTEM_MENU_PATH,
     name: '系统管理',
     icon: <SettingOutlined />,
     children: [
-      { path: '/knowledge-management', name: '知识管理', icon: <ReadOutlined /> },
-      { path: '/open-api', name: '开放接口', icon: <ApiOutlined /> },
+      { path: UNIFIED_USERS_PATH, name: '统一用户', icon: <SafetyCertificateOutlined /> },
+      { path: '/knowledge-management', name: '参数与变量字典', icon: <ReadOutlined /> },
+      { path: '/open-api', name: '开放接口', icon: <CodeOutlined /> },
+      ...(SHOW_PLANNED_FEATURES
+        ? [{ path: '/system/roadmap', name: '扩展能力规划', icon: <ProjectOutlined /> }]
+        : []),
     ],
   },
 ];
+
+export const getMenuDataForAccess = (access?: string) => access === 'admin'
+  ? menuData
+  : menuData.map((entry) => entry.path === SYSTEM_MENU_PATH
+    ? { ...entry, children: entry.children?.filter((child) => child.path !== UNIFIED_USERS_PATH) }
+    : entry);

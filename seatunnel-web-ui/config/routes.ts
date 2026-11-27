@@ -1,3 +1,4 @@
+import { SHOW_PLANNED_FEATURES } from '../src/config/featureFlags';
 import { HIDDEN_LAYOUT_ROUTE_PREFIX } from './routePrefix';
 import { findOnlineIngestionTab, ONLINE_INGESTION_PATH } from './onlineIngestion';
 
@@ -16,11 +17,9 @@ const withHiddenLayoutRedirect = (redirect: string) => {
 };
 
 /**
- * 二级菜单页面。尚未接入业务实现的功能保留正式入口，使用统一的占位页。
+ * 现有业务路径与侧栏分组独立维护，改菜单不改变页面链接。
  */
 const businessRoutes = [
-  ['/reporting/forms', './FeaturePlaceholderPage'],
-  ['/reporting/reports', './FeaturePlaceholderPage'],
   ['/data-source', './data-source'],
   ['/data-source/source-connection', './data-source'],
   ['/data-source/target-connection', './data-source'],
@@ -39,15 +38,10 @@ const businessRoutes = [
   ['/lake/file-resources', './file-resources'],
   ['/sync/file-link-up', './file-link-up'],
   ['/sync/stream-link-up', './stream-link-up'],
-  ['/sync/cloud-edge-tasks', './FeaturePlaceholderPage'],
-  ['/sync/edge-access-tasks', './FeaturePlaceholderPage'],
-  ['/sync/links', './FeaturePlaceholderPage'],
   ['/sync/topology', './data-topology'],
   ['/bi', './bi'],
   ['/metrics', './metrics'],
   ['/alarm', './alarm'],
-  ['/operations/protocol', './FeaturePlaceholderPage'],
-  ['/operations/diagnostics', './FeaturePlaceholderPage'],
   ['/lake/resources', './lake/physical'],
   ['/lake/catalog', './lake/catalog'],
   ['/lake/warehouse', './lake/warehouse'],
@@ -110,8 +104,14 @@ const framedRoutes = [
   {
     path: '/sync/file-resources',
     component: './file-resources',
+    parentKeys: ['/lake/file-resources'],
     hideInMenu: true,
   },
+  // 安全规划旧占位页不再独立存在，规划模式下只跳到集中规划卡片。
+  ...(SHOW_PLANNED_FEATURES ? [
+    { path: '/system/roadmap', component: './system/roadmap', hideInMenu: true },
+    { path: '/operations/security', redirect: '/system/roadmap#security', hideInMenu: true },
+  ] : []),
 ];
 
 const hiddenLayoutRoutes = [

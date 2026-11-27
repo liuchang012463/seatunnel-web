@@ -11,8 +11,7 @@ import 'd3-transition';
 import defaultSettings from '../config/defaultSettings';
 import { findOnlineIngestionTab, ONLINE_INGESTION_PATH } from '../config/onlineIngestion';
 import { AvatarDropdown } from './components/RightContent/AvatarDropdown';
-import { Knowledge } from './components/RightContent';
-import { menuData } from './menuData';
+import { getMenuDataForAccess } from './menuData';
 import { errorConfig } from './requestErrorConfig';
 import { applyNavTheme, persistNavTheme, setNavTheme } from './theme';
 import HttpUtils from './utils/HttpUtils';
@@ -118,11 +117,7 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
   applyLayoutVisibility(hideLayout);
 
   return {
-    menuDataRender: () => initialState?.currentUser?.access === 'admin'
-      ? menuData
-      : menuData.map((entry) => entry.path === '/menu/operations'
-        ? { ...entry, children: entry.children?.filter((child) => child.path !== '/operations/unified-users') }
-        : entry),
+    menuDataRender: () => getMenuDataForAccess(initialState?.currentUser?.access),
     onPageChange: (location) => {
       if (typeof document !== 'undefined') {
         document.title = resolveDocumentTitle(location?.pathname || '');
@@ -137,9 +132,11 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
         ? withLayoutPrefix(menuItemProps.path.replace('/*', ''))
         : menuItemProps.path;
       const currentPath = menuProps.location?.pathname || '';
-      const isCurrent = Boolean(itemPath && currentPath === itemPath);
+      const currentBusinessPath = stripLayoutPrefix(currentPath);
+      const isCurrent = Boolean(itemPath && (currentPath === itemPath
+        || (menuItemProps.path === '/lake/file-resources' && currentBusinessPath === '/sync/file-resources')));
       const isOnlineIngestionSection = menuItemProps.path === ONLINE_INGESTION_PATH
-        && findOnlineIngestionTab(stripLayoutPrefix(currentPath));
+        && findOnlineIngestionTab(currentBusinessPath);
       // Always keep link semantics, including the current item: rendering the current item as a
       // bare span removes it from the keyboard tab order and loses aria-current.
       const menuItem = itemPath ? (
@@ -202,9 +199,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => {
           ...(initialState?.oidcEnabled
             ? [<a key="unified-user-login" href="/api/v1/unified-auth/oidc/start">统一用户登录</a>]
             : []),
-          <Knowledge key="knowledge" />,
         ]
-      : [<Knowledge key="knowledge" />, <AvatarDropdown key="account" />],
+      : [<AvatarDropdown key="account" />],
     // 业务水印默认关闭；审计/导出场景另行显式开启。
     waterMarkProps: undefined,
     // Footer 为空组件，关闭以免 ProLayout 预留底部空白导致内容区撑不满视口

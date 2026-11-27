@@ -45,7 +45,7 @@ export default function SourceValidityFields({ value = {}, fields = [], onChange
             options={variables.map((item) => ({ value: item.label, label: item.label }))}
             showSearch optionFilterProp="label" placeholder="选择已有时间变量" onChange={(timeVariable) => onChange({ ...value, timeVariable })} /></div>
         {error && <Alert type="error" message={error} action={<Button onClick={load}>重试</Button>} />}
-        {!loading && !error && !variables.length && <Alert type="info" message="暂无启用的时间变量，请先在知识管理的时间变量中配置。" />}
+        {!loading && !error && !variables.length && <Alert type="info" message="暂无启用的时间变量，请先在参数与变量字典的时间变量中配置。" />}
         <Alert type="info" message={value.fieldName && value.timeVariable
           ? <code>{`${value.fieldName} >= \u0024{var:${value.timeVariable}}`}</code> : '选择字段和变量后，系统自动合并 WHERE 条件。'}
           description="每次执行重新计算时间变量。任务配置预览包含此条件；来源样例预览仍展示原始样例。" />

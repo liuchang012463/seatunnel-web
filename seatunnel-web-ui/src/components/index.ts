@@ -6,7 +6,7 @@
  * 布局组件
  */
 import Footer from './Footer';
-import { Knowledge, SelectLang } from './RightContent';
+import { SelectLang } from './RightContent';
 import { AvatarDropdown } from './RightContent/AvatarDropdown';
 
-export { AvatarDropdown, Footer, Knowledge, SelectLang };
+export { AvatarDropdown, Footer, SelectLang };

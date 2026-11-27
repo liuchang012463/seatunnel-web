@@ -29,6 +29,11 @@ export default defineConfig({
 
   publicPath: PUBLIC_PATH,
 
+  // 路由在 Node 配置期读取，菜单在浏览器读取，二者使用同一个构建开关。
+  define: {
+    'process.env.UMI_APP_SHOW_PLANNED_FEATURES': process.env.UMI_APP_SHOW_PLANNED_FEATURES ?? 'false',
+  },
+
   /**
    * @name 兼容性设置
    * @description 设置 ie11 不一定完美兼容，需要检查自己使用的所有依赖
