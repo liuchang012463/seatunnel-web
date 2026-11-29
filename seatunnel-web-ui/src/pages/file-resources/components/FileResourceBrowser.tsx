@@ -230,7 +230,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         width: 210,
         render: (_, record) => (
           <span className="file-resource-browser__timestamp">
-            {formatResourceTime(record.updateTime ?? record.modifiedTime ?? record.createTime)}
+            {formatResourceTime(record.updateTime, record.modifiedTime, record.createTime)}
           </span>
         ),
       },

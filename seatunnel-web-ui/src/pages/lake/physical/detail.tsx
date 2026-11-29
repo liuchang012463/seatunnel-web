@@ -26,6 +26,7 @@ import {
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { dataSourceTypeLabel } from '@/pages/data-source/dataSourceRegistry';
 import OdsNameDialog from './OdsNameDialog';
 import {
   createOdsDatabase,
@@ -50,7 +51,7 @@ import {
 } from '../components/LakeStatus';
 import { useMasterDataNames } from '../useMasterDataNames';
 import { physicalResourcesPath, physicalTableCreatePath } from './paths';
-import { PHYSICAL_SOURCE_TYPES, relationSchemaModeLabel } from './presentation';
+import { PHYSICAL_SOURCE_TYPES, relationRuntimeLabel, relationSchemaModeLabel, relationScopeLabel } from './presentation';
 import './detail.less';
 
 const { Text } = Typography;
@@ -68,8 +69,8 @@ const managementLabel: Record<string, string> = {
 
 const relationColumns: ProColumns<InventoryRelation>[] = [
   { title: '任务', dataIndex: 'jobId', width: 110, render: (_, row) => row.jobId || '-' },
-  { title: '运行类型', dataIndex: 'jobRuntimeType', width: 120 },
-  { title: '范围', dataIndex: 'relationScope', width: 110 },
+  { title: '运行类型', dataIndex: 'jobRuntimeType', width: 120, render: (_, row) => relationRuntimeLabel(row.jobRuntimeType) },
+  { title: '范围', dataIndex: 'relationScope', width: 110, render: (_, row) => relationScopeLabel(row.relationScope) },
   { title: '版本', dataIndex: 'jobVersion', width: 90 },
   { title: '目标表', key: 'targetTable', width: 180, ellipsis: true, render: (_, row) => relationTargetTable(row) || <Text type="secondary">按任务动态生成</Text> },
   { title: '目标结构处理方式', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaModeLabel(row) },
@@ -288,7 +289,7 @@ const PhysicalResourceDetail: React.FC<{ sourceId: string }> = ({ sourceId }) =>
       <div className="lake-resource-detail">
         <Card size="small">
           <Descriptions size="small" column={{ md: 2, xl: 3 }}>
-            <Descriptions.Item label="数据源类型">{source.dbType || '未知'}</Descriptions.Item>
+            <Descriptions.Item label="数据源类型">{dataSourceTypeLabel(source.dbType)}</Descriptions.Item>
             <Descriptions.Item label="单位 / 业务系统">{unitNameByCode(source.unitCode) || '待归属'} / {systemNameByCode(source.systemCode) || '待归属'}</Descriptions.Item>
             <Descriptions.Item label="入湖库状态"><LakeResourceStatusTag status={database?.resourceStatus} /></Descriptions.Item>
             <Descriptions.Item label="入湖库" span="filled"><Text className="lake-resource-identifier">{odsName}</Text></Descriptions.Item>

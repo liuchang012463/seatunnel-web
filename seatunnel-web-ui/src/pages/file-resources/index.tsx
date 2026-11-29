@@ -51,6 +51,7 @@ import {
   downloadFileResource,
   fetchFileResourceUploadRecords,
   FileResourceUploadError,
+  isFileResourceUploadCancelled,
   uploadFileResources,
 } from './service';
 import type {
@@ -69,6 +70,7 @@ const uploadRecordStatusLabel: Record<string, string> = {
   SUCCESS: '已完成',
   PARTIAL: '部分完成',
   FAILED: '失败',
+  CANCELLED: '已取消',
 };
 
 const uploadRecordStatusColor: Record<string, string> = {
@@ -335,25 +337,27 @@ const FileResourcesPage: React.FC = () => {
       key: 'status',
       width: 120,
       render: (_, record) => {
-        const status = String(record.status || 'UNKNOWN').toUpperCase();
+        // Existing records store cancellations under the failed status.
+        const status = isFileResourceUploadCancelled(record.errorMessage)
+          ? 'CANCELLED' : String(record.status || 'UNKNOWN').toUpperCase();
         return <Tag color={uploadRecordStatusColor[status]}>{uploadRecordStatusLabel[status] || status}</Tag>;
       },
     },
     {
       title: '开始时间',
       key: 'startedAt',
-      width: 190,
-      render: (_, record) => formatResourceTime(
-        record.startedAt ?? record.createTime ?? record.startTime,
-      ),
+      width: 210,
+      render: (_, record) => <span className="file-resource-browser__timestamp">
+        {formatResourceTime(record.startedAt, record.createTime, record.startTime)}
+      </span>,
     },
     {
       title: '结束时间',
       key: 'finishedAt',
-      width: 190,
-      render: (_, record) => formatResourceTime(
-        record.finishedAt ?? record.finishTime,
-      ),
+      width: 210,
+      render: (_, record) => <span className="file-resource-browser__timestamp">
+        {formatResourceTime(record.finishedAt, record.finishTime)}
+      </span>,
     },
     {
       title: '耗时',
@@ -480,7 +484,7 @@ const FileResourcesPage: React.FC = () => {
                       dataSource={records.bizData}
                       loading={recordsLoading}
                       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上传记录" /> }}
-                      scroll={{ x: 1500, y: '100%' }}
+                      scroll={{ x: 1540, y: '100%' }}
                       pagination={false}
                     />
                   </div>

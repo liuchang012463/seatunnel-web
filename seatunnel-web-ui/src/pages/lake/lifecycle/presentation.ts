@@ -1,0 +1,33 @@
+const reasonLabels: Record<string, string> = {
+  LAKE_LIFECYCLE_VALID: '校验通过',
+  LAKE_LIFECYCLE_POLICY_SCOPE_MISMATCH: '策略不适用于此表的数据源',
+  LAKE_LIFECYCLE_MAPPING_NOT_MANAGED: '仅物理入湖表可应用生命周期策略',
+  LAKE_LIFECYCLE_MAPPING_NOT_READY: '目标表尚未就绪',
+  LAKE_LIFECYCLE_MAPPING_INVALID: '目标表关联信息无效',
+  LAKE_LIFECYCLE_MAPPING_OPERATION_IN_PROGRESS: '目标表正在处理，请稍后重试',
+  LAKE_LIFECYCLE_TARGET_CONTRACT_INVALID: '目标表结构配置无效',
+  LAKE_LIFECYCLE_POLICY_NOT_ACTIVE: '策略未启用',
+  LAKE_LIFECYCLE_POLICY_DISABLED: '策略已停用',
+  LAKE_LIFECYCLE_POLICY_INVALID: '策略配置无效',
+  LAKE_LIFECYCLE_GRANULARITY_MISMATCH: '策略粒度与表分区粒度不一致',
+  LAKE_LIFECYCLE_SOURCE_COLUMN_NULLABLE: '分区字段源端允许为空',
+  LAKE_LIFECYCLE_SOURCE_NULLABILITY_UNKNOWN: '无法确认源端分区字段是否允许为空',
+  LAKE_LIFECYCLE_REQUIRES_PREPARTITIONED_TABLE: '目标表须先配置自动时间分区',
+  LAKE_TARGET_TABLE_MISSING: '目标入湖表不存在',
+  LAKE_LIFECYCLE_STRUCTURAL_DRIFT: '目标表结构已变化',
+  LAKE_LIFECYCLE_STRUCTURAL_UNKNOWN: '目标结构暂不可读取',
+  LAKE_DORIS_UNAVAILABLE: '数据湖当前不可用',
+  LAKE_LIFECYCLE_PARTITION_OBSERVATION_UNKNOWN: '暂时无法确认分区状态',
+  LAKE_LIFECYCLE_RETENTION_IMPACT_UNKNOWN: '历史分区影响范围未知',
+  LAKE_LIFECYCLE_ACTUAL_RETENTION_UNKNOWN: '暂时无法确认实际保留分区数',
+  LAKE_LIFECYCLE_RETENTION_VERIFY_MISMATCH: '实际保留分区数与策略不一致',
+  LAKE_LIFECYCLE_NOT_BOUND: '表尚未绑定生命周期策略',
+  LAKE_LIFECYCLE_BINDING_NOT_ACTIVE: '生命周期绑定未生效',
+  LAKE_LIFECYCLE_BINDING_OPERATION_IN_PROGRESS: '生命周期策略正在更新，请稍后重试',
+  LAKE_LIFECYCLE_OPERATION_FAILED: '更新保留策略失败，请重新检查',
+  LAKE_LIFECYCLE_CACHE_UNAVAILABLE: '尚未读取最新分区状态',
+};
+
+export const explainLifecycleReason = (reason?: string) => (
+  reason && (reasonLabels[reason] || (/^[A-Z][A-Z0-9_]+$/.test(reason) ? undefined : reason))
+) || '无法确认原因，请重新检查';

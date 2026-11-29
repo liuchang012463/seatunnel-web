@@ -27,6 +27,7 @@ import {
 } from 'antd';
 import type { MenuProps, TableColumnsType } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { dataSourceTypeLabel } from '@/pages/data-source/dataSourceRegistry';
 import StatusChip from '@/components/StatusChip';
 import { getJobStatusView } from '@/pages/common/utils/jobStatus';
 import { seatunnelJobDefinitionApi } from '../../batch-link-up/api';
@@ -54,7 +55,8 @@ import {
 import { lakeTaskForm } from './taskPrefill';
 import { lakeTaskConfigPath, physicalResourcesPath, physicalSourcePath } from './paths';
 import { TABLE_MODEL_LABELS } from './tableDefaults';
-import { relationSchemaModeLabel } from './presentation';
+import { relationRuntimeLabel, relationSchemaModeLabel, relationScopeLabel } from './presentation';
+import { explainLifecycleReason } from '../lifecycle/presentation';
 import './table-detail.less';
 
 const { Text } = Typography;
@@ -111,8 +113,8 @@ const targetTypeSignature = (value: unknown) => {
 
 const relationColumns: ProColumns<InventoryRelation>[] = [
   { title: '任务', dataIndex: 'jobId', width: 110 },
-  { title: '运行类型', dataIndex: 'jobRuntimeType', width: 120 },
-  { title: '关系范围', dataIndex: 'relationScope', width: 120 },
+  { title: '运行类型', dataIndex: 'jobRuntimeType', width: 120, render: (_, row) => relationRuntimeLabel(row.jobRuntimeType) },
+  { title: '关系范围', dataIndex: 'relationScope', width: 120, render: (_, row) => relationScopeLabel(row.relationScope) },
   { title: '版本', dataIndex: 'jobVersion', width: 90 },
   { title: '目标表', key: 'targetTable', width: 180, ellipsis: true, render: (_, row) => relationTargetTable(row) || <Text type="secondary">按任务动态生成</Text> },
   { title: '目标结构处理方式', key: 'schemaSaveMode', width: 190, ellipsis: true, render: (_, row) => relationSchemaModeLabel(row) },
@@ -361,7 +363,7 @@ const ManagedTableDetail: React.FC<{ mappingId: string }> = ({ mappingId }) => {
   const lifecyclePolicy = lifecycleData?.policySnapshot as Record<string, any> | undefined;
   const partitionSummary = lifecycleData?.partitionSummary as Record<string, any> | undefined;
   const lifecycleReasons = Array.isArray(lifecycleData?.reasons)
-    ? lifecycleData.reasons.filter(Boolean).map(String)
+    ? lifecycleData.reasons.filter(Boolean).map((reason: unknown) => explainLifecycleReason(String(reason)))
     : [];
 
   useEffect(() => {
@@ -456,7 +458,7 @@ const ManagedTableDetail: React.FC<{ mappingId: string }> = ({ mappingId }) => {
             : refreshAction} />}
         <Card size="small">
           <Descriptions size="small" column={{ md: 2, xl: 2 }}>
-            <Descriptions.Item label="数据源">{table.sourceDataSourceId ? <Button type="link" className="lake-table-source-link" onClick={() => history.push(backPath)}>{physicalSource?.sourceDataSourceName || table.sourceDbType || '查看来源数据源'}</Button> : '未关联'}</Descriptions.Item>
+            <Descriptions.Item label="数据源">{table.sourceDataSourceId ? <Button type="link" className="lake-table-source-link" onClick={() => history.push(backPath)}>{physicalSource?.sourceDataSourceName || (table.sourceDbType ? dataSourceTypeLabel(table.sourceDbType) : '查看来源数据源')}</Button> : '未关联'}</Descriptions.Item>
             <Descriptions.Item label="来源表">{sourceTable || '未关联'}</Descriptions.Item>
             <Descriptions.Item label="入湖表" span="filled">
               <Text copyable={target ? { text: target, tooltips: ['复制 Doris 实际表名', '已复制'] } : false}>
@@ -532,7 +534,7 @@ const ManagedTableDetail: React.FC<{ mappingId: string }> = ({ mappingId }) => {
                     <Descriptions.Item label="策略">{policyName}</Descriptions.Item>
                     <Descriptions.Item label="策略版本">{lifecyclePolicy?.version || lifecycleBinding.policyVersion || '-'}</Descriptions.Item>
                     <Descriptions.Item label="分区字段">{lifecycleData?.partitionColumn || lifecycleBinding.partitionColumn || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="分区粒度">{lifecycleData?.granularity || lifecycleBinding.granularity || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="分区粒度">{partitionLabel[granularity] || '-'}</Descriptions.Item>
                     <Descriptions.Item label="策略保留分区数">{retentionCount ?? '未设置'}</Descriptions.Item>
                     <Descriptions.Item label="Doris 配置保留数">{lifecycleData?.actualRetentionCount ?? lifecycleBinding.actualRetentionCount ?? '未读取'}</Descriptions.Item>
                     <Descriptions.Item label="结构一致性">{lifecycleData?.structuralMatch === true ? <Tag color="success">一致</Tag> : lifecycleData?.structuralMatch === false ? <Tag color="warning">漂移</Tag> : <Tag>未知</Tag>}</Descriptions.Item>

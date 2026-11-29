@@ -33,26 +33,50 @@ function uploadDiagnostic(detail: string) {
     } catch {
       return '[上传地址]';
     }
-  });
+  }).replace(/(X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s"'<>，。；）)\]]+/gi, '$1[已隐藏]');
 }
 
-/** Use the readable message in normal UI and expose only the diagnostic text on demand. */
+const cancelledUpload = /^(?:文件上传已取消|用户取消了上传)[。！]?$/;
+export const isFileResourceUploadCancelled = (reason?: string) => cancelledUpload.test(reason?.trim() ?? '');
+
+const storageDiagnostic = /MinIO|ETag|CORS|跨域|对象存储/i;
+const technicalDiagnostic = /HTTP\s+\d|Network|Failed to fetch|timeout|TypeError|Exception|未收到文件服务响应|上传完成响应无效|文件服务响应无效/i;
+
+/** Keep actionable business messages readable and expose technical diagnostics on demand. */
 export class FileResourceUploadError extends Error {
   readonly detail: string;
+  readonly cancelled: boolean;
 
   constructor(reason: unknown) {
-    const detail = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
-    const storageFailure = /MinIO|ETag|CORS|跨域|对象存储/i.test(detail);
-    super(detail === '文件上传已取消' ? detail : storageFailure
+    const existing = reason instanceof FileResourceUploadError ? reason : undefined;
+    const original = reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '';
+    const detail = existing?.detail ?? uploadDiagnostic(original.trim());
+    const cancelled = existing?.cancelled ?? isFileResourceUploadCancelled(detail);
+    const storageFailure = storageDiagnostic.test(detail);
+    const readable = !storageFailure && !technicalDiagnostic.test(detail) && /[\p{Script=Han}]/u.test(detail);
+    super(existing?.message ?? (cancelled || readable ? detail : storageFailure
       ? '文件服务上传失败，请稍后重试。若仍失败，请联系运维检查对象存储配置。'
-      : '文件服务上传失败，请稍后重试。');
+      : '文件服务上传失败，请稍后重试。'));
     this.name = 'FileResourceUploadError';
-    this.detail = uploadDiagnostic(detail);
+    this.detail = detail;
+    this.cancelled = cancelled;
   }
 }
 
 // Upload progress owns failure presentation, avoiding a second notification with raw diagnostics.
 const uploadRequestOptions: RequestOptions = { skipErrorHandler: true };
+
+function requireUploadResponse<T>(response: ApiResponse<T> | Response | null | undefined, fallback: string): T {
+  // The skipped global handler returns Fetch Response for HTTP failures and undefined offline.
+  if (response && typeof response === 'object' && 'code' in response && typeof response.code === 'number') {
+    if (response.code !== 0) throw responseError(response, fallback);
+    return response.data;
+  }
+  if (response && typeof response === 'object' && 'status' in response && response.status > 0) {
+    throw new Error(`文件服务请求失败（HTTP ${response.status}）`);
+  }
+  throw new Error(response ? '文件服务响应无效' : '网络连接中断，未收到文件服务响应');
+}
 
 function queryString(params: Record<string, unknown>): string {
   const query = new URLSearchParams();
@@ -125,9 +149,9 @@ async function requestPartUrls(
     { partNumbers },
     uploadRequestOptions,
   );
-  if (response.code !== 0) throw responseError(response, '获取 MinIO 分片上传地址失败');
-  if (!Array.isArray(response.data)) throw new Error('MinIO 分片上传地址响应无效');
-  return response.data;
+  const urls = requireUploadResponse(response, '获取 MinIO 分片上传地址失败');
+  if (!Array.isArray(urls)) throw new Error('MinIO 分片上传地址响应无效');
+  return urls;
 }
 
 async function uploadMultipartFile(
@@ -146,8 +170,7 @@ async function uploadMultipartFile(
     },
     uploadRequestOptions,
   );
-  if (initResponse.code !== 0) throw responseError(initResponse, '创建 MinIO 分片上传会话失败');
-  const session = initResponse.data;
+  const session = requireUploadResponse(initResponse, '创建 MinIO 分片上传会话失败');
   if (!session?.uploadRecordId || !session.partSizeBytes || !session.totalParts) {
     throw new Error('MinIO 分片上传会话响应无效');
   }
@@ -210,10 +233,10 @@ async function uploadMultipartFile(
       },
       uploadRequestOptions,
     );
-    if (completeResponse.code !== 0) throw responseError(completeResponse, '完成 MinIO 分片上传失败');
-    if (!completeResponse.data) throw new Error('MinIO 分片上传完成响应无效');
+    const resource = requireUploadResponse(completeResponse, '完成 MinIO 分片上传失败');
+    if (!resource) throw new Error('MinIO 分片上传完成响应无效');
     onProgress?.({ loaded: file.size, total: file.size, percent: 100 });
-    return { resource: completeResponse.data, uploadRecordId: session.uploadRecordId };
+    return { resource, uploadRecordId: session.uploadRecordId };
   } catch (error) {
     await HttpUtils.delete(
       `${FILE_RESOURCE_API_PREFIX}/multipart-uploads/${encodeURIComponent(session.uploadRecordId)}`,
@@ -237,10 +260,10 @@ async function uploadEmptyFile(
     formData,
     uploadRequestOptions,
   );
-  if (response.code !== 0) throw responseError(response, '文件上传失败');
-  const resource = Array.isArray(response.data) ? response.data[0] : response.data?.resources?.[0];
+  const data = requireUploadResponse(response, '文件上传失败');
+  const resource = Array.isArray(data) ? data[0] : data?.resources?.[0];
   if (!resource) throw new Error('文件上传完成响应无效');
-  return { resource, uploadRecordId: response.data?.uploadRecordId as string | undefined };
+  return { resource, uploadRecordId: data?.uploadRecordId as string | undefined };
 }
 
 export async function fetchFileResourcePage(

@@ -442,13 +442,13 @@ const LogicalAccessPage: React.FC = () => {
     {
       title: '操作',
       valueType: 'option',
-      width: 180,
+      width: 190,
       align: 'center',
       fixed: 'right',
       render: (_, row) => {
         if (!row.id) return null;
         if (row.resourceStatus === 'READY' && !row.deleted) {
-          return <Button type="link" onClick={() => history.push(withLayoutPrefix(
+          return <Button type="link" style={{ paddingInline: 6 }} onClick={() => history.push(withLayoutPrefix(
             `/lake/catalog?catalogId=${encodeURIComponent(String(row.id))}`,
           ))}>查看数据与联合查询</Button>;
         }
@@ -495,7 +495,7 @@ const LogicalAccessPage: React.FC = () => {
           actionRef={actionRef}
           columns={columns}
           tableLayout="fixed"
-          scroll={{ x: 960 }}
+          scroll={{ x: 1040 }}
           search={false}
           // The default toolbar renders refresh/settings as non-focusable spans; the explicit
           // refresh button below is keyboard accessible.

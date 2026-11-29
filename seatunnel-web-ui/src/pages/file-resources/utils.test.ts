@@ -18,6 +18,12 @@ describe('file resource path helpers', () => {
     expect(formatResourceTime('2026-10-09T16:53:10')).toBe('2026-10-09 16:53:10');
     expect(formatResourceTime(local.getTime())).toBe('2026-10-09 16:53:10');
     expect(formatResourceTime(String(local.getTime()))).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime('2026/10/09 16:53:10')).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime('2026-10-09')).toBe('2026-10-09 00:00:00');
+    expect(formatResourceTime(String(local.getTime() / 1000))).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime(local.getTime() / 1000)).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime('', null, '2026/10/09 16:53:10')).toBe('2026-10-09 16:53:10');
+    expect(formatResourceTime('', 0, local.getTime())).toBe(formatResourceTime(0));
     expect(formatResourceTime('invalid')).toBe('-');
     expect(formatResourceTime()).toBe('-');
   });

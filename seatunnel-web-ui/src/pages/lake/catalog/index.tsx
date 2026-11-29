@@ -13,7 +13,7 @@ import type { TreeDataNode } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { history, useLocation } from '@umijs/max';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { fetchDataSourceAll } from '@/pages/data-source/service';
+import HttpUtils from '@/utils/HttpUtils';
 import { normalizeDataSourceList } from '@/pages/data-exploration/shared';
 import {
   fetchCatalogQueryColumns,
@@ -82,6 +82,14 @@ const FIELD_KEY_LABELS: Record<string, string> = {
   CLUSTERED: '聚簇键',
   DUP: '明细表',
   DUPLICATE: '重复键',
+  AGG: '聚合键',
+  AGGREGATE: '聚合键',
+};
+
+const TABLE_MODEL_LABELS: Record<string, string> = {
+  DUPLICATE: '明细表',
+  AGGREGATE: '聚合表',
+  UNIQUE: '主键表',
 };
 
 const fieldKeyLabel = (value?: unknown) => {
@@ -175,15 +183,18 @@ const DataLakeCatalogPage: React.FC = () => {
     // A name lookup uses the existing source list and does not block directory access.
     if (logicalCatalogs.length === 0) return;
     let active = true;
-    void fetchDataSourceAll().then((response) => {
-      if (active && response.code === 0) {
+    const reportMissingNames = () => {
+      if (active) console.warn('[lake-catalog] 数据源名称暂不可读，保留目录访问');
+    };
+    void HttpUtils.get('/api/v1/data-source/all', { skipErrorHandler: true }).then((response) => {
+      if (active && response?.code === 0) {
         setSourceNames(Object.fromEntries(normalizeDataSourceList(response.data).flatMap(
           ({ id, name }) => id != null && name?.trim() ? [[String(id), name.trim()]] : [],
         )));
+      } else {
+        reportMissingNames();
       }
-    }).catch(() => {
-      if (active) console.warn('[lake-catalog] 数据源名称暂不可读，保留目录访问');
-    });
+    }).catch(reportMissingNames);
     return () => { active = false; };
   }, [logicalCatalogs]);
 
@@ -590,7 +601,7 @@ const DataLakeCatalogPage: React.FC = () => {
           title: (
             <span className="lake-catalog-tree-node lake-catalog-tree-node--catalog">
               <span className="lake-catalog-tree-node__copy">
-                <strong title={catalog.targetCatalogName}>{name}</strong>
+                <strong title={catalog.targetCatalogName ? `${name}（${catalog.targetCatalogName}）` : name}>{name}</strong>
                 <small>逻辑目录</small>
               </span>
               {state?.status === 'loading' ? <LoadingOutlined spin /> : null}
@@ -922,15 +933,16 @@ const DataLakeCatalogPage: React.FC = () => {
                 {selectedTable ? <p title={selectedTablePath}>{selectedTablePath}</p> : null}
               </div>
               {selectedTable && <Space wrap>
-                <Tag>{selectedSource === 'logical' ? '逻辑挂载' : managementError ? '管理信息暂不可读' : management === undefined ? '读取管理信息…' : management?.managementLevel === 'MANAGED' ? '物理入湖表' : management?.managementLevel === 'AUTO_CREATED' ? '任务自动建表' : '未纳管表'}</Tag>
-                {selectedSource === 'physical' && management?.tableModel === 'DUPLICATE' && <Tag>明细表</Tag>}
+                <Tag>{selectedSource === 'logical' ? '逻辑挂载' : managementError ? '管理信息暂不可读' : management === undefined ? '读取管理信息…' : management?.managementLevel === 'MANAGED' ? '物理入湖表' : management?.managementLevel === 'AUTO_CREATED' ? '任务自动建表' : '其他数据湖表'}</Tag>
+                {selectedSource === 'physical' && management?.tableModel && TABLE_MODEL_LABELS[management.tableModel]
+                  && <Tag>{TABLE_MODEL_LABELS[management.tableModel]}</Tag>}
                 {selectedSource === 'logical' ? <Button onClick={() => history.push(`/lake/logical-access/${selectedCatalogId}`)}>查看挂载</Button>
                   : management?.id ? <Button onClick={() => history.push(`/lake/resources/table/${management.id}`)}>入湖配置与关联任务</Button> : null}
               </Space>}
             </div>
             {selectedTable ? (
               <>
-                {selectedSource === 'physical' && management?.sourceDataSourceId && <div className="lake-catalog-inspector__comment"><span>来源</span><Button type="link" onClick={() => history.push(`/lake/resources/${management.sourceDataSourceId}`)}>{management.sourceDataSourceName || management.omFqn || '查看来源数据源'}</Button></div>}
+                {selectedSource === 'physical' && management?.sourceDataSourceId && <div className="lake-catalog-inspector__comment"><span>来源</span><Button type="link" onClick={() => history.push(`/lake/resources/${management.sourceDataSourceId}`)}>{management.sourceDataSourceName || '查看来源数据源'}</Button></div>}
                 <div className="lake-catalog-inspector__comment">
                   <span>表注释</span>
                   <span title={selectedTableComment || '暂无注释'}>

@@ -121,9 +121,21 @@ export function formatBytes(value?: number | string): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
-export function formatResourceTime(value?: string | number): string {
-  if (value === undefined || value === null || value === '') return '-';
-  const date = new Date(typeof value === 'string' && /^\d{13}$/.test(value) ? Number(value) : value);
+export function formatResourceTime(...values: Array<string | number | null | undefined>): string {
+  const value = values.find((candidate) => candidate != null && candidate !== '');
+  if (value == null) return '-';
+
+  // The file service can return local slash-separated timestamps as well as epoch values.
+  let dateValue = value;
+  if (/^\d{10}$/.test(String(value))) dateValue = Number(value) * 1000;
+  else if (typeof value === 'string') {
+    if (/^\d{13}$/.test(value)) dateValue = Number(value);
+    else if (/^\d{4}[-/]\d{2}[-/]\d{2}(?: \d{2}:\d{2}:\d{2})?$/.test(value)) {
+      const [day, time = '00:00:00'] = value.split(' ');
+      dateValue = `${day.replaceAll('/', '-')}T${time}`;
+    }
+  }
+  const date = new Date(dateValue);
   if (Number.isNaN(date.getTime())) return '-';
   const pad = (part: number) => String(part).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;

@@ -297,8 +297,8 @@ const ManagedTableWizard: React.FC = () => {
     setCreateLoading(true);
     try {
       const response = await createManagedTable(preview.planFingerprint);
-      if (response.code !== 0 || !response.data) throw new Error(responseMessage(response, '创建 ODS 表失败'));
-      message.success('ODS 表已提交创建，正在准备全量任务');
+      if (response.code !== 0 || !response.data) throw new Error(responseMessage(response, '创建入湖表失败'));
+      message.success('入湖表已提交创建，正在准备全量任务');
       if (response.data.resourceStatus !== 'READY') {
         history.replace(`/lake/resources/table/${response.data.id}`);
         return;
@@ -322,7 +322,7 @@ const ManagedTableWizard: React.FC = () => {
           return;
         }
       } catch { /* The original error remains the useful result. */ }
-      presentOperationFailure('创建 ODS 表失败', reason);
+      presentOperationFailure('创建入湖表失败', reason);
     } finally {
       setCreateLoading(false);
     }
@@ -344,7 +344,7 @@ const ManagedTableWizard: React.FC = () => {
 
   if (loading) return <PageContainer title={false}><Spin /></PageContainer>;
   if (loadError) return <PageContainer title={false}><Alert type="error" showIcon message={loadError} action={<Button onClick={load}>重新加载</Button>} /></PageContainer>;
-  if (!source || !source.odsDatabaseBindingId) return <PageContainer title={false}><Alert type="warning" showIcon message="ODS 库尚未就绪" action={<Button onClick={() => history.push('/lake/resources')}>返回物理入湖</Button>} /></PageContainer>;
+  if (!source || !source.odsDatabaseBindingId) return <PageContainer title={false}><Alert type="warning" showIcon message="入湖库尚未就绪" action={<Button onClick={() => history.push('/lake/resources')}>返回物理入湖</Button>} /></PageContainer>;
 
   const odsName = source.odsDatabase?.displayName || source.sourceDataSourceName || '入湖库';
 
@@ -366,7 +366,7 @@ const ManagedTableWizard: React.FC = () => {
               </Space>
               {!tables.length && schemaFqn && <Alert type="info" message="此范围暂无已采集的表结构" description="可在数据源管理中采集元数据后，返回此处刷新。" action={<Button onClick={() => history.push('/data-source')}>查看数据源</Button>} />}
               {tableDetail && !tableLoading && <>
-                <Form.Item name="targetTableName" label="ODS 表名" rules={[{ required: true, message: '请输入表名' }, { pattern: /^[A-Za-z0-9_]+$/, message: '仅支持字母、数字和下划线' }]}>
+                <Form.Item name="targetTableName" label="目标入湖表名" rules={[{ required: true, message: '请输入表名' }, { pattern: /^[A-Za-z0-9_]+$/, message: '仅支持字母、数字和下划线' }]}>
                   <Input style={{ maxWidth: 560 }} /></Form.Item>
                 <Form.Item name="tableModel" label="表模型" extra={keySummary}>
                   <Select style={{ maxWidth: 360 }} options={Object.entries(TABLE_MODEL_LABELS).map(([value, label]) => ({ value, label }))}

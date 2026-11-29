@@ -14,3 +14,9 @@ export function relationSchemaModeLabel(relation: Parameters<typeof relationSche
   const value = relationSchemaMode(relation);
   return value ? schemaModeLabels[value] || '其他策略' : '未记录';
 }
+
+const runtimeLabels: Record<string, string> = { BATCH: '批量', STREAMING: '实时' };
+const scopeLabels: Record<string, string> = { TABLE: '单表', NAMESPACE: '整库' };
+
+export const relationRuntimeLabel = (type?: string) => type ? runtimeLabels[type] || '其他类型' : '未记录';
+export const relationScopeLabel = (scope?: string) => scope ? scopeLabels[scope] || '其他范围' : '未记录';

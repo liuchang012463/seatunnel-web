@@ -46,7 +46,7 @@ const OdsNameDialog: React.FC<{
           label="目标入湖库名称"
           extra="系统会用此名称自动生成实际库名。"
           rules={[
-            { required: true, whitespace: true, message: '请输入 目标入湖库名称' },
+            { required: true, whitespace: true, message: '请输入目标入湖库名称' },
             {
               transform: (value) => value?.trim(),
               max: 64,
@@ -54,7 +54,7 @@ const OdsNameDialog: React.FC<{
             },
           ]}
         >
-          <Input autoFocus placeholder="输入 目标入湖库名称" />
+          <Input autoFocus placeholder="输入目标入湖库名称" />
         </Form.Item>
       </Form>
       {error ? <Alert type="error" showIcon message={error} /> : null}

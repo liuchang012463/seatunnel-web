@@ -7,7 +7,7 @@ export default function UploadFailureDetails({ failure, onDismiss }: {
 }) {
   return (
     <div className="file-resource-upload-failure">
-      <Typography.Text type="danger">{failure.message}</Typography.Text>
+      <Typography.Text type={failure.cancelled ? 'secondary' : 'danger'}>{failure.message}</Typography.Text>
       {onDismiss && <Button type="link" onClick={onDismiss}>关闭提示</Button>}
       {failure.detail && failure.detail !== failure.message && (
         <details>

@@ -61,6 +61,7 @@ import type { LakeLifecyclePolicy, LakePolicyStatus, LakeResourceStatus } from '
 import { normalizeLakePage } from '@/services/lake';
 import { withTimeout } from '@/utils/withTimeout';
 import ScopeFields from './ScopeFields';
+import { explainLifecycleReason } from './presentation';
 import './index.less';
 
 const { Paragraph, Text, Title } = Typography;
@@ -88,24 +89,6 @@ const statusColors: Record<string, string> = {
 };
 
 const granularityLabels: Record<string, string> = { DAY: '天', MONTH: '月', YEAR: '年' };
-const reasonLabels: Record<string, string> = {
-  LAKE_LIFECYCLE_VALID: '校验通过',
-  LAKE_LIFECYCLE_POLICY_SCOPE_MISMATCH: '策略不适用于此表的数据源',
-  LAKE_LIFECYCLE_MAPPING_NOT_MANAGED: '仅物理入湖表可应用生命周期策略',
-  LAKE_LIFECYCLE_MAPPING_NOT_READY: '目标表尚未就绪',
-  LAKE_LIFECYCLE_POLICY_NOT_ACTIVE: '策略未启用',
-  LAKE_LIFECYCLE_POLICY_DISABLED: '策略已停用',
-  LAKE_LIFECYCLE_GRANULARITY_MISMATCH: '策略粒度与表分区粒度不一致',
-  LAKE_LIFECYCLE_SOURCE_COLUMN_NULLABLE: '分区字段源端允许为空',
-  LAKE_TARGET_TABLE_MISSING: '目标入湖表不存在',
-  LAKE_LIFECYCLE_STRUCTURAL_DRIFT: '目标表结构已变化',
-  LAKE_LIFECYCLE_STRUCTURAL_UNKNOWN: '目标结构暂不可读取',
-  LAKE_DORIS_UNAVAILABLE: '数据湖当前不可用',
-  LAKE_LIFECYCLE_PARTITION_OBSERVATION_UNKNOWN: '暂时无法确认分区状态',
-  LAKE_LIFECYCLE_RETENTION_IMPACT_UNKNOWN: '历史分区影响范围未知',
-  LAKE_LIFECYCLE_NOT_BOUND: '表尚未绑定生命周期策略',
-  LAKE_LIFECYCLE_CACHE_UNAVAILABLE: '尚未读取最新分区状态',
-};
 
 const statusTag = (value?: string) => (
   <Tag color={value ? statusColors[value] : undefined}>{value ? statusLabels[value] || '未知' : '-'}</Tag>
@@ -114,9 +97,6 @@ const statusTag = (value?: string) => (
 const formatTime = (value?: string) => (value ? value.replace('T', ' ').replace(/\.\d+Z$/, '') : '-');
 const retentionText = (count?: number, granularity?: string) =>
   count == null ? '-' : `${count} 个历史${granularityLabels[granularity || ''] || ''}分区`;
-const explainReason = (reason?: string) => (
-  reason && (reasonLabels[reason] || (/^[A-Z][A-Z0-9_]+$/.test(reason) ? undefined : reason))
-) || '无法确认原因，请重新检查';
 
 const responseError = (response: { msg?: string; message?: string }, fallback: string) =>
   response.message || response.msg || fallback;
@@ -201,7 +181,7 @@ const PolicyEditorDrawer: React.FC<{
           label="策略名称"
           rules={[{ required: true, message: '请输入策略名称' }, { max: 128, message: '策略名称不能超过 128 个字符' }]}
         >
-          <Input placeholder="例如 ods_orders_rolling" maxLength={128} showCount />
+          <Input placeholder="例如：订单日分区保留策略" maxLength={128} showCount />
         </Form.Item>
         <Form.Item name="granularity" label="分区粒度" rules={[{ required: true, message: '请选择分区粒度' }]}>
           <Select options={[{ label: '按天', value: 'DAY' }, { label: '按月', value: 'MONTH' }, { label: '按年', value: 'YEAR' }]} />
@@ -209,7 +189,7 @@ const PolicyEditorDrawer: React.FC<{
         <Form.Item
           name="retentionCount"
           label="历史分区保留数"
-          extra="这里配置的是历史分区数量，不是精确的自然日 TTL。"
+          extra="按历史分区数量保留数据，不按实际经过的天数计算。"
           rules={[{ required: true, message: '请输入保留数' }, { type: 'number', min: 1, max: 100000, message: '请输入 1 至 100000 的整数' }]}
         >
           <InputNumber min={1} max={100000} precision={0} style={{ width: '100%' }} />
@@ -341,7 +321,7 @@ const ApplyPolicyDrawer: React.FC<{
             eligible: valid,
             partitionColumn: data.partitionColumn || partition?.column,
             granularity: data.granularity || partition?.granularity,
-            reason: valid ? undefined : (data.reasons?.map(explainReason).join('、') || (autoRange ? explainReason(data.code) : '表未配置自动时间分区')),
+            reason: valid ? undefined : (data.reasons?.map(explainLifecycleReason).join('、') || (autoRange ? explainLifecycleReason(data.code) : '表未配置自动时间分区')),
           };
         } catch (error) {
           return { ...candidate, reason: error instanceof Error ? error.message : '校验不可用' };
@@ -422,8 +402,8 @@ const ApplyPolicyDrawer: React.FC<{
           type={validation.valid ? 'success' : 'warning'}
           showIcon
           className="lake-lifecycle-alert"
-          message={validation.valid ? '校验通过，正在应用' : `校验未通过：${explainReason(validation.code || validation.reasonCode)}`}
-          description={validation.reasons?.map(explainReason).join('、')}
+          message={validation.valid ? '校验通过，正在应用' : `校验未通过：${explainLifecycleReason(validation.code || validation.reasonCode)}`}
+          description={validation.reasons?.map(explainLifecycleReason).join('、')}
         />
       ) : null}
       <Spin spinning={loading}>
@@ -512,7 +492,7 @@ const LifecycleTableDetail: React.FC<{
       const response = await fetchRetentionPreview(mappingId, selectedPolicyId);
       if (response.code !== 0 || !response.data) throw new Error(responseError(response, '保留数预览失败'));
       setPreview(response.data);
-      if (!response.data.valid) message.warning(response.data.reasons?.map(explainReason).join('、') || '当前策略不可应用');
+      if (!response.data.valid) message.warning(response.data.reasons?.map(explainLifecycleReason).join('、') || '当前策略不可应用');
       else if (response.data.requiresConfirmation) setImpactOpen(true);
       else void submitRetention(response.data);
     } catch (error) {
@@ -586,8 +566,8 @@ const LifecycleTableDetail: React.FC<{
             type="warning"
             showIcon
             className="lake-lifecycle-alert"
-            message={`生命周期状态：${explainReason(detail.code || detail.reasonCode)}`}
-            description={detail.reasons?.map(explainReason).join('、') || '远端观察未通过'}
+            message={`生命周期状态：${explainLifecycleReason(detail.code || detail.reasonCode)}`}
+            description={detail.reasons?.map(explainLifecycleReason).join('、') || '远端观察未通过'}
           />
         ) : null}
         <Card size="small" title="分区观察" className="lake-detail-card">
@@ -600,7 +580,7 @@ const LifecycleTableDetail: React.FC<{
           {detail?.partitionSummary?.unknown ? <Alert type="warning" showIcon message={`有 ${detail.partitionSummary.unknown} 个分区无法归类`} /> : null}
         </Card>
         <Card size="small" title="调整生命周期" className="lake-detail-card">
-          <Paragraph type="secondary">retention 代表历史分区保留数。减少保留数前会先读取影响分区并要求一次性确认。</Paragraph>
+          <Paragraph type="secondary">减少历史分区保留数前，系统会列出受影响的分区，请确认后再应用。</Paragraph>
           <Space.Compact block>
             <Select
               value={selectedPolicyId}

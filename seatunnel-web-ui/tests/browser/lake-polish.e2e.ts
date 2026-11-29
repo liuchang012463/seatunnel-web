@@ -13,14 +13,14 @@ function listenForErrors(page: Page) {
 
 const sourceName = '192.0.2.18_15432_test_生产数据源长名称测试_不覆盖箭头和入湖库';
 const source = {
-  sourceDataSourceId: 60, sourceDataSourceName: sourceName, dbType: 'MYSQL',
+  sourceDataSourceId: 60, sourceDataSourceName: sourceName, dbType: 'POSTGRE_SQL',
   sourceEnabled: true, odsDatabaseBindingId: 61,
   odsDatabase: { id: 61, sourceDataSourceId: 60, displayName: '业务入湖库', databaseName: 'ods_fixture', resourceStatus: 'READY' },
 };
 const table = { mappingId: 62, targetTableName: 'orders_physical', managementLevel: 'MANAGED', resourceStatus: 'READY' };
 const inventory = {
   odsDatabaseBindingId: 61, databaseName: 'ods_fixture', registeredTables: [table],
-  tableRelations: [{ relationId: 1, tableMappingId: 62, jobId: 82, relationScope: 'TABLE', relationStatus: 'ACTIVE',
+  tableRelations: [{ relationId: 1, tableMappingId: 62, jobId: 82, jobRuntimeType: 'BATCH', relationScope: 'TABLE', relationStatus: 'ACTIVE',
     schemaSaveModeSnapshot: 'CREATE_SCHEMA_WHEN_NOT_EXIST', sourceEndpointSnapshot: '{"dataSourceId":60}' }],
   namespaceRelations: [],
 };
@@ -34,10 +34,13 @@ for (const viewport of viewports) {
       let shouldFail = true;
       let uploaded = false;
       let aborted = false;
-      const original = { id: 1, name: '原有文档.pdf', resourceType: 'FILE', updateTime: '2026-10-09T16:53:10' };
+      const original = { id: 1, name: '原有文档.pdf', resourceType: 'FILE', updateTime: '', modifiedTime: '2026/10/09 16:53:10' };
       const newFile = { id: 2, name: 'new-data.csv', resourceType: 'FILE', updateTime: '2026-10-09T16:53:10' };
       await page.route('**/api/v1/file-resources?*', (route) => route.fulfill(fulfill(data(uploaded ? [original, newFile] : [original]))));
-      await page.route('**/api/v1/file-resources/upload-records?*', (route) => route.fulfill(fulfill(data([]))));
+      await page.route('**/api/v1/file-resources/upload-records?*', (route) => route.fulfill(fulfill(data([
+        { id: 10, fileName: 'cancelled.csv', status: 'FAILED', errorMessage: '用户取消了上传',
+          startedAt: '2026/10/09 16:53:10', finishedAt: '2026/10/09 16:54:10' },
+      ]))));
       await page.route('**/api/v1/file-resources/multipart-uploads', (route) =>
         route.fulfill(fulfill({ uploadRecordId: 'fixture', partSizeBytes: 1024, totalParts: 1 })));
       await page.route('**/api/v1/file-resources/multipart-uploads/fixture/parts', (route) =>
@@ -64,6 +67,11 @@ for (const viewport of viewports) {
       const history = page.getByRole('tabpanel', { name: '上传记录' });
       await expect(history.locator('.ant-pagination')).toBeInViewport({ ratio: 1 });
       await expect(history.locator('.ant-pagination-next button')).toBeDisabled();
+      const cancelled = history.getByRole('row', { name: /cancelled.csv/ });
+      await expect(cancelled.getByText('已取消', { exact: true })).toBeVisible();
+      await expect(cancelled.getByText('用户取消了上传')).toHaveClass(/ant-typography-secondary/);
+      await expect(cancelled.getByText('2026-10-09 16:53:10')).toHaveClass('file-resource-browser__timestamp');
+      await expect(cancelled.getByText('2026-10-09 16:54:10')).toHaveClass('file-resource-browser__timestamp');
       await page.getByRole('tab', { name: '文件浏览' }).click();
 
       const input = page.locator('input[type=file]').first();
@@ -81,6 +89,56 @@ for (const viewport of viewports) {
       expect(errors).toEqual([]);
     });
 
+    test('导入文件选择器的失败摘要和诊断跨满上传行', async ({ page }) => {
+      const errors = listenForErrors(page);
+      let shouldFail = true;
+      const file = { id: 3, name: 'picker-data.dmp', resourceType: 'FILE', updateTime: '2026/10/09 16:53:10' };
+      await page.route('**/api/v1/file-resources?*', (route) => route.fulfill(fulfill(data([file]))));
+      await page.route('**/api/v1/file-resources/multipart-uploads', (route) =>
+        route.fulfill(fulfill({ uploadRecordId: 'picker-fixture', partSizeBytes: 1024, totalParts: 1 })));
+      await page.route('**/api/v1/file-resources/multipart-uploads/picker-fixture/parts', (route) =>
+        route.fulfill(fulfill([{ partNumber: 1, url: new URL('/fixture-picker-storage', route.request().url()).href }])));
+      await page.route('**/fixture-picker-storage', (route) =>
+        route.fulfill({ status: 200, headers: shouldFail ? {} : { ETag: '"picker-fixture"' } }));
+      await page.route('**/api/v1/file-resources/multipart-uploads/picker-fixture', (route) => route.fulfill(fulfill({})));
+      await page.route('**/api/v1/file-resources/multipart-uploads/picker-fixture/complete', (route) =>
+        route.fulfill(fulfill(file)));
+      await page.goto('/sync/file-ingest/import/create?type=DMP&importType=DAMENG_DMP');
+      await page.getByRole('textbox', { name: '任务名称' }).fill('文件选择器验收');
+      await page.getByRole('button', { name: /下一步.*文件与去向/ }).click();
+      await page.getByRole('button', { name: '从文件资源库选择' }).click();
+      const picker = page.getByRole('dialog', { name: '选择文件资源库文件' });
+      await expect(picker).toBeVisible();
+      const input = picker.locator('input[type=file]').first();
+      const upload = { name: file.name, mimeType: 'application/octet-stream', buffer: Buffer.from('fixture') };
+      await input.setInputFiles(upload);
+      const row = picker.locator('.file-resource-picker__upload-task');
+      const failure = row.locator('.file-resource-upload-failure');
+      await expect(failure.getByText(/文件服务上传失败/)).toBeVisible();
+      // Compare both bounds in the same frame while the modal opening animation scales them.
+      const bounds = await failure.evaluate((panel) => {
+        const rowRect = panel.parentElement!.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        return { left: Math.abs(panelRect.left - rowRect.left), width: Math.abs(panelRect.width - rowRect.width) };
+      });
+      expect(bounds.left).toBeLessThan(1);
+      expect(bounds.width).toBeLessThan(1);
+      const diagnostic = failure.getByText(/MinIO 未返回 ETag/);
+      await expect(diagnostic).toBeHidden();
+      await failure.getByText('查看失败详情').click();
+      await expect(diagnostic).toBeVisible();
+      await failure.getByRole('button', { name: '关闭提示' }).click();
+      await expect(failure).toBeHidden();
+      shouldFail = false;
+      await input.setInputFiles(upload);
+      const select = picker.getByRole('button', { name: '使用此文件' });
+      await expect(select).toBeEnabled();
+      await select.click();
+      await expect(picker).toBeHidden();
+      await expect(page.getByText(file.name, { exact: true })).toBeVisible();
+      expect(errors).toEqual([]);
+    });
+
     test('物理入湖按原支持类型筛选，技术标识不进入主视图', async ({ page }) => {
       const errors = listenForErrors(page);
       let lastTypes: string[] = [];
@@ -94,7 +152,10 @@ for (const viewport of viewports) {
         ...table, id: 62, sourceDataSourceId: 60, odsDatabaseBindingId: 61, actualTableExists: true,
         generation: 2, lockVersion: 3, omFqn: 'internal.long.catalog.orders', sourceTableName: 'orders',
       })));
-      await page.route('**/api/v1/lake/lifecycle/tables/62', (route) => route.fulfill(fulfill({})));
+      await page.route('**/api/v1/lake/lifecycle/tables/62', (route) => route.fulfill(fulfill({
+        existingBinding: { id: 91, granularity: 'DAY' },
+        valid: false, reasons: ['LAKE_LIFECYCLE_STRUCTURAL_DRIFT'],
+      })));
       await page.goto('/lake/resources');
       const categories = page.getByRole('group', { name: '数据源分类' });
       await expect(categories.getByRole('button')).toHaveCount(3);
@@ -115,11 +176,19 @@ for (const viewport of viewports) {
       await page.getByRole('tab', { name: '关联引接' }).click();
       await expect(page.getByRole('columnheader', { name: '目标结构处理方式' }).first()).toBeVisible();
       await expect(page.getByText('不存在则创建', { exact: true })).toBeVisible();
+      await expect(page.getByText('批量', { exact: true })).toBeVisible();
+      await expect(page.getByText('单表', { exact: true })).toBeVisible();
+      await expect(page.getByText('POSTGRE_SQL', { exact: true })).toBeHidden();
       await page.getByRole('button', { name: /orders_physical/ }).first().click();
       await expect(page.getByText('internal.long.catalog.orders', { exact: true })).toBeHidden();
       await page.getByRole('button', { name: '技术详情' }).click();
       await expect(page.getByText('表映射 ID')).toBeVisible();
       await expect(page.getByText('internal.long.catalog.orders', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: '诊断详情' }).click();
+      await page.getByRole('tab', { name: '分区与保留' }).click();
+      const retention = page.getByRole('tabpanel', { name: '分区与保留' });
+      await expect(retention.getByText('目标表结构已变化', { exact: true })).toBeVisible();
+      await expect(retention.getByText('日', { exact: true })).toBeVisible();
       expect(errors).toEqual([]);
     });
 
@@ -133,7 +202,11 @@ for (const viewport of viewports) {
       await page.route('**/api/v1/lake/logical/catalogs/71', (route) => route.fulfill(fulfill(logical)));
       await page.route('**/api/v1/lake/warehouse', (route) => route.fulfill(fulfill({ configured: true, catalogReady: true })));
       await page.route('**/api/v1/lake/warehouse/catalog/databases', (route) => route.fulfill(fulfill([])));
-      await page.route('**/api/v1/data-source/all', (route) => route.fulfill(fulfill([{ id: '60', name: '财务数据源' }])));
+      let sourceListFailed = false;
+      const sourceListError = '测试场景：业务名称查询失败';
+      await page.route('**/api/v1/data-source/all', (route) => route.fulfill(sourceListFailed
+        ? { json: { code: 123, msg: sourceListError } }
+        : fulfill([{ id: '60', name: '财务数据源' }])));
       await page.route('**/api/v1/lake/logical/query/catalogs/71/databases', (route) => route.fulfill(fulfill(['finance'])));
       await page.route('**/api/v1/lake/logical/query/catalogs/71/tables?*', (route) => route.fulfill(fulfill(['ledger'])));
       await page.route('**/api/v1/lake/logical/query/catalogs/71/columns?*', (route) =>
@@ -141,20 +214,51 @@ for (const viewport of viewports) {
       await page.route('**/api/v1/lake/warehouse/catalog/query-columns', (route) => route.fulfill(fulfill([])));
       await page.goto('/lake/logical-access');
       await expect(page.getByRole('button', { name: '创建逻辑挂载' })).toBeEnabled();
-      const viewData = page.getByRole('button', { name: '查看数据与联合查询' });
-      if (viewport.width === 1440) {
-        await expect(viewData).toBeVisible();
-      } else {
-        await page.getByRole('button', { name: sourceName }).click();
-      }
+      const row = page.getByRole('row', { name: new RegExp(sourceName) });
+      const viewData = row.getByRole('button', { name: '查看数据与联合查询' });
+      await expect(viewData).toBeInViewport({ ratio: 1 });
+      const cell = (await viewData.locator('xpath=ancestor::td').boundingBox())!;
+      const button = (await viewData.boundingBox())!;
+      expect(button.x).toBeGreaterThanOrEqual(cell.x);
+      expect(button.x + button.width).toBeLessThanOrEqual(cell.x + cell.width);
       await viewData.click();
       await expect(page).toHaveURL(/\/lake\/catalog\?catalogId=71/);
       const businessName = page.getByText('财务数据源', { exact: true });
-      await expect(businessName).toHaveAttribute('title', 'ext_ds_60');
+      await expect(businessName).toHaveAttribute('title', '财务数据源（ext_ds_60）');
       await expect(page.getByText('ext_ds_60', { exact: true })).toBeHidden();
       await expect(page.getByText('财务数据源.finance.ledger', { exact: true })).toBeVisible();
       await page.getByRole('tab', { name: '联合查询' }).click();
       await expect(page.getByRole('tabpanel', { name: '联合查询' })).toBeVisible();
+
+      sourceListFailed = true;
+      const nameLookup = page.waitForResponse((response) => response.url().endsWith('/api/v1/data-source/all'));
+      await page.reload();
+      await nameLookup;
+      await expect(page.getByText('数据源 #60.finance.ledger', { exact: true })).toBeVisible();
+      await expect(page.getByText(sourceListError, { exact: true })).toHaveCount(0);
+      await expect(page.getByText('操作失败', { exact: true })).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+
+    test('物理目录展示中文聚合键及主键模型，来源不暴露内部标识', async ({ page }) => {
+      const errors = listenForErrors(page);
+      await page.route('**/api/v1/lake/warehouse', (route) => route.fulfill(fulfill({ configured: true, catalogReady: true })));
+      await page.route('**/api/v1/lake/logical/catalogs/page', (route) => route.fulfill(fulfill(data([]))));
+      await page.route('**/api/v1/lake/warehouse/catalog/databases', (route) =>
+        route.fulfill(fulfill([{ label: '测试入湖库', value: 'ods_fixture' }])));
+      await page.route('**/api/v1/lake/warehouse/catalog/tables?*', (route) =>
+        route.fulfill(fulfill([{ value: 'orders_physical' }])));
+      await page.route('**/api/v1/lake/warehouse/catalog/columns', (route) =>
+        route.fulfill(fulfill([{ fieldName: 'units', fieldType: 'INT', fieldKey: 'AGG' }])));
+      await page.route('**/api/v1/lake/physical/tables/by-target?*', (route) =>
+        route.fulfill(fulfill({ managementLevel: 'UNMANAGED', tableModel: 'UNIQUE', sourceDataSourceId: 60,
+          omFqn: 'fixture.internal.source.orders' })));
+      await page.goto('/lake/catalog');
+      await expect(page.getByText('聚合键', { exact: true })).toBeVisible();
+      await expect(page.getByText('主键表', { exact: true })).toBeVisible();
+      await expect(page.getByText('其他数据湖表', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: '查看来源数据源' })).toBeVisible();
+      await expect(page.getByText('fixture.internal.source.orders')).toHaveCount(0);
       expect(errors).toEqual([]);
     });
 
