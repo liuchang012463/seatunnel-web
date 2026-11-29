@@ -98,7 +98,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "取值方式",
       dataIndex: "valueType",
       key: "valueType",
-      width: 90,
+      width: 116,
       render: (value: string) => (
         <Tag color={value === "DYNAMIC" ? "success" : "default"}>
           {valueTypeTextMap[value] || value || "-"}
@@ -109,11 +109,11 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       title: "格式",
       dataIndex: "timeFormat",
       key: "timeFormat",
-      width: 130,
+      width: 192,
       render: (value?: string) =>
         value ? (
-          <Tag color="processing">
-            {value}
+          <Tag color="processing" style={{ maxWidth: "100%", marginInlineEnd: 0 }}>
+            <CatalogText text={value} />
           </Tag>
         ) : (
           <Text type="secondary">-</Text>
@@ -149,14 +149,14 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
     {
       title: "操作",
       key: "action",
-      width: 90,
+      width: 136,
       fixed: "right",
       render: (_: unknown, record: ParamItem) => {
         const item = record as TimeParamItem;
         const isSystem = item.variableSource === "SYSTEM";
 
         return (
-          <Space size={4}>
+          <Space size={4} className="knowledge-page__time-actions">
             <Button type="link" size="small" onClick={() => onEdit(record)}>
               {isSystem ? "查看" : "编辑"}
             </Button>
@@ -170,6 +170,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       },
     },
   ];
+  const scrollWidth = columns.reduce((total, column) => total + Number(column.width), 0);
 
   return (
     <div
@@ -189,7 +190,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
         pagination={false}
         locale={{ emptyText }}
         tableLayout="fixed"
-        scroll={{ x: 972, y: "100%" }}
+        scroll={{ x: scrollWidth, y: "100%" }}
       />
     </div>
   );

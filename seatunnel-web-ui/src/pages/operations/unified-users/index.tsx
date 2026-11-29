@@ -59,20 +59,35 @@ const UnifiedUsersPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [binding, setBinding] = useState<number>();
+  const [mappingOpen, setMappingOpen] = useState(false);
   const [mappingAction, setMappingAction] = useState<MappingAction>();
   const [mappingError, setMappingError] = useState('');
+  const [mappingRefreshing, setMappingRefreshing] = useState(false);
+  const [mappingRefreshError, setMappingRefreshError] = useState(false);
+
+  const refreshMappings = useCallback(async () => {
+    setMappingRefreshing(true);
+    try {
+      setIdentities(await getUnifiedAuthMappings());
+      setMappingRefreshError(false);
+    } catch {
+      // Keep the last successful list visible if a refresh fails.
+      setMappingRefreshError(true);
+    } finally {
+      setMappingRefreshing(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [configResult, mappingResult, userResult] = await Promise.all([
+      const [configResult, userResult] = await Promise.all([
         getUnifiedAuthConfig(),
-        getUnifiedAuthMappings(),
         getUnifiedAuthLocalUsers(),
+        refreshMappings(),
       ]);
       const nextConfig = configResult.data || {};
       setConfig(nextConfig);
-      setIdentities(mappingResult.data || []);
       setUsers(userResult.data || []);
       form.setFieldsValue({
         issuer: nextConfig.issuer || '',
@@ -98,7 +113,7 @@ const UnifiedUsersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [form]);
+  }, [form, refreshMappings]);
 
   useEffect(() => {
     if (initialState?.currentUser?.access === 'admin') {
@@ -176,10 +191,11 @@ const UnifiedUsersPage: React.FC = () => {
   const requestMapping = (action: MappingAction) => {
     setMappingError('');
     setMappingAction(action);
+    setMappingOpen(true);
   };
 
   const confirmMapping = async () => {
-    if (!mappingAction || binding != null) return;
+    if (!mappingOpen || !mappingAction || binding != null) return;
     const { identity, type } = mappingAction;
     setBinding(identity.identityId);
     setMappingError('');
@@ -192,21 +208,17 @@ const UnifiedUsersPage: React.FC = () => {
     } finally {
       setBinding(undefined);
     }
-    setMappingAction(undefined);
+    setMappingOpen(false);
     message.success(type === 'bind' ? '外部身份已绑定' : '外部身份已解除绑定');
-    try {
-      // 绑定只刷新映射，不覆盖管理员正在填写的 OIDC 或 Ticket 配置。
-      const result = await getUnifiedAuthMappings();
-      setIdentities(result.data || []);
-    } catch {
-      message.error('操作已生效，但列表刷新失败，请点击刷新。');
-    }
+    // 绑定只刷新映射，不覆盖管理员正在填写的 OIDC 或 Ticket 配置。
+    await refreshMappings();
   };
 
   if (initialState?.currentUser?.access !== 'admin') {
     return <PageContainer title={false}><Alert type="error" showIcon message="此页面仅供管理员使用" /></PageContainer>;
   }
 
+  const mappingConfirmText = mappingAction?.type === 'unbind' ? '确认解除绑定' : '确认绑定';
   const targetAccount = mappingAction?.type === 'bind'
     ? mappingAction.user.userName
     : mappingAction?.identity.localUserName || `用户 ${mappingAction?.identity.localUserId}`;
@@ -375,6 +387,16 @@ const UnifiedUsersPage: React.FC = () => {
           extra={<Typography.Text type="secondary">角色取自绑定的本地用户</Typography.Text>}
           loading={loading}
         >
+          {mappingRefreshError && (
+            <Alert
+              className="mb-3"
+              type="error"
+              showIcon
+              message="外部身份列表刷新失败，已保留上次的列表。"
+              action={<Button size="small" loading={mappingRefreshing || loading}
+                onClick={() => void refreshMappings()}>重试</Button>}
+            />
+          )}
           <Table<UnifiedAuthIdentity>
             rowKey="identityId"
             dataSource={identities}
@@ -394,14 +416,18 @@ const UnifiedUsersPage: React.FC = () => {
                   </Space>
                 ),
               },
-              { title: '角色', width: '15%', render: (_value, identity) => statusTag(identity) },
+              {
+                title: '角色', width: 96, className: 'unified-users-page__role-cell',
+                render: (_value, identity) => statusTag(identity),
+              },
               {
                 title: '本地用户',
                 width: '34%',
                 render: (_value, identity) => identity.localUserId ? (
                   <Space wrap>
                     <span>{identity.localUserName || `用户 ${identity.localUserId}`}</span>
-                    <Button size="small" danger loading={binding === identity.identityId}
+                    <Button size="small" danger disabled={mappingRefreshing || mappingRefreshError}
+                      loading={binding === identity.identityId}
                       onClick={() => requestMapping({ type: 'unbind', identity })}>解除绑定</Button>
                   </Space>
                 ) : (
@@ -412,6 +438,7 @@ const UnifiedUsersPage: React.FC = () => {
                     placeholder="选择本地用户"
                     showSearch
                     optionFilterProp="label"
+                    disabled={mappingRefreshing || mappingRefreshError}
                     loading={binding === identity.identityId}
                     onChange={(value: number) => {
                       const user = users.find((candidate) => candidate.id === value);
@@ -424,7 +451,7 @@ const UnifiedUsersPage: React.FC = () => {
                   />
                 ),
               },
-              { title: '最近验证', dataIndex: 'lastObservedAt', width: '23%' },
+              { title: '最近验证', dataIndex: 'lastObservedAt' },
             ]}
           />
         </Card>
@@ -432,14 +459,19 @@ const UnifiedUsersPage: React.FC = () => {
       </Row>
       <Modal
         title={mappingAction?.type === 'unbind' ? '确认解除绑定' : '确认绑定外部身份'}
-        open={Boolean(mappingAction)}
-        onCancel={() => { if (binding == null) setMappingAction(undefined); }}
+        open={mappingOpen}
+        onCancel={() => { if (binding == null) setMappingOpen(false); }}
+        afterClose={() => { if (!mappingOpen) setMappingAction(undefined); }}
         onOk={() => void confirmMapping()}
-        okText={mappingAction?.type === 'unbind' ? '确认解除绑定' : '确认绑定'}
+        okText={mappingConfirmText}
         cancelText="取消"
-        confirmLoading={binding != null}
         maskClosable={false}
-        okButtonProps={{ danger: mappingAction?.type === 'unbind' }}
+        okButtonProps={{
+          'aria-label': mappingConfirmText,
+          danger: mappingAction?.type === 'unbind',
+          disabled: binding != null,
+          loading: binding == null ? false : { delay: 150 },
+        }}
         cancelButtonProps={{ disabled: binding != null }}
       >
         {mappingAction && (

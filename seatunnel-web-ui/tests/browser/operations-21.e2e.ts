@@ -191,6 +191,113 @@ test('confirms identity mutations before sending them and does not overwrite the
   expect(errors).toEqual([]);
 });
 
+test('reports failed identity requests and keeps the previous table and all three role tags intact', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const expectedHttpFailure = message.location().url.includes('/api/v1/unified-auth/mappings')
+      && /Failed to load resource.*(?:403|502)/.test(message.text());
+    if (!expectedHttpFailure) errors.push(message.text());
+  });
+  let bound = false;
+  let bindRejected = true;
+  let unbindRejected = true;
+  let refreshRejected = false;
+
+  await page.route('**/api/v1/users/currentUser', (route) => route.fulfill({
+    json: { code: 0, data: { id: 1, userName: '验收管理员', access: 'admin' } },
+  }));
+  await page.route('**/api/v1/unified-auth/config', (route) => route.fulfill({ json: { code: 0, data: {} } }));
+  await page.route('**/api/v1/unified-auth/local-users', (route) => route.fulfill({
+    json: { code: 0, data: [{ id: 8, userName: '值班账号', userType: 'ADMIN_USER' }] },
+  }));
+  await page.route('**/api/v1/unified-auth/mappings/66', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    if (unbindRejected) return route.fulfill({ status: 502, body: 'Gateway error' });
+    bound = false;
+    return route.fulfill({ json: { code: 0 } });
+  });
+  await page.route('**/api/v1/unified-auth/mappings', (route) => {
+    if (route.request().method() === 'POST') {
+      if (bindRejected) return route.fulfill({ status: 403, body: 'Forbidden' });
+      bound = true;
+      refreshRejected = true;
+      return route.fulfill({ json: { code: 0 } });
+    }
+    if (refreshRejected) return route.fulfill({ status: 502, body: 'Gateway error' });
+    return route.fulfill({
+      json: { code: 0, data: [
+        {
+          identityId: 66, issuer: 'https://identity.example.com', subject: 'operator-66', displayName: '外部值班人',
+          ...(bound ? { localUserId: 8, localUserName: '值班账号', localUserType: 'ADMIN_USER' } : {}),
+        },
+        {
+          identityId: 67, issuer: 'https://identity.example.com', subject: 'tester-67', displayName: '外部普通账号',
+          localUserId: 9, localUserName: '测试账号一', localUserType: 'GENERAL_USER',
+        },
+        {
+          identityId: 68, issuer: 'https://identity.example.com', subject: 'admin-68', displayName: '外部管理员',
+          localUserId: 10, localUserName: '管理账号一', localUserType: 'ADMIN_USER',
+        },
+      ] },
+    });
+  });
+
+  for (const viewport of viewports) {
+    bound = false;
+    bindRejected = true;
+    unbindRejected = true;
+    refreshRejected = false;
+    await page.setViewportSize(viewport);
+    await page.goto('/operations/unified-users');
+    const table = page.locator('.unified-users-page__card--mapping');
+    const operator = table.getByRole('row', { name: /外部值班人/ });
+    const general = table.getByRole('row', { name: /外部普通账号/ });
+    const admin = table.getByRole('row', { name: /外部管理员/ });
+    const roleTags = [operator.getByText('待绑定', { exact: true }), general.getByText('普通用户', { exact: true }),
+      admin.getByText('管理员', { exact: true })];
+    for (const tag of roleTags) {
+      await expect(tag).toBeVisible();
+      await expect.poll(() => tag.evaluate((element) => {
+        const cell = element.closest('td')!;
+        const bounds = cell.getBoundingClientRect();
+        const inner = element.getBoundingClientRect();
+        const padding = parseFloat(getComputedStyle(cell).paddingRight);
+        return inner.right <= bounds.right - padding + 1;
+      })).toBe(true);
+    }
+
+    await chooseOption(page, '绑定 外部值班人', '值班账号（管理员）');
+    const dialog = page.getByRole('dialog', { name: '确认绑定外部身份' });
+    await dialog.getByRole('button', { name: '确认绑定' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('绑定失败，请重试。');
+    await expect(page.getByText('外部身份已绑定', { exact: true })).toHaveCount(0);
+    await expect(operator.getByText('待绑定')).toBeVisible();
+    bindRejected = false;
+    await dialog.getByRole('button', { name: '确认绑定' }).click();
+    await expect(dialog).toBeHidden();
+    const refreshAlert = table.getByRole('alert');
+    await expect(refreshAlert).toContainText('外部身份列表刷新失败，已保留上次的列表。');
+    await expect(general).toBeVisible();
+    await expect(operator.getByText('待绑定')).toBeVisible();
+    refreshRejected = false;
+    await refreshAlert.getByRole('button', { name: /^重\s*试$/ }).click();
+    await expect(refreshAlert).toHaveCount(0);
+
+    await operator.getByRole('button', { name: '解除绑定', exact: true }).click();
+    const unbindDialog = page.getByRole('dialog', { name: '确认解除绑定' });
+    await unbindDialog.getByRole('button', { name: '确认解除绑定', exact: true }).click();
+    await expect(unbindDialog.getByRole('alert')).toHaveText('解除绑定失败，请重试。');
+    await expect(page.getByText('外部身份已解除绑定', { exact: true })).toHaveCount(0);
+    unbindRejected = false;
+    await unbindDialog.getByRole('button', { name: '确认解除绑定', exact: true }).click();
+    await expect(unbindDialog).toBeHidden();
+    await expect(operator.getByText('待绑定')).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('retries failed engine metrics and selects nodes from the keyboard', async ({ page }) => {
   const errors = pageErrors(page);
   let primaryRequests = 0;

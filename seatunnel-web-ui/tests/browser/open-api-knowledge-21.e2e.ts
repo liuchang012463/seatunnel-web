@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const screens = [{ width: 1440, height: 900 }, { width: 1280, height: 720 }];
 const captureErrors = (page: Page) => {
@@ -7,6 +7,18 @@ const captureErrors = (page: Page) => {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   return errors;
 };
+
+async function expectFitsCell(locator: Locator) {
+  await expect.poll(() => locator.evaluate((element) => {
+    const cell = element.closest('td')!;
+    const outer = cell.getBoundingClientRect();
+    const inner = element.getBoundingClientRect();
+    const style = getComputedStyle(cell);
+    return inner.width > 0
+      && inner.left >= outer.left + parseFloat(style.paddingLeft) - 1
+      && inner.right <= outer.right - parseFloat(style.paddingRight) + 1;
+  })).toBe(true);
+}
 
 test('filters actual methods and opens a business API detail with parameters, request sample and responses', async ({ page, context }) => {
   const errors = captureErrors(page);
@@ -27,7 +39,10 @@ test('filters actual methods and opens a business API detail with parameters, re
           responses: { 200: { description: '配置保存成功' }, 409: { description: '版本已变更' } },
         },
       },
-      '/api/auth/example': { get: { summary: '查看统一账号', description: '查询账号详情', tags: ['unified-auth-controller'] } },
+      '/api/auth/example': { get: {
+        summary: '查看统一账号', description: '查询账号详情', tags: ['unified-auth-controller'],
+        requestBody: { content: { 'application/json': {} } },
+      } },
     },
     components: { schemas: { Task: { type: 'object', properties: { name: { type: 'string', example: '验收名称' } } } } },
   } }));
@@ -56,6 +71,11 @@ test('filters actual methods and opens a business API detail with parameters, re
     await expect(drawer).toBeHidden();
     await page.locator('.method-segmented').getByText('GET', { exact: true }).click();
     await expect(page.getByText('查看统一账号', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '查看详情' }).click();
+    const emptyBody = page.getByRole('dialog', { name: '查看统一账号' }).getByRole('region', { name: '请求体' });
+    await expect(emptyBody.getByText('暂无示例', { exact: true })).toBeVisible();
+    await expect(emptyBody.getByText('null', { exact: true })).toHaveCount(0);
+    await page.keyboard.press('Escape');
   }
   expect(errors).toEqual([]);
 });
@@ -68,15 +88,30 @@ test('keeps dictionary columns visible and built-in time variables read-only on 
     valueType: 'DYNAMIC', variableSource: 'SYSTEM', timeFormat: 'yyyy-MM-dd HH:mm:ss',
     expression: 'schedule_time', exampleValue: '2026-11-27 12:00:00', enabled: true,
   };
+  const custom = {
+    ...system, id: 402, paramName: 'fixture_time', variableSource: 'CUSTOM', expression: 'schedule_time',
+  };
+  let customDeleted = false;
   await page.route('**/api/v1/connector-param-meta/page', (route) => route.fulfill({ json: {
     code: 0, data: { bizData: [{
       id: 501, connectorName: 'Jdbc', connectorType: 'Source', paramName: 'fixture_timeout',
       paramDesc: longDescription, paramType: 'number', requiredFlag: 1, defaultValue: '600', exampleValue: '1200',
-    }], pagination: { total: 1 } },
+    }, {
+      id: 502, connectorName: 'Jdbc', connectorType: 'Source', paramName: 'fixture_enabled',
+      paramType: 'boolean', requiredFlag: 0, defaultValue: 'false', exampleValue: 'true',
+    }], pagination: { total: 2 } },
   } }));
-  await page.route('**/api/v1/time-variable/page', (route) =>
-    route.fulfill({ json: { code: 0, data: { records: [system], total: 1 } } }));
+  await page.route('**/api/v1/time-variable/page', (route) => {
+    const records = customDeleted ? [system] : [system, custom];
+    return route.fulfill({ json: { code: 0, data: { records, total: records.length } } });
+  });
+  await page.route('**/api/v1/time-variable/402', (route) => {
+    expect(route.request().method()).toBe('DELETE');
+    customDeleted = true;
+    return route.fulfill({ json: { code: 0, data: true } });
+  });
   for (const screen of screens) {
+    customDeleted = false;
     await page.setViewportSize(screen);
     await page.goto('/knowledge-management');
     for (const name of ['说明', '默认值', '示例值']) {
@@ -87,6 +122,13 @@ test('keeps dictionary columns visible and built-in time variables read-only on 
     await expect(row.getByText('1200', { exact: true })).toBeVisible();
     await row.getByText(longDescription, { exact: true }).hover();
     await expect(page.getByRole('tooltip')).toHaveText(longDescription);
+    const booleanRow = page.getByRole('row', { name: /fixture_enabled/ });
+    for (const label of ['boolean', '非必填']) {
+      await expectFitsCell(booleanRow.locator('.ant-tag').filter({ hasText: new RegExp(`^${label}$`) }));
+    }
+    for (const name of ['编辑', '删除']) {
+      await expectFitsCell(booleanRow.getByRole('button', { name, exact: true }));
+    }
     await page.getByRole('button', { name: /时间变量/ }).first().click();
     const timeDescription = page.getByRole('columnheader', { name: '说明', exact: true });
     await expect(timeDescription).toBeInViewport({ ratio: 0.95 });
@@ -98,6 +140,18 @@ test('keeps dictionary columns visible and built-in time variables read-only on 
     await expect(modal.getByRole('button', { name: '保存', exact: true })).toHaveCount(0);
     await modal.locator('.ant-modal-footer').getByRole('button', { name: /^关\s*闭$/ }).click();
     await expect(modal).toBeHidden();
+    const customRow = page.getByRole('row', { name: /fixture_time/ });
+    for (const label of ['动态表达式', 'yyyy-MM-dd HH:mm:ss']) {
+      await expectFitsCell(customRow.locator('.ant-tag').filter({ hasText: new RegExp(`^${label}$`) }));
+    }
+    for (const name of ['编辑', '删除']) {
+      await expectFitsCell(customRow.getByRole('button', { name, exact: true }));
+    }
+    await customRow.getByRole('button', { name: '删除', exact: true }).click();
+    const confirm = page.getByRole('dialog', { name: '确认删除' });
+    await expect(confirm.getByText('确定删除「fixture_time」吗？')).toBeVisible();
+    await confirm.getByRole('button', { name: /^确\s*定$/ }).click();
+    await expect(customRow).toHaveCount(0);
   }
   expect(errors).toEqual([]);
 });

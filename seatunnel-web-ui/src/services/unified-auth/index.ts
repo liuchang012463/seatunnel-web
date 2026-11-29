@@ -1,4 +1,5 @@
 import HttpUtils from '@/utils/HttpUtils';
+import type { RequestOptions } from '@/utils/HttpUtils';
 
 export interface UnifiedAuthConfig {
   issuer?: string;
@@ -75,6 +76,13 @@ export interface UnifiedAuthTicketPending {
 }
 
 const API = '/api/v1/unified-auth';
+const mappingOptions: RequestOptions = { skipErrorHandler: true };
+
+function requireMappingSuccess<T>(result?: { code: number; data: T }) {
+  // HTTP errors can resolve to a Response or undefined via the shared request handler.
+  if (result?.code !== 0) throw new Error('身份映射请求失败');
+  return result.data;
+}
 
 export const getUnifiedAuthConfig = () =>
   HttpUtils.get<UnifiedAuthConfig>(`${API}/config`);
@@ -85,17 +93,22 @@ export const saveUnifiedAuthConfig = (payload: UnifiedAuthConfigPayload) =>
 export const testUnifiedAuthConnection = (payload: UnifiedAuthConfigPayload) =>
   HttpUtils.post<{ connected: boolean; message: string }>(`${API}/connect-test`, payload);
 
-export const getUnifiedAuthMappings = () =>
-  HttpUtils.get<UnifiedAuthIdentity[]>(`${API}/mappings`);
+export const getUnifiedAuthMappings = async () => {
+  const data = requireMappingSuccess(await HttpUtils.get<UnifiedAuthIdentity[]>(`${API}/mappings`, mappingOptions));
+  if (!Array.isArray(data)) throw new Error('身份映射列表无效');
+  return data;
+};
 
 export const getUnifiedAuthLocalUsers = () =>
   HttpUtils.get<UnifiedAuthLocalUser[]>(`${API}/local-users`);
 
-export const bindUnifiedAuthMapping = (identityId: number, localUserId: number) =>
-  HttpUtils.post<void>(`${API}/mappings`, { identityId, localUserId });
+export const bindUnifiedAuthMapping = async (identityId: number, localUserId: number) => {
+  requireMappingSuccess(await HttpUtils.post<void>(`${API}/mappings`, { identityId, localUserId }, mappingOptions));
+};
 
-export const unbindUnifiedAuthMapping = (identityId: number) =>
-  HttpUtils.delete<void>(`${API}/mappings/${identityId}`);
+export const unbindUnifiedAuthMapping = async (identityId: number) => {
+  requireMappingSuccess(await HttpUtils.delete<void>(`${API}/mappings/${identityId}`, undefined, mappingOptions));
+};
 
 export const getUnifiedAuthTicketPending = () =>
   HttpUtils.get<UnifiedAuthTicketPending>(`${API}/sso/pending`, { skipErrorHandler: true });

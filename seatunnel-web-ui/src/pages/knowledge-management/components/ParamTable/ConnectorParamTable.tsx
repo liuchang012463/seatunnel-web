@@ -124,12 +124,13 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "类型",
       dataIndex: "paramType",
       key: "paramType",
-      width: 82,
+      width: 104,
       render: (_, record) =>
         record.type === "connector" ? (
           <Tag
             bordered
             style={{
+              maxWidth: "100%",
               marginInlineEnd: 0,
               borderRadius: 10,
               paddingInline: 10,
@@ -139,7 +140,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
               fontSize: 14,
             }}
           >
-            {record.paramType || "-"}
+            <CatalogText text={record.paramType || "-"} />
           </Tag>
         ) : (
           <Text type="secondary">-</Text>
@@ -149,7 +150,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       title: "是否必填",
       dataIndex: "required",
       key: "required",
-      width: 76,
+      width: 96,
       render: (_, record) =>
         record.type === "connector" ? (
           record.required ? (
@@ -191,7 +192,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
     {
       title: "操作",
       key: "action",
-      width: 112,
+      width: 128,
       render: (_: unknown, record: ParamItem) => (
         <Space size={8}>
           <button
@@ -223,6 +224,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
       ),
     },
   ];
+  const scrollWidth = columns.reduce((total, column) => total + Number(column.width), 0);
 
   return (
     <div
@@ -240,7 +242,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
         dataSource={dataSource}
         pagination={false}
         locale={{ emptyText }}
-        scroll={{ x: 922, y: "100%" }}
+        scroll={{ x: scrollWidth, y: "100%" }}
         tableLayout="fixed"
       />
 

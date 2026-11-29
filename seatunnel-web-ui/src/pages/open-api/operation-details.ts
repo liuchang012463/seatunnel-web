@@ -109,9 +109,10 @@ export function getOperationDetails(item: ApiItem, spec: OpenApiSpec) {
         const example = Object.values(content.examples || {})
           .map((input) => resolve<{ value?: unknown }>(input, spec))
           .find((input) => input && 'value' in input);
+        const explicit = 'example' in content || example != null;
         const sample = 'example' in content ? content.example
           : example ? example.value : schemaExample(content.schema, spec);
-        return { media, example: JSON.stringify(sample, null, 2) };
+        return { media, example: sample == null && !explicit ? undefined : JSON.stringify(sample, null, 2) };
       }),
     },
     responses: Object.entries(item.operation.responses || {}).map(([code, input]) => ({

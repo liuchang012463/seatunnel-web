@@ -41,3 +41,19 @@ test('groups framework tags and resolves path and operation details from the sam
   expect(JSON.parse(detail.body!.examples[0].example!)).toEqual({ enabled: false, child: null });
   expect(detail.responses).toEqual([{ code: '200', description: '保存成功' }]);
 });
+
+test('omits missing request examples without losing explicit JSON null or falsy values', () => {
+  const spec: OpenApiSpec = { paths: { '/example': {
+    post: { requestBody: { content: {
+      'application/json': {},
+      'text/plain': { example: null },
+      'application/xml': { example: false },
+    } } },
+  } } };
+  const [item] = parseOpenApiSpec(spec).apis;
+  expect(getOperationDetails(item, spec).body?.examples).toEqual([
+    { media: 'application/json', example: undefined },
+    { media: 'text/plain', example: 'null' },
+    { media: 'application/xml', example: 'false' },
+  ]);
+});

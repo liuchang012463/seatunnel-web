@@ -367,7 +367,7 @@ const WarehousePage: React.FC = () => {
             <div className="lake-section-heading">
               <div>
                 <h3>运行监控</h3>
-                <p>同步 Doris Home 可见的集群版本、节点健康和存储使用概况</p>
+                <p>查看集群版本、节点健康和存储使用情况。</p>
               </div>
               <span className="lake-section-caption"><InfoCircleOutlined /> 只读采集 · {checkedAt}</span>
             </div>
