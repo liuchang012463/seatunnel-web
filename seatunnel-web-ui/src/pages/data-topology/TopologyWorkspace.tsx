@@ -106,11 +106,12 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
   const canvas = useMemo(() => activePair ? {
     assets: [...new Set([activePair.sourceId, activePair.targetId])].map((id) => catalogAssets.get(id)!),
     links: [activePair],
-  } : linkedOnly && topology ? { ...graph, assets: relatedAssets(graph.assets, graph.links) }
-    : graph, [activePair, catalogAssets, graph, linkedOnly, topology]);
+  } : linkedOnly && topology ? { ...graph, assets: relatedAssets(graph.assets, graph.links, focus?.id) }
+    : graph, [activePair, catalogAssets, focus?.id, graph, linkedOnly, topology]);
+  const hiddenByFilter = linkedOnly && graph.assets.length > 0 && canvas.assets.length === 0;
   const readTaskSnapshots = useMemo(() => canvas.links.some(({ task }) => task && !task.deleted)
     ? (signal: AbortSignal) => fetchTaskSnapshots(canvas.links, signal) : undefined, [canvas.links]);
-  const taskSnapshots = useLineageRead(readTaskSnapshots, revision).data;
+  const taskSnapshots = useLineageRead(readTaskSnapshots, revision);
   // History entries from the previous view can still identify a task by its definition.
   const selectedTaskLink = selectedId?.startsWith('task:')
     ? canvas.links.find((link) => link.task
@@ -269,15 +270,17 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
             {canvas.assets.length ? <TopologyCanvas
               key={JSON.stringify([scopeFqn, focus?.id, activePair && linkId(activePair), layout])}
               assets={canvas.assets} links={canvas.links} sources={topology?.sources ?? sources} summaries={summaries}
-              taskSnapshots={taskSnapshots}
+              taskSnapshots={taskSnapshots.data} taskSnapshotsLoading={taskSnapshots.loading}
               focusedId={focus?.id} selectedId={selection} fields={fields} mappings={mappings} onSelect={setSelectedId}
               onFields={toggleFields}
             /> : <div className="data-topology-empty">
               {busy ? <Spin aria-label="正在读取拓扑" />
                 : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={
-                  linkedOnly && graph.assets.length ? '当前范围暂无关联，取消筛选可查看全部表'
+                  hiddenByFilter ? '当前范围暂无关联，取消筛选可查看全部表'
                     : !source.tableCatalog ? '该数据源暂无拓扑关系' : scopeFqn ? '该 Schema 暂无数据表' : '暂无可用的 Schema'
-                } />}
+                }>
+                  {hiddenByFilter && <Button type="link" onClick={() => onLinkedOnly(false)}>显示全部</Button>}
+                </Empty>}
             </div>}
           </div>
         </section>

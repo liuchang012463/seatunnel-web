@@ -1,4 +1,4 @@
-import { fieldRows, groupLineageTasks, lineageNeighborhood, tableLineageRoutes, taskNodeId } from './graph';
+import { fieldRows, groupLineageTasks, lineageNeighborhood, relatedAssets, tableLineageRoutes, taskNodeId } from './graph';
 import { topologyPositions } from './layout';
 import type { LineageAsset, LineageLink, Topology } from './service';
 
@@ -39,6 +39,15 @@ describe('lineageNeighborhood', () => {
     expect(graph.assets.map(({ id }) => id)).toEqual(['center', 'inCycle']);
     expect(graph.links).toHaveLength(2);
     expect(graph.truncated).toBe(false);
+  });
+});
+
+describe('relatedAssets', () => {
+  it('hides disconnected assets by default and retains only an explicitly focused disconnected table', () => {
+    const graph = topology([['linked', 'target']]);
+    const assets = [...graph.assets, table('isolated'), table('another')];
+    expect(relatedAssets(assets, graph.edges).map(({ id }) => id)).toEqual(['linked', 'target']);
+    expect(relatedAssets(assets, graph.edges, 'isolated').map(({ id }) => id)).toEqual(['linked', 'target', 'isolated']);
   });
 });
 

@@ -83,10 +83,6 @@
 .bi-dashboard .system-summary b,
 .bi-dashboard .system-volume b,
 .bi-dashboard .system-volume small,
-.bi-dashboard .mode-total strong,
-.bi-dashboard .mode-row > strong,
-.bi-dashboard .mode-row small,
-.bi-dashboard .success-tag,
 .bi-dashboard .trend-toolbar strong,
 .bi-dashboard .trend-records,
 .bi-dashboard .chart-y-labels,
@@ -97,7 +93,6 @@
 .bi-dashboard .node-copy small,
 .bi-dashboard .node-state,
 .bi-dashboard .task-copy small,
-.bi-dashboard .resource-copy small,
 .bi-dashboard .detail-metrics b,
 .bi-dashboard .detail-foot b,
 .bi-dashboard .detail-foot span,
@@ -230,7 +225,7 @@
 .bi-dashboard .data-label { display: block; color: var(--text-sub); font-size: 14px; letter-spacing: 0.02em; }
 
 /* 通用页签与按钮 */
-.bi-dashboard .segmented-tabs button, .bi-dashboard .underlined-tabs button, .bi-dashboard .filter-tabs button, .bi-dashboard .range-tabs button {
+.bi-dashboard .segmented-tabs button, .bi-dashboard .filter-tabs button, .bi-dashboard .range-tabs button {
   border: 0;
   color: var(--text-sub);
   background: transparent;
@@ -341,17 +336,12 @@
 .bi-dashboard .breakdown-row > small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
 
 /* 系统情况 */
-.bi-dashboard .underlined-tabs { flex: 0 0 auto; display: flex; gap: 20px; padding: 0 14px; border-bottom: 1px solid rgba(43, 76, 114, 0.35); }
-.bi-dashboard .underlined-tabs button { position: relative; padding: 8px 0; color: var(--text-sub); font-size: 14px; }
-.bi-dashboard .underlined-tabs button.active { color: var(--text-main); }
-.bi-dashboard .underlined-tabs button.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: var(--text-main); box-shadow: 0 0 8px var(--text-main); content: ''; }
-
-.bi-dashboard .system-view, .bi-dashboard .mode-view { padding: 0 14px; min-height: 0; overflow: auto; }
+.bi-dashboard .system-view { padding: 0 14px; min-height: 0; overflow: auto; }
 /* 分类与系统情况的滚动区 */
-.bi-dashboard .system-view, .bi-dashboard .mode-view, .bi-dashboard .breakdown-list { scrollbar-width: thin; scrollbar-color: rgba(43, 76, 114, 0.7) transparent; }
-.bi-dashboard .system-view::-webkit-scrollbar, .bi-dashboard .mode-view::-webkit-scrollbar, .bi-dashboard .breakdown-list::-webkit-scrollbar { width: 5px; height: 5px; }
-.bi-dashboard .system-view::-webkit-scrollbar-thumb, .bi-dashboard .mode-view::-webkit-scrollbar-thumb, .bi-dashboard .breakdown-list::-webkit-scrollbar-thumb { background: rgba(43, 76, 114, 0.7); border-radius: 3px; }
-.bi-dashboard .system-view::-webkit-scrollbar-track, .bi-dashboard .mode-view::-webkit-scrollbar-track, .bi-dashboard .breakdown-list::-webkit-scrollbar-track { background: transparent; }
+.bi-dashboard .system-view, .bi-dashboard .breakdown-list { scrollbar-width: thin; scrollbar-color: rgba(43, 76, 114, 0.7) transparent; }
+.bi-dashboard .system-view::-webkit-scrollbar, .bi-dashboard .breakdown-list::-webkit-scrollbar { width: 5px; height: 5px; }
+.bi-dashboard .system-view::-webkit-scrollbar-thumb, .bi-dashboard .breakdown-list::-webkit-scrollbar-thumb { background: rgba(43, 76, 114, 0.7); border-radius: 3px; }
+.bi-dashboard .system-view::-webkit-scrollbar-track, .bi-dashboard .breakdown-list::-webkit-scrollbar-track { background: transparent; }
 .bi-dashboard .system-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 0 7px; }
 .bi-dashboard .system-summary div { padding-right: 6px; border-right: 1px solid rgba(43, 76, 114, 0.3); }
 .bi-dashboard .system-summary div:last-child { border-right: 0; }
@@ -368,22 +358,6 @@
 .bi-dashboard .system-volume { display: grid; gap: 2px; min-width: 48px; text-align: right; }
 .bi-dashboard .system-volume b { color: var(--text-main); font: 400 18px/1 var(--font-num); }
 .bi-dashboard .system-volume small { color: currentColor; font: 400 14px var(--font-num); }
-
-.bi-dashboard .mode-total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding: 12px 0; border-bottom: 1px solid rgba(43, 76, 114, 0.35); }
-.bi-dashboard .mode-total__main { display: grid; gap: 6px; }
-.bi-dashboard .mode-total strong { color: var(--text-main); font: 400 36px/0.9 var(--font-num); }
-.bi-dashboard .mode-total strong span { color: var(--text-sub); font: 400 14px var(--font-cn); }
-.bi-dashboard .success-tag { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 4px; margin-top: 7px; color: var(--green); font: 400 14px var(--font-num); }
-.bi-dashboard .mode-list { padding-top: 4px; }
-.bi-dashboard .mode-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, 0.55fr) minmax(120px, auto); align-items: center; gap: 8px; margin: 13px 0; }
-.bi-dashboard .mode-row > div:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.bi-dashboard .mode-row b { color: var(--text-sub); font-size: 14px; }
-.bi-dashboard .mode-row small { margin-left: 3px; color: var(--muted); font: 400 14px var(--font-num); }
-.bi-dashboard .mode-row__run-counts { display: grid; justify-items: end; gap: 2px; min-width: 0; white-space: nowrap; text-align: right; }
-.bi-dashboard .mode-row__run-counts b { color: var(--text); font: 400 14px var(--font-cn); }
-.bi-dashboard .mode-row__run-counts small { margin: 0; color: var(--red); font: 400 14px var(--font-cn); }
-.bi-dashboard .mode-callout { display: flex; align-items: flex-start; gap: 7px; margin-top: 12px; padding: 9px 8px; color: var(--text-sub); font-size: 14px; line-height: 1.5; border: 1px solid rgba(43, 76, 114, 0.45); background: rgba(26, 51, 80, 0.22); }
-.bi-dashboard .mode-callout svg { flex: 0 0 auto; color: var(--text-main); }
 
 /* 趋势 */
 .bi-dashboard .trend-toolbar { flex: 0 0 auto; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 14px 0; }
@@ -474,7 +448,7 @@
 .bi-dashboard .topology-count { margin-left: 0; color: var(--muted); font: 400 15px/1.4 var(--font-num); }
 
 .bi-dashboard .topology-stage { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 10px 10px; overflow: hidden; border: 1px solid rgba(43, 76, 114, 0.4); background:
-  radial-gradient(circle at 62% 50%, rgba(26, 51, 80, 0.22), transparent 42%),
+  radial-gradient(circle at 82.5% 50%, rgba(26, 51, 80, 0.22), transparent 42%),
   rgba(9, 24, 46, 0.85); }
 .bi-dashboard .topology-stage::before { position: absolute; inset: 0; border: 1px solid rgba(43, 76, 114, 0.12); content: ''; pointer-events: none; }
 .bi-dashboard .topology-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -491,7 +465,7 @@
 .bi-dashboard .edge-group.offline { opacity: 0.55; }
 .bi-dashboard .edge-group.hovered .edge-line, .bi-dashboard .edge-group:focus-visible .edge-line { stroke-width: 4; stroke-opacity: 0.85; filter: url(#topology-glow); }
 .bi-dashboard .edge-group.hovered .edge-flow, .bi-dashboard .edge-group:focus-visible .edge-flow { stroke-width: 3.2; animation-duration: 2.1s; }
-.bi-dashboard .agent-halo { fill: rgba(43, 76, 114, 0.06); stroke: rgba(113, 228, 255, 0.22); stroke-width: 1; stroke-dasharray: 3 10; animation: halo-spin 22s linear infinite; transform-origin: 625px 278px; }
+.bi-dashboard .agent-halo { fill: rgba(43, 76, 114, 0.06); stroke: rgba(113, 228, 255, 0.22); stroke-width: 1; stroke-dasharray: 3 10; animation: halo-spin 22s linear infinite; transform-box: fill-box; transform-origin: center; }
 .bi-dashboard .agent-ring { fill: rgba(26, 51, 80, 0.55); stroke: var(--text-main); stroke-width: 1.5; stroke-dasharray: 4 5; filter: url(#topology-glow); }
 
 .bi-dashboard .topology-node { position: absolute; z-index: 2; transform: translate(-50%, -50%); color: var(--text-main); cursor: pointer; }
@@ -526,14 +500,6 @@
 .bi-dashboard .agent-name { color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .bi-dashboard .agent-meta { color: var(--green); font-size: 14px; }
 .bi-dashboard .agent-node.active, .bi-dashboard .agent-node:hover { box-shadow: 0 0 33px rgba(113, 228, 255, 0.5), inset 0 0 22px rgba(113, 228, 255, 0.2); }
-
-.bi-dashboard .resource-node { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: 7px; width: 176px; padding: 6px 8px; text-align: left; border: 1px solid rgba(43, 76, 114, 0.55); border-right: 2px solid currentColor; background: rgba(9, 24, 46, 0.88); }
-.bi-dashboard .resource-node:hover { z-index: 4; border-color: currentColor; background: rgba(26, 51, 80, 0.5); }
-.bi-dashboard .resource-node.cyan { color: var(--cyan); }.bi-dashboard .resource-node.green { color: var(--green); }.bi-dashboard .resource-node.violet { color: var(--violet); }.bi-dashboard .resource-node.blue { color: var(--text-main); }.bi-dashboard .resource-node.pink { color: var(--pink); }.bi-dashboard .resource-node.amber { color: var(--amber); }
-.bi-dashboard .resource-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid currentColor; background: rgba(0, 25, 34, 0.75); box-shadow: 0 0 10px color-mix(in srgb, currentColor, transparent 72%); }
-.bi-dashboard .resource-copy { min-width: 0; }
-.bi-dashboard .resource-copy b { display: block; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.bi-dashboard .resource-copy small { display: block; margin-top: 2px; color: var(--text); font: 400 15px/1.4 var(--font-num); overflow-wrap: anywhere; }
 
 /* 悬停链路时，在中间节点附近显示详情。 */
 /* 浮层不接管鼠标，避免它覆盖触发节点时反复显示和关闭。 */
@@ -737,8 +703,13 @@
   .bi-dashboard .metric-value { font-size: 34px; }
 }
 
+@media (min-width: 1360px) and (max-width: 1600px) {
+  // 紧凑三列的右栏同时放标题和效率分析入口，装饰符号不应把标题撑成两行。
+  .bi-dashboard .inspect-panel .panel-heading h2::after { display: none; }
+}
+
 @media (max-width: 1280px) {
-  .bi-dashboard .dashboard-grid { grid-template-columns: 262px minmax(0, 1fr) 284px; gap: 10px; }
+  .bi-dashboard .dashboard-grid { gap: 10px; }
   .bi-dashboard .rail, .bi-dashboard .center-stage { gap: 10px; }
   .bi-dashboard .metrics-grid { gap: 8px; }
   .bi-dashboard .metric-card { min-height: 54px; padding: 6px 10px; }
@@ -789,16 +760,22 @@
 @keyframes bi-dashboard-spin { to { transform: rotate(360deg); } }
 
 /* 紧凑桌面仍保留 1440px 首屏三列，低高度或较窄窗口允许页面滚动。 */
+@media (max-height: 799px), (max-width: 1359px) {
+  // 全局定高内容区默认裁切，只有大屏紧凑布局需要在内容区内滚动。
+  .bi-dashboard { overflow-y: auto !important; }
+}
+
 @media (max-height: 799px) and (min-width: 1360px) {
-  .bi-dashboard { overflow-y: auto; }
-  .bi-dashboard .dashboard-grid { min-height: 680px; }
+  .bi-dashboard .dashboard-grid { min-height: 700px; }
+  // 探查统计文案可能换行，给底部说明及跳转链接预留空间。
+  .bi-dashboard .right-rail { grid-template-rows: minmax(274px, 1.12fr) minmax(142px, .62fr) minmax(248px, .96fr); }
+  .bi-dashboard .right-rail .report-panel { overflow-y: auto; }
 }
 
 @media (max-width: 1359px) {
   .bi-dashboard {
     height: 100%;
     max-height: 100%;
-    overflow-y: auto;
   }
 
   .bi-dashboard .dashboard-grid {

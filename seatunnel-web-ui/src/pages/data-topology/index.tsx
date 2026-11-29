@@ -35,8 +35,7 @@ export default function DataTopologyPage() {
   const source = sources.find(({ id }) => id === sourceId);
   const linkedSourceIds = useMemo(() => new Set(topology.data
     ? relatedAssets(topology.data.assets, topology.data.edges).map(({ dataSourceId }) => dataSourceId) : []), [topology.data]);
-  const visibleSources = linkedOnly && (topology.data || !topology.failed)
-    ? sources.filter(({ id }) => linkedSourceIds.has(id)) : sources;
+  const filteredIds = linkedOnly && (topology.data || !topology.failed) ? linkedSourceIds : undefined;
   const busy = topology.loading || directory.loading;
 
   function navigate(nextUnit?: string, nextSystem?: string, nextSource?: string) {
@@ -87,8 +86,8 @@ export default function DataTopologyPage() {
         topologyLoading={topology.loading} revision={revision} onSourceChange={openSource}
         linkedOnly={linkedOnly} onLinkedOnly={setLinkedOnly} />
         : sourceId && busy ? <div className="data-topology-empty"><Spin aria-label="正在读取拓扑" /></div>
-          : <TopologyOverview sources={visibleSources} topology={topology.data} busy={busy} onOpen={openSource}
-            linkedOnly={linkedOnly}
+          : <TopologyOverview sources={sources} filteredIds={filteredIds} topology={topology.data} busy={busy} onOpen={openSource}
+            onShowAll={() => setLinkedOnly(false)}
             unit={unitId ? units.data?.find(({ id }) => String(id) === unitId)?.unitName ?? '所选单位' : '全部'}
             system={systemId ? systems.data?.find(({ id }) => String(id) === systemId)?.systemName ?? '所选系统' : '全部'} />}
     </div>

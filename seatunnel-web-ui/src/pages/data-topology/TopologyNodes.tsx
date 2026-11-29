@@ -105,19 +105,25 @@ export const TopologyAssetNode = memo(function TopologyAssetNode({ id, data }: N
   );
 });
 
-export const TopologyTaskNode = memo(function TopologyTaskNode({ data: { task, snapshot } }: NodeProps<{
-  task: LineageTask; snapshot?: TaskSnapshot;
+export function taskStatusView(task: LineageTask, snapshot?: TaskSnapshot, loading?: boolean) {
+  const status = snapshot ? getJobStatusView(snapshot.lastJobStatus, task.kind === 'STREAMING' ? 'stream' : 'batch') : undefined;
+  const label = task.deleted ? '任务已删除'
+    : status?.label.defaultMessage ?? (loading ? '正在读取执行状态' : '最近执行状态暂不可用');
+  return { label, tone: status?.tone ?? 'neutral' } as const;
+}
+
+export const TopologyTaskNode = memo(function TopologyTaskNode({ data: { task, snapshot, loading } }: NodeProps<{
+  task: LineageTask; snapshot?: TaskSnapshot; loading?: boolean;
 }>) {
   const name = snapshot?.jobName || task.name || `任务 ${task.id}`;
-  const status = snapshot ? getJobStatusView(snapshot.lastJobStatus, task.kind === 'STREAMING' ? 'stream' : 'batch') : undefined;
-  const label = task.deleted ? '任务已删除' : status?.label.defaultMessage ?? '最近执行状态暂不可用';
+  const { label, tone } = taskStatusView(task, snapshot, loading);
   return (
     <div className={`data-topology-task nopan${task.deleted ? ' is-deleted' : ''}`}>
       <MainHandles />
       <div className="data-topology-node-heading">
         <ApartmentOutlined />
         <Tooltip title={name}><strong>{name}</strong></Tooltip>
-        <StatusChip className="data-topology-task-status" tone={status?.tone ?? 'neutral'} label={label} detail={label} />
+        <StatusChip className="data-topology-task-status" tone={tone} label={label} detail={label} />
       </div>
     </div>
   );

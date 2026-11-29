@@ -23,7 +23,7 @@ export const taskGroupId = (task: LineageTask) => `task:${task.kind}:${task.id}`
 
 export const taskNodeId = (link: LineageLink) => `task:${linkId(link)}`;
 
-export function relatedAssets(assets: LineageAsset[], links: LineageLink[]) {
+export function relatedAssets(assets: LineageAsset[], links: LineageLink[], focusedId?: string) {
   const ids = new Set(assets.map(({ id }) => id));
   const connected = new Set<string>();
   for (const { sourceId, targetId } of links) {
@@ -31,7 +31,8 @@ export function relatedAssets(assets: LineageAsset[], links: LineageLink[]) {
     connected.add(sourceId);
     connected.add(targetId);
   }
-  return assets.filter(({ id }) => connected.has(id));
+  // 用户主动聚焦的表即使从未建立关联，也应继续显示在画布和详情面板。
+  return assets.filter(({ id }) => id === focusedId || connected.has(id));
 }
 
 export function tableLineageRoutes(links: LineageLink[]) {

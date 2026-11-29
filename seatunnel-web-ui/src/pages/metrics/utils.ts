@@ -1,30 +1,24 @@
 import { onlineIngestionTabs } from '../../../config/onlineIngestion';
+import { toMegabytes } from '../common/utils/throughput';
 import { asNumber, chartBytesToRaw, chartRecordsToRaw, toBytes, toRecords } from '../bi/metricFormat';
-import { ApiChartData, ChartDataItem, SummaryData, TaskType, TimeRange } from './types';
+import { ApiChartData, ChartDataItem, ChartDataSet, SummaryData, TaskType } from './types';
 
 
-export const transformChartData = (trendData: ChartDataItem[], timeRange: TimeRange) => {
+export const transformChartData = (trendData?: ChartDataItem[] | null): ChartDataSet => {
+  const points = trendData ?? [];
   return {
-    data: trendData.map((item) => item.value),
-    xAxis: trendData.map((item) => item.date),
+    data: points.map((item) => item.value),
+    xAxis: points.map((item) => item.date),
   };
 };
 
-export const calculateSuccessRate = (successTasks: number, completedTasks: number) => {
-  if (completedTasks <= 0) return null;
-  return Math.round((successTasks / completedTasks) * 100);
-};
+export const toMegabyteSamples = (values: ChartDataSet['data']) =>
+  values.map((value) => value == null ? null : toMegabytes(value));
 
 export const endedTaskSuccessRate = (success: number, failed: number) =>
   success + failed > 0 ? (success / (success + failed)) * 100 : null;
 
 export const successRateScope = '成功 / (成功 + 失败)，不含运行中与手动停止';
-
-export const timeRangeMap = {
-  '最近12小时': 'H12' as TimeRange,
-  '最近一周': 'D7' as TimeRange,
-  '最近24小时': 'H24' as TimeRange,
-};
 
 const individualTaskTypeOptions: { label: string; value: TaskType }[] = [
   ...onlineIngestionTabs.map(({ label, taskType }) => ({ label, value: taskType })),
@@ -35,8 +29,11 @@ export type TaskFilter = TaskType | 'ALL';
 export const taskTypes = individualTaskTypeOptions.map(({ value }) => value);
 export const taskTypeOptions = [{ label: '全部任务类型', value: 'ALL' as const }, ...individualTaskTypeOptions];
 
-export const recordUnitLabel = (unit: unknown) =>
-  String(unit || '').startsWith('100M') ? '亿条' : String(unit || '').includes('万') ? '万条' : '条';
+export const recordUnitLabel = (unit: unknown) => {
+  const label = String(unit || '');
+  if (label.startsWith('100M') || label.includes('亿')) return '亿条';
+  return label.includes('万') ? '万条' : '条';
+};
 
 export const byteUnitLabel = (unit: unknown) => (!unit || unit === '-' || unit === 'B') ? '字节' : String(unit);
 
@@ -57,23 +54,33 @@ export function combineSummaries(summaries: SummaryData[]): SummaryData {
   });
 }
 
-export function combineTrends(charts: ApiChartData[]): ApiChartData {
-  function sum(key: keyof ApiChartData, toRaw: (point: ChartDataItem) => number, unit: string) {
+type TrendScale = readonly (readonly [unit: string, factor: number])[];
+const recordTrendScale: TrendScale = [['亿条', 100_000_000], ['万条', 10_000]];
+const byteTrendScale: TrendScale = [['TB', 2 ** 40], ['GB', 2 ** 30], ['MB', 2 ** 20], ['KB', 2 ** 10]];
+
+export function combineTrends(charts: ApiChartData[]): Record<keyof ApiChartData, ChartDataItem[]> {
+  function sum(key: keyof ApiChartData, toRaw: (point: ChartDataItem) => number, baseUnit: string, scales?: TrendScale) {
     const buckets = new Map<string, number | null>();
     for (const chart of charts) {
-      for (const point of chart[key]) {
+      for (const point of chart[key] ?? []) {
         if (!point.date) continue;
         const previous = buckets.get(point.date) ?? null;
-        // A missing sample is not zero. Preserve null if no task type has a value at this time.
+        // 一个时段内所有任务类型都缺测时保留断点，区别于实测为零。
         buckets.set(point.date, point.value == null ? previous : (previous ?? 0) + toRaw(point));
       }
     }
-    return [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({ date, value, unit }));
+    let peak = 0;
+    if (scales) for (const value of buckets.values()) peak = Math.max(peak, Math.abs(value ?? 0));
+    // 先按原始单位汇总，再用一个统一的量级绘制整条趋势。速率保留原值。
+    const [unit, factor] = scales?.find(([, threshold]) => peak >= threshold) ?? [baseUnit, 1];
+    return [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([date, value]) => ({
+      date, value: value == null || !scales ? value : Number((value / factor).toFixed(2)), unit,
+    }));
   }
 
   return {
-    recordsTrend: sum('recordsTrend', chartRecordsToRaw, '条'),
-    bytesTrend: sum('bytesTrend', chartBytesToRaw, 'B'),
+    recordsTrend: sum('recordsTrend', chartRecordsToRaw, '条', recordTrendScale),
+    bytesTrend: sum('bytesTrend', chartBytesToRaw, 'B', byteTrendScale),
     recordsSpeedTrend: sum('recordsSpeedTrend', ({ value }) => asNumber(value), ''),
     bytesSpeedTrend: sum('bytesSpeedTrend', ({ value }) => asNumber(value), ''),
   };

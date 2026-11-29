@@ -4,7 +4,7 @@ import { ST_CHART_ACCENT } from '@/utils/echarts-theme-st';
 import { formatMetric } from '@/pages/common/utils/throughput';
 
 interface LineChartProps {
-  data: number[];
+  data: (number | null)[];
   xAxisData: string[];
   title: string;
   unit: string;
@@ -106,6 +106,7 @@ const LineChart: React.FC<LineChartProps> = ({ data, xAxisData, title, unit }) =
           name: title,
           type: 'line',
           data: data,
+          connectNulls: false,
           symbol: 'none',
           lineStyle: {
             color: ST_CHART_ACCENT,

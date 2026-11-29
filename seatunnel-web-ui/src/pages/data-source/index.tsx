@@ -78,7 +78,8 @@ const typesForUsage = (usage: 'SOURCE' | 'SINK') => usage === 'SINK'
 const DataSourcePage: React.FC = () => {
   const intl = useIntl();
   const location = useLocation();
-  const linkedSystemId = new URLSearchParams(location.search).get('businessSystemId') || undefined;
+  // URL 是业务系统筛选的唯一来源，包括从态势跳转、刷新以及前进/后退。
+  const selectedBusinessSystem = new URLSearchParams(location.search).get('businessSystemId') || undefined;
   const modalRef = useRef<DataSourceModalRef>(null);
   const catalogTableRef = useRef<GetRef<typeof Table>>(null);
   const listRequest = useRef(0);
@@ -97,15 +98,23 @@ const DataSourcePage: React.FC = () => {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
-  const [selectedUnit, setSelectedUnit] = useState<string>();
-  const [businessSystemOptions, setBusinessSystemOptions] = useState<BusinessSystemOption[]>([]);
-  const [selectedBusinessSystem, setSelectedBusinessSystem] = useState<string | undefined>(linkedSystemId);
-  const [linkedSystem, setLinkedSystem] = useState<BusinessSystemOption>();
+  const [unitFilter, setUnitFilter] = useState<string>();
+  const [systemDirectory, setSystemDirectory] = useState<{ unitId: string; items: BusinessSystemOption[] }>();
+  const [systemLookup, setSystemLookup] = useState<{ id: string; option?: BusinessSystemOption }>();
   const [selectedStatus, setSelectedStatus] = useState<DataSourceLifecycleStatus>();
   const [viewMode, setViewMode] = useState<DataSourceViewMode>('card');
   const [masterDataOpen, setMasterDataOpen] = useState(false);
   const [masterDataRefreshKey, setMasterDataRefreshKey] = useState(0);
   const [usageCounts, setUsageCounts] = useState<Partial<Record<'SOURCE' | 'SINK', number>>>({});
+
+  const linkedSystem = (systemLookup?.id === selectedBusinessSystem ? systemLookup?.option : undefined)
+    ?? systemDirectory?.items.find(({ id }) => String(id) === selectedBusinessSystem);
+  const selectedUnit = selectedBusinessSystem
+    ? linkedSystem?.unitId == null ? undefined : String(linkedSystem.unitId)
+    : unitFilter;
+  const businessSystemOptions = systemDirectory?.unitId === selectedUnit ? systemDirectory?.items ?? [] : [];
+  const selectedSystemLabel = linkedSystem?.systemName
+    || (systemLookup?.id === selectedBusinessSystem ? '所选业务系统' : '正在读取业务系统');
 
   useEffect(() => {
     catalogTableRef.current?.scrollTo({ top: 0 });
@@ -125,7 +134,7 @@ const DataSourcePage: React.FC = () => {
   const refreshBusinessSystemOptions = async (unitId?: string) => {
     const sequence = ++businessSystemRequest.current;
     if (!unitId) {
-      setBusinessSystemOptions([]);
+      setSystemDirectory(undefined);
       return;
     }
 
@@ -133,10 +142,10 @@ const DataSourcePage: React.FC = () => {
       const response = await fetchBusinessSystemOptions(unitId);
       if (sequence !== businessSystemRequest.current) return;
       if (response.code === 0) {
-        setBusinessSystemOptions(unwrapMasterDataList(response));
+        setSystemDirectory({ unitId, items: unwrapMasterDataList(response) });
       }
     } catch (_) {
-      if (sequence === businessSystemRequest.current) setBusinessSystemOptions([]);
+      if (sequence === businessSystemRequest.current) setSystemDirectory(undefined);
     }
   };
 
@@ -236,20 +245,24 @@ const DataSourcePage: React.FC = () => {
   }, [selectedUnit]);
 
   useEffect(() => {
-    setSelectedBusinessSystem(linkedSystemId);
-    setLinkedSystem(undefined);
-    if (!linkedSystemId) return;
     setPagination((current) => ({ ...current, pageNo: 1 }));
+    if (!selectedBusinessSystem) {
+      setSystemLookup(undefined);
+      return;
+    }
     let active = true;
-    void fetchBusinessSystemOption(linkedSystemId).then((response) => {
-      if (active && response.code === 0 && String(response.data?.id) === linkedSystemId) {
-        setLinkedSystem(response.data);
+    void fetchBusinessSystemOption(selectedBusinessSystem).then((response) => {
+      if (active) {
+        const option = response.code === 0 && String(response.data?.id) === selectedBusinessSystem
+          ? response.data : undefined;
+        setSystemLookup({ id: selectedBusinessSystem, option });
       }
     }).catch(() => {
       // 权限或主数据变更不应清空 URL 指定的筛选条件。
+      if (active) setSystemLookup({ id: selectedBusinessSystem });
     });
     return () => { active = false; };
-  }, [linkedSystemId]);
+  }, [selectedBusinessSystem]);
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -263,7 +276,10 @@ const DataSourcePage: React.FC = () => {
       },
       searchKeyword ? 300 : 0,
     );
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      listRequest.current += 1;
+    };
     // Scalar pagination fields avoid a request loop when the server returns pagination metadata.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -285,11 +301,19 @@ const DataSourcePage: React.FC = () => {
       selectedStatus,
   );
 
+  const updateBusinessSystem = (id?: string) => {
+    if (id === selectedBusinessSystem) return;
+    const query = new URLSearchParams(location.search);
+    if (id) query.set('businessSystemId', id);
+    else query.delete('businessSystemId');
+    history.replace({ pathname: location.pathname, search: query.size ? `?${query}` : '', hash: location.hash });
+  };
+
   const resetFilters = () => {
     setSearchKeyword('');
     setSelectedCategory('ALL');
-    setSelectedUnit(undefined);
-    setSelectedBusinessSystem(undefined);
+    setUnitFilter(undefined);
+    updateBusinessSystem();
     setSelectedStatus(undefined);
     setPagination((current) => ({ ...current, pageNo: 1 }));
   };
@@ -319,8 +343,11 @@ const DataSourcePage: React.FC = () => {
     const nextPath = withLayoutPrefix(nextUsage === 'SOURCE'
       ? '/data-source/source-connection'
       : '/data-source/target-connection', location.pathname);
-    if (location.pathname !== nextPath) {
-      history.push(nextPath);
+    if (nextUsage !== usageView || location.pathname !== nextPath) {
+      const query = new URLSearchParams(location.search);
+      // 目标端旧链接支持 ?usage=SINK，但切到源端后不能延用这一覆盖参数。
+      query.delete('usage');
+      history.push({ pathname: nextPath, search: query.size ? `?${query}` : '', hash: location.hash });
     }
   };
 
@@ -778,14 +805,16 @@ const DataSourcePage: React.FC = () => {
                   unitOptions={unitOptions}
                   selectedUnit={selectedUnit}
                   onUnitChange={(value) => {
-                    setSelectedUnit(value);
-                    setSelectedBusinessSystem(undefined);
+                    setUnitFilter(value);
+                    updateBusinessSystem();
                     setPagination((current) => ({ ...current, pageNo: 1 }));
                   }}
-                  businessSystemOptions={!selectedUnit && linkedSystem ? [linkedSystem] : businessSystemOptions}
+                  businessSystemOptions={businessSystemOptions}
                   selectedBusinessSystem={selectedBusinessSystem}
+                  selectedBusinessSystemLabel={selectedSystemLabel}
                   onBusinessSystemChange={(value) => {
-                    setSelectedBusinessSystem(value);
+                    if (!value) setUnitFilter(selectedUnit);
+                    updateBusinessSystem(value);
                     setPagination((current) => ({ ...current, pageNo: 1 }));
                   }}
                   selectedStatus={selectedStatus}

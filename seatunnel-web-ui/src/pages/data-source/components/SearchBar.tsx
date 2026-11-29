@@ -12,6 +12,7 @@ interface SearchBarProps {
   onUnitChange: (value?: string) => void;
   businessSystemOptions: BusinessSystemOption[];
   selectedBusinessSystem?: DataSourceEntityId;
+  selectedBusinessSystemLabel: string;
   onBusinessSystemChange: (value?: string) => void;
   selectedStatus?: string;
   onStatusChange: (value?: string) => void;
@@ -25,10 +26,19 @@ const SearchBar: React.FC<SearchBarProps> = ({
   onUnitChange,
   businessSystemOptions,
   selectedBusinessSystem,
+  selectedBusinessSystemLabel,
   onBusinessSystemChange,
   selectedStatus,
   onStatusChange,
 }) => {
+  const systemOptions = businessSystemOptions.map((system) => ({
+    label: system.systemName,
+    value: String(system.id),
+  }));
+  if (selectedBusinessSystem !== undefined && !systemOptions.some(({ value }) => value === String(selectedBusinessSystem))) {
+    systemOptions.unshift({ label: selectedBusinessSystemLabel, value: String(selectedBusinessSystem) });
+  }
+
   return (
     <div className="datasource-search-bar">
       <div className="datasource-search-filter-row">
@@ -65,10 +75,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
           allowClear
           showSearch
           value={selectedBusinessSystem === undefined ? undefined : String(selectedBusinessSystem)}
-          options={businessSystemOptions.map((system) => ({
-            label: system.systemName,
-            value: String(system.id),
-          }))}
+          options={systemOptions}
           placeholder={selectedUnit === undefined ? "请先选择单位" : "按业务系统筛选"}
           aria-label="按业务系统筛选"
           className="datasource-filter-select"

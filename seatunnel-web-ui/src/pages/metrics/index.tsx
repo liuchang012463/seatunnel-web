@@ -7,18 +7,17 @@ import {
   Database,
   Target,
 } from "lucide-react";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { fetchChartData, fetchSummaryData } from "./api";
 import BarChart from "./BarChart";
 import ChartRenderBoundary from "./ChartRenderBoundary";
 import "./index.less";
 import LineChart from "./LineChart";
-import { toMegabytes } from "@/pages/common/utils/throughput";
-import { formatBytes, formatRecords } from "../bi/metricFormat";
+import { formatBytes, formatRecords, numberFormat } from "../bi/metricFormat";
 import { ChartData, SummaryData, TimeRange } from "./types";
 import {
   byteUnitLabel, combineSummaries, combineTrends, endedTaskSuccessRate, recordUnitLabel,
-  successRateScope, taskTypeOptions, taskTypes, transformChartData, type TaskFilter,
+  successRateScope, taskTypeOptions, taskTypes, toMegabyteSamples, transformChartData, type TaskFilter,
 } from "./utils";
 
 const fadeUp = {
@@ -104,13 +103,13 @@ const App: React.FC = () => {
       ? combineTrends(await Promise.all(taskTypes.map((type) => fetchChartData(timeRange, type))))
       : await fetchChartData(timeRange, taskType);
     return {
-      recordsTrend: transformChartData(data.recordsTrend, timeRange),
-      bytesTrend: transformChartData(data.bytesTrend, timeRange),
-      recordsSpeedTrend: transformChartData(data.recordsSpeedTrend, timeRange),
-      bytesSpeedTrend: transformChartData(data.bytesSpeedTrend, timeRange),
+      recordsTrend: transformChartData(data.recordsTrend),
+      bytesTrend: transformChartData(data.bytesTrend),
+      recordsSpeedTrend: transformChartData(data.recordsSpeedTrend),
+      bytesSpeedTrend: transformChartData(data.bytesSpeedTrend),
       // The trends are scaled by the chart endpoint, not by the summary totals.
-      recordsUnit: recordUnitLabel(data.recordsTrend.find((item) => item.unit)?.unit),
-      bytesUnit: byteUnitLabel(data.bytesTrend.find((item) => item.unit)?.unit),
+      recordsUnit: recordUnitLabel(data.recordsTrend?.find((item) => item.unit)?.unit),
+      bytesUnit: byteUnitLabel(data.bytesTrend?.find((item) => item.unit)?.unit),
     };
   }, [timeRange, taskType]);
 
@@ -125,14 +124,8 @@ const App: React.FC = () => {
     void reloadCharts();
   };
 
-  const completedTasks =
-    summaryData.successTasks + summaryData.failedTasks;
   const taskStatusText = `成功 ${summaryData.successTasks || 0} 个 · 失败 ${summaryData.failedTasks || 0} 个 · 运行中 ${summaryData.runningTasks || 0} 个 · 手动停止 ${summaryData.stoppedTasks || 0} 个`;
-
-  const successRate = useMemo(() => {
-    const rate = endedTaskSuccessRate(summaryData.successTasks, summaryData.failedTasks);
-    return rate === null ? null : Math.round(rate);
-  }, [summaryData.failedTasks, summaryData.successTasks]);
+  const successRate = endedTaskSuccessRate(summaryData.successTasks, summaryData.failedTasks);
 
   const isStreaming = taskType === "STREAM";
   const isFileTransfer = taskType === "FILE_TRANSFER";
@@ -253,12 +246,8 @@ const App: React.FC = () => {
     },
     {
       title: "已结束任务成功率",
-      value: successRate === null ? "—" : `${successRate}%`,
-      subText: completedTasks > 0
-        ? `${successRateScope} · ${taskStatusText}`
-        : summaryData.runningTasks > 0
-          ? `尚无已结束任务，当前运行中 ${summaryData.runningTasks} 个`
-          : "当前统计范围内暂无已结束任务",
+      value: successRate === null ? "—" : `${numberFormat.format(successRate)}%`,
+      subText: `${successRate === null ? "当前统计范围内暂无成功或失败任务 · " : ""}${successRateScope} · ${taskStatusText}`,
       iconBg: "bg-[rgba(77,210,255,0.12)]",
       iconColor: "text-[#4dd2ff]",
       icon: <Target size={18} strokeWidth={2} />,
@@ -441,7 +430,7 @@ const App: React.FC = () => {
                     <motion.div variants={fadeUp}>
                       <ChartCard title={bytesSpeedTitle} values={chartData.bytesSpeedTrend.data}>
                         <LineChart
-                          data={chartData.bytesSpeedTrend.data.map(toMegabytes)}
+                          data={toMegabyteSamples(chartData.bytesSpeedTrend.data)}
                           xAxisData={chartData.bytesSpeedTrend.xAxis}
                           title={bytesSpeedTitle}
                           unit="MB/秒"

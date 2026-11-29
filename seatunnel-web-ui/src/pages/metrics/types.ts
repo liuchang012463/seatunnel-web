@@ -5,7 +5,7 @@ export interface ChartDataItem {
 }
 
 export interface ChartDataSet {
-  data: any[];
+  data: (number | null)[];
   xAxis: string[];
 }
 
@@ -18,10 +18,10 @@ export interface ChartData {
 
 /** `/api/v1/job/metrics/charts` 的原始响应：每个趋势是一组按日期排列的点。 */
 export interface ApiChartData {
-  recordsTrend: ChartDataItem[];
-  bytesTrend: ChartDataItem[];
-  recordsSpeedTrend: ChartDataItem[];
-  bytesSpeedTrend: ChartDataItem[];
+  recordsTrend?: ChartDataItem[] | null;
+  bytesTrend?: ChartDataItem[] | null;
+  recordsSpeedTrend?: ChartDataItem[] | null;
+  bytesSpeedTrend?: ChartDataItem[] | null;
 }
 
 export interface SummaryData {

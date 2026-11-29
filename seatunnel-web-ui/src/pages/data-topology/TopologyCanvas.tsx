@@ -18,7 +18,7 @@ import ReactFlow, {
 import { tableLineageRoutes, taskGroupId } from './graph';
 import { topologyPositions } from './layout';
 import type { FieldLink, LineageAsset, LineageLink, LineageSource, TaskSnapshot } from './service';
-import { fieldHandle, tableNodeSize, taskNodeSize, TopologyAssetNode, TopologyTaskNode, type FieldView } from './TopologyNodes';
+import { fieldHandle, tableNodeSize, taskNodeSize, taskStatusView, TopologyAssetNode, TopologyTaskNode, type FieldView } from './TopologyNodes';
 
 const nodeTypes = { asset: TopologyAssetNode, task: TopologyTaskNode };
 const tableEdgeColor = '#62a6d6';
@@ -30,6 +30,7 @@ interface Props {
   sources: LineageSource[];
   summaries: Map<string, DataExplorationTable>;
   taskSnapshots?: Map<string, TaskSnapshot>;
+  taskSnapshotsLoading?: boolean;
   focusedId?: string;
   selectedId?: string;
   fields: Map<string, FieldView>;
@@ -79,7 +80,7 @@ function tableEdge(id: string, source: string, target: string, selected: boolean
 }
 
 export default function TopologyCanvas({
-  assets, links, sources, summaries, taskSnapshots, focusedId, selectedId, fields, mappings, onSelect, onFields,
+  assets, links, sources, summaries, taskSnapshots, taskSnapshotsLoading, focusedId, selectedId, fields, mappings, onSelect, onFields,
 }: Props) {
   const [nodes, setNodes, changeNodes] = useNodesState([]);
   const dragged = useRef(new Map<string, XYPosition>());
@@ -133,15 +134,15 @@ export default function TopologyCanvas({
       next.push({
         id,
         type: 'task',
-        ariaLabel: `${snapshot?.jobName || task.name || `任务 ${task.id}`}，${assetNames.get(link.sourceId)} → ${assetNames.get(link.targetId)}`,
+        ariaLabel: `${snapshot?.jobName || task.name || `任务 ${task.id}`}，${assetNames.get(link.sourceId)} → ${assetNames.get(link.targetId)}，${taskStatusView(task, snapshot, taskSnapshotsLoading).label}`,
         position: dragged.current.get(id) ?? positions.get(id)!,
         dragHandle: '.data-topology-node-heading',
         selected: id === selectedId,
-        data: { task, snapshot },
+        data: { task, snapshot, loading: taskSnapshotsLoading },
       });
     }
     setNodes(next);
-  }, [assets, fields, focusedId, onFields, positions, selectedId, setNodes, sources, summaries, taskNodes, taskSnapshots]);
+  }, [assets, fields, focusedId, onFields, positions, selectedId, setNodes, sources, summaries, taskNodes, taskSnapshots, taskSnapshotsLoading]);
 
   const onNodesChange = useCallback<OnNodesChange>((changes) => {
     for (const change of changes) {

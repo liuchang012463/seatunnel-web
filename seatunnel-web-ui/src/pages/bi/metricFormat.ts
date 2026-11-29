@@ -19,7 +19,7 @@ export const asNumber = (value: number | string | null | undefined) => {
 
 const recordFactorForUnit = (unit: unknown) => {
   const normalized = String(unit || '').trim();
-  if (normalized.startsWith('100M')) return RECORD_FACTORS['100M'];
+  if (normalized.startsWith('100M') || normalized.includes('亿')) return RECORD_FACTORS['100M'];
   if (normalized.includes('万')) return RECORD_FACTORS['万'];
   return 1;
 };

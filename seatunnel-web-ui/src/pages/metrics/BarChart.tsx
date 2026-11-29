@@ -1,9 +1,10 @@
 import * as echarts from 'echarts';
 import React, { useEffect, useRef } from 'react';
 import { ST_CHART_ACCENT, ST_CHART_ACCENT_STRONG } from '@/utils/echarts-theme-st';
+import { numberFormat } from '../bi/metricFormat';
 
 interface BChartProps {
-  data: number[];
+  data: (number | null)[];
   xAxisData: string[];
   title: string;
   unit: string;
@@ -58,8 +59,10 @@ const BarChart: React.FC<BChartProps> = ({ data, xAxisData, title, unit }) => {
           },
         },
         formatter: (params: any) => {
-          const data = params[0];
-          return `${data.name}<br/>${data.seriesName}: ${data.value} ${unit}`;
+          const item = Array.isArray(params) ? params[0] : params;
+          if (!item) return '';
+          const value = Number.isFinite(item.value) ? `${numberFormat.format(item.value)} ${unit}` : '—';
+          return `${item.name}<br/>${item.seriesName}: ${value}`;
         },
       },
       xAxis: {

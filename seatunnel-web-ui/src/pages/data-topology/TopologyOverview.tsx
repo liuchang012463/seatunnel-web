@@ -1,25 +1,28 @@
 import { DATA_SOURCE_REGISTRY } from '@/pages/data-source/dataSourceRegistry';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import { ApartmentOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
-import { Empty, Input, Spin, Tag } from 'antd';
+import { Button, Empty, Input, Spin, Tag } from 'antd';
 import { useMemo, useState } from 'react';
 import type { CatalogSource, Topology } from './service';
 
-export default function TopologyOverview({ sources, topology, busy, unit, system, onOpen, linkedOnly }: {
+export default function TopologyOverview({ sources, filteredIds, topology, busy, unit, system, onOpen, onShowAll }: {
   sources: CatalogSource[];
+  filteredIds?: Set<string>;
   topology?: Topology;
   busy: boolean;
   unit: string;
   system: string;
   onOpen: (id: string) => void;
-  linkedOnly: boolean;
+  onShowAll: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [selectedType, setSelectedType] = useState<string>();
   const term = search.trim().toLowerCase();
+  const relatedSources = useMemo(() => filteredIds ? sources.filter(({ id }) => filteredIds.has(id)) : sources,
+    [filteredIds, sources]);
   const types = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { dbType } of sources) {
+    for (const { dbType } of relatedSources) {
       if (!dbType) continue;
       const key = dbType.toUpperCase();
       counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -29,12 +32,15 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
       const count = counts.get(dbType);
       return count ? [{ dbType, label, shortLabel: label.split("（")[0], count }] : [];
     });
-  }, [sources]);
+  }, [relatedSources]);
   const activeType = types.find(({ dbType }) => dbType === selectedType);
-  const visible = useMemo(() => sources.filter((source) =>
+  const matches = useMemo(() => sources.filter((source) =>
     (!activeType || source.dbType?.toUpperCase() === activeType.dbType)
     && (!term || [source.name, source.dbType, source.unitName, source.systemName]
       .some((value) => value?.toLowerCase().includes(term)))), [activeType, sources, term]);
+  const visible = useMemo(() => filteredIds ? matches.filter(({ id }) => filteredIds.has(id)) : matches,
+    [filteredIds, matches]);
+  const hiddenByFilter = matches.length > 0 && visible.length === 0;
   const stats = useMemo(() => {
     const ids = new Set(visible.map(({ id }) => id));
     const ownerByAsset = new Map(topology?.assets.map(({ id, dataSourceId }) => [id, dataSourceId]));
@@ -67,12 +73,12 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
     <div className="data-topology-workspace data-topology-results">
       <nav className="data-topology-browser data-topology-type-nav" aria-label="拓扑类型导航">
         <div className="data-topology-overview-heading">
-          <h2>拓扑导航</h2><span>{sources.length} 个数据源</span>
+          <h2>拓扑导航</h2><span>{relatedSources.length} 个数据源</span>
         </div>
         <button type="button" className="data-topology-type-item"
           aria-pressed={!activeType} onClick={() => setSelectedType(undefined)}>
           <span className="data-topology-overview-icon"><ApartmentOutlined /></span>
-          <strong>全部类型</strong><small>{sources.length}</small>
+          <strong>全部类型</strong><small>{relatedSources.length}</small>
         </button>
         {types.length > 0 && <div className="data-topology-type-list">
           {types.map(({ dbType, label, shortLabel, count }) => (
@@ -91,9 +97,11 @@ export default function TopologyOverview({ sources, topology, busy, unit, system
             prefix={<SearchOutlined />} value={search} onChange={(event) => setSearch(event.target.value)} />
         </header>
         <div className="data-topology-source-list">
-          {busy && sources.length === 0 ? <Spin aria-label="正在加载数据源" />
-            : !visible.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={term ? '没有匹配的数据源'
-              : linkedOnly && topology ? '当前范围暂无关联，取消筛选可查看全部数据源' : '当前范围暂无数据源'} />
+          {busy && visible.length === 0 ? <Spin aria-label="正在加载数据源" />
+            : !visible.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={hiddenByFilter
+              ? '当前范围暂无关联，取消筛选可查看全部数据源' : term ? '没有匹配的数据源' : '当前范围暂无数据源'}>
+              {hiddenByFilter && <Button type="link" onClick={onShowAll}>显示全部</Button>}
+            </Empty>
               : visible.map((source) => (
                 <button type="button" key={source.id} className="data-topology-source-item" onClick={() => onOpen(source.id)}>
                   <span className="data-topology-overview-icon"><DatabaseIcons dbType={source.dbType ?? undefined} /></span>
