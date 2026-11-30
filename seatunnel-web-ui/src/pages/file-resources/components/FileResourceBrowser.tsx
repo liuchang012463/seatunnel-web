@@ -174,7 +174,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         title: '名称',
         dataIndex: 'name',
         key: 'name',
-        width: compact ? 240 : 300,
+        width: compact ? 210 : 240,
         ellipsis: true,
         render: (_, record) => {
           const directory = isDirectoryResource(record);
@@ -215,19 +215,19 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       {
         title: '类型',
         key: 'resourceType',
-        width: 110,
+        width: 90,
         render: (_, record) => (isDirectoryResource(record) ? <Tag color="blue">文件夹</Tag> : <Tag>文件</Tag>),
       },
       {
         title: '大小',
         key: 'size',
-        width: 100,
+        width: 86,
         render: (_, record) => (isDirectoryResource(record) ? '-' : formatBytes(record.size)),
       },
       {
         title: '更新时间',
         key: 'updateTime',
-        width: 190,
+        width: 172,
         render: (_, record) => (
           <span className="file-resource-browser__timestamp">
             {formatResourceTime(record.updateTime, record.modifiedTime, record.createTime)}
@@ -237,7 +237,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       {
         title: '状态',
         key: 'status',
-        width: 70,
+        width: 72,
         render: (_, record) => {
           const status = String(record.status || 'READY').toUpperCase();
           return <Tag color={statusColor[status]}>{statusLabel[status] || status}</Tag>;
@@ -250,7 +250,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         title: '操作',
         key: 'option',
         valueType: 'option',
-        width: onPreview ? 240 : 180,
+        width: onPreview ? 220 : 170,
         fixed: 'right',
         render: (_, record) => {
           const directory = isDirectoryResource(record);
@@ -356,8 +356,8 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
     : '当前目录为空，先上传文件或新建目录';
   // 为管理页表头和分页预留空间，滚动表体使用剩余高度，避免挤出分页。
   const tableScroll = compact
-    ? { x: 950 }
-    : { x: 1010, y: '100%' };
+    ? { x: 800 }
+    : { x: 880, y: '100%' };
 
   return (
     <div className={`file-resource-browser${compact ? ' file-resource-browser--compact' : ''}`}>

@@ -93,6 +93,12 @@ for (const viewport of viewports) {
       const errors = listenForErrors(page);
       let shouldFail = true;
       const file = { id: 3, name: 'picker-data.dmp', resourceType: 'FILE', updateTime: '2026/10/09 16:53:10' };
+      await page.route('**/api/v1/devops/client/option', (route) =>
+        route.fulfill(fulfill([{ value: '705', label: '验收引擎' }])));
+      await page.route('**/api/v1/devops/client/705/verify-datasource', (route) =>
+        route.fulfill(fulfill({ success: true, items: [] })));
+      await page.route('**/api/v1/data-source/option?*', (route) =>
+        route.fulfill(fulfill([{ value: '701', label: '验收目标库' }])));
       await page.route('**/api/v1/file-resources?*', (route) => route.fulfill(fulfill(data([file]))));
       await page.route('**/api/v1/file-resources/multipart-uploads', (route) =>
         route.fulfill(fulfill({ uploadRecordId: 'picker-fixture', partSizeBytes: 1024, totalParts: 1 })));
@@ -105,9 +111,12 @@ for (const viewport of viewports) {
         route.fulfill(fulfill(file)));
       await page.goto('/sync/file-ingest/import/create?type=DMP&importType=DAMENG_DMP');
       await page.getByRole('textbox', { name: '任务名称' }).fill('文件选择器验收');
-      await page.getByRole('button', { name: /下一步.*文件与去向/ }).click();
+      await page.getByRole('button', { name: /下一步：连接与引擎/ }).click();
+      await expect(page.locator('.ant-select-selection-item', { hasText: '验收目标库' })).toBeVisible();
+      await page.getByRole('button', { name: '下一步：导入配置' }).click();
+      await page.locator('.react-flow__node[data-id="source"]').click();
       await page.getByRole('button', { name: '从文件资源库选择' }).click();
-      const picker = page.getByRole('dialog', { name: '选择文件资源库文件' });
+      const picker = page.getByRole('dialog', { name: '选择 .dmp 文件' });
       await expect(picker).toBeVisible();
       const input = picker.locator('input[type=file]').first();
       const upload = { name: file.name, mimeType: 'application/octet-stream', buffer: Buffer.from('fixture') };
@@ -135,7 +144,7 @@ for (const viewport of viewports) {
       await expect(select).toBeEnabled();
       await select.click();
       await expect(picker).toBeHidden();
-      await expect(page.getByText(file.name, { exact: true })).toBeVisible();
+      await expect(page.getByText(file.name, { exact: true }).first()).toBeVisible();
       expect(errors).toEqual([]);
     });
 
