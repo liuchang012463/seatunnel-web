@@ -3,19 +3,19 @@ import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { ArrowLeftOutlined, PartitionOutlined, SettingOutlined } from '@ant-design/icons';
 import { history } from '@umijs/max';
 import { Alert, Button, Checkbox, Empty, InputNumber, Popover, Spin } from 'antd';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import 'reactflow/dist/style.css';
 import {
   fieldRows, groupLineageTasks, lineageNeighborhood, linkId, relatedAssets, schemaLimits, tableLimits, taskGroupId, taskNodeId,
   type GraphLimits,
 } from './graph';
 import {
-  createTableMetadataReader, fetchFieldLineage, fetchTableDetails, fetchTaskSnapshots, type CatalogSource, type FieldLink, type LineageAsset,
-  type LineageLink, type LineageTask, type Topology,
+  createFieldLineageReader, createTableMetadataReader, fetchTableDetails, fetchTaskSnapshots, type CatalogSource, type FieldLink, type LineageAsset,
+  type LineageLink, type Topology,
 } from './service';
 import TopologyBrowser from './TopologyBrowser';
 import TopologyCanvas from './TopologyCanvas';
-import TopologyInspector from './TopologyInspector';
+import TopologyInspector, { type TaskNavigationTarget } from './TopologyInspector';
 import type { FieldView } from './TopologyNodes';
 import useLineageRead from './useLineageRead';
 import useTopologyCatalog, { type CatalogScope } from './useTopologyCatalog';
@@ -39,9 +39,10 @@ function restoreView(search: string) {
     const value = Number(get(key));
     if (Number.isSafeInteger(value) && value >= min) limits[key] = value;
   }
+  const fieldIds = (get('fields') || '').split(',').map((item) => item.trim()).filter(Boolean);
   return {
     scope: { sourceId: get('dataSourceId'), databaseFqn: get('database'), schemaFqn: get('schema') },
-    focusedId, selectedId: get('node') ?? focusedId, fieldId: get('fields'), pairId: get('pair'), limits,
+    focusedId, selectedId: get('node') ?? focusedId, fieldIds, pairId: get('pair'), limits,
   };
 }
 
@@ -88,12 +89,27 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
   const [scope, setScope] = useState<CatalogScope>(initial.scope);
   const [focusedId, setFocusedId] = useState(initial.focusedId);
   const [selectedId, setSelectedId] = useState(initial.selectedId);
-  const [fieldId, setFieldId] = useState(initial.fieldId);
+  const [fieldIds, setFieldIds] = useState<string[]>(initial.fieldIds);
   const [pairId, setPairId] = useState(initial.pairId);
   const [overviewSettings, setOverviewSettings] = useState(initial.focusedId ? schemaLimits : initial.limits);
   const [tableSettings, setTableSettings] = useState(initial.focusedId ? initial.limits : tableLimits);
   const [layout, setLayout] = useState(0);
   const readTable = useMemo(() => createTableMetadataReader(), [revision]);
+  const readFieldLineage = useMemo(() => createFieldLineageReader(), [revision]);
+  const settledColumnsRef = useRef<{ revision: number; details: Map<string, any>; unavailable: Set<string> }>({
+    revision, details: new Map(), unavailable: new Set(),
+  });
+  const settledMappingsRef = useRef<{ revision: number; byAsset: Map<string, FieldLink[]> }>({
+    revision, byAsset: new Map(),
+  });
+  useEffect(() => {
+    if (settledColumnsRef.current.revision !== revision) {
+      settledColumnsRef.current = { revision, details: new Map(), unavailable: new Set() };
+    }
+    if (settledMappingsRef.current.revision !== revision) {
+      settledMappingsRef.current = { revision, byAsset: new Map() };
+    }
+  }, [revision]);
   const catalog = useTopologyCatalog(scope, source, topology, revision);
   const focus = catalog.roots.find(({ id }) => id === focusedId);
   const limits = focus ? tableSettings : overviewSettings;
@@ -119,24 +135,63 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
     : undefined;
   const selection = selectedTaskLink ? taskNodeId(selectedTaskLink) : selectedId;
   const assets = useMemo(() => new Map(canvas.assets.map((asset) => [asset.id, asset])), [canvas.assets]);
-  const activeFieldAsset = fieldId ? assets.get(fieldId) : undefined;
+  const activeFieldAssets = useMemo(() => {
+    const unique: LineageAsset[] = [];
+    const seen = new Set<string>();
+    for (const id of fieldIds) {
+      if (seen.has(id)) continue;
+      const asset = assets.get(id);
+      if (asset) {
+        seen.add(id);
+        unique.push(asset);
+      }
+    }
+    return unique;
+  }, [assets, fieldIds]);
   const fieldScope = useMemo(() => {
-    if (!activeFieldAsset) return undefined;
+    if (!activeFieldAssets.length) return undefined;
+    const expandedIds = new Set(activeFieldAssets.map(({ id }) => id));
     const pairs = new Set<string>();
-    const ids = new Set([activeFieldAsset.id]);
+    const ids = new Set(expandedIds);
     for (const link of canvas.links) {
-      if (link.sourceId !== activeFieldAsset.id && link.targetId !== activeFieldAsset.id) continue;
+      if (!expandedIds.has(link.sourceId) && !expandedIds.has(link.targetId)) continue;
       pairs.add(linkId(link));
       ids.add(link.sourceId);
       ids.add(link.targetId);
     }
-    return { pairs, assets: [...ids].map((id) => assets.get(id)!) };
-  }, [activeFieldAsset, assets, canvas.links]);
+    return {
+      pairs,
+      assets: [...ids].map((id) => assets.get(id)).filter((item): item is LineageAsset => Boolean(item)),
+    };
+  }, [activeFieldAssets, assets, canvas.links]);
 
-  const loadMappings = useMemo(() => activeFieldAsset && fieldScope?.pairs.size
-    ? () => fetchFieldLineage(activeFieldAsset) : undefined, [activeFieldAsset, fieldScope?.pairs.size]);
+  const fieldAssetKey = activeFieldAssets.map(({ id }) => id).join(',');
+  const loadMappings = useMemo(() => activeFieldAssets.length && fieldScope?.pairs.size
+    ? async () => {
+        const chunks = await Promise.all(activeFieldAssets.map(async (asset) => {
+          const list = await readFieldLineage(asset);
+          settledMappingsRef.current.byAsset.set(asset.id, list);
+          return list;
+        }));
+        const unique = new Map<string, FieldLink>();
+        for (const list of chunks) {
+          for (const item of list) {
+            unique.set(`${item.sourceId}:${item.fromColumn}:${item.targetId}:${item.toColumn}`, item);
+          }
+        }
+        return [...unique.values()];
+      }
+    : undefined, [activeFieldAssets, fieldAssetKey, fieldScope?.pairs.size, readFieldLineage]);
   const loadColumns = useMemo(() => fieldScope
-    ? (signal: AbortSignal) => fetchTableDetails(fieldScope.assets, signal, readTable) : undefined, [fieldScope, readTable]);
+    ? async (signal: AbortSignal) => {
+        const result = await fetchTableDetails(fieldScope.assets, signal, readTable);
+        if (!signal.aborted) {
+          for (const [id, detail] of result.details) settledColumnsRef.current.details.set(id, detail);
+          for (const id of result.unavailable) settledColumnsRef.current.unavailable.add(id);
+        }
+        return result;
+      }
+    : undefined, [fieldScope, readTable]);
   const mappingResult = useLineageRead(loadMappings, revision);
   const columnResult = useLineageRead(loadColumns, revision);
   const listedTables = useMemo(() => new Map(catalog.tables.data?.map((table) => [table.id, table])), [catalog.tables.data]);
@@ -145,6 +200,11 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
     return neighbors.length ? (signal: AbortSignal) => fetchTableDetails(neighbors, signal, readTable) : undefined;
   }, [canvas.assets, listedTables, readTable]);
   const neighborDetails = useLineageRead(readNeighbors, revision).data;
+  const mergedColumnDetails = useMemo(() => {
+    const details = new Map<string, any>(settledColumnsRef.current.details);
+    for (const [id, detail] of columnResult.data?.details ?? []) details.set(id, detail);
+    return details;
+  }, [columnResult.data]);
   const summaries = useMemo(() => {
     const result = new Map<string, DataExplorationTable>(listedTables);
     for (const tables of [neighborDetails, columnResult.data]) {
@@ -154,26 +214,37 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
     }
     return result;
   }, [columnResult.data, listedTables, neighborDetails]);
-  const mappings = useMemo(() => fieldScope
-    ? mappingResult.data?.filter((mapping) => fieldScope.pairs.has(linkId(mapping))) ?? noMappings
-    : noMappings, [fieldScope, mappingResult.data]);
+  const mappings = useMemo(() => {
+    if (!fieldScope) return noMappings;
+    if (mappingResult.data) {
+      return mappingResult.data.filter((mapping) => fieldScope.pairs.has(linkId(mapping)));
+    }
+    const unique = new Map<string, FieldLink>();
+    for (const asset of activeFieldAssets) {
+      for (const item of settledMappingsRef.current.byAsset.get(asset.id) ?? []) {
+        if (!fieldScope.pairs.has(linkId(item))) continue;
+        unique.set(`${item.sourceId}:${item.fromColumn}:${item.targetId}:${item.toColumn}`, item);
+      }
+    }
+    return unique.size ? [...unique.values()] : noMappings;
+  }, [activeFieldAssets, fieldScope, mappingResult.data]);
   const fields = useMemo(() => {
     const result = new Map<string, FieldView>();
     for (const asset of fieldScope?.assets ?? []) {
-      const detail = columnResult.data?.details.get(asset.id);
+      const detail = mergedColumnDetails.get(asset.id);
       result.set(asset.id, {
         rows: fieldRows(asset, detail?.columns ?? [], mappings),
         loading: asset.type === 'table' && columnResult.loading && !detail,
-        failed: columnResult.data?.unavailable.has(asset.id),
+        failed: columnResult.data?.unavailable.has(asset.id) || (!detail && settledColumnsRef.current.unavailable.has(asset.id)),
       });
     }
     return result;
-  }, [columnResult.data, columnResult.loading, fieldScope, mappings]);
+  }, [columnResult.data, columnResult.loading, fieldScope, mappings, mergedColumnDetails]);
 
   function focusTable(id?: string) {
     setFocusedId(id);
     setSelectedId(id);
-    setFieldId(undefined);
+    setFieldIds([]);
     setPairId(undefined);
   }
 
@@ -188,22 +259,36 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
 
   const toggleFields = useCallback((id: string) => {
     setSelectedId(id);
-    setFieldId(fields.has(id) ? undefined : id);
-  }, [fields]);
+    setFieldIds((current) => {
+      if (current.includes(id)) {
+        return current.filter((item) => item !== id);
+      }
+      if (fields.has(id)) {
+        // 该表因关联表展开而显示字段时，点收起仅收起对应关联表，保留其他独立展开的字段血缘。
+        const linkedExpanded = new Set<string>();
+        for (const link of canvas.links) {
+          if (link.sourceId === id && current.includes(link.targetId)) linkedExpanded.add(link.targetId);
+          if (link.targetId === id && current.includes(link.sourceId)) linkedExpanded.add(link.sourceId);
+        }
+        return current.filter((item) => !linkedExpanded.has(item));
+      }
+      return [...current, id];
+    });
+  }, [canvas.links, fields]);
 
   const openPair = useCallback((link: LineageLink) => {
     setPairId(linkId(link));
-    setFieldId(link.sourceId);
+    setFieldIds([link.sourceId]);
     setSelectedId(link.task ? taskNodeId(link) : link.sourceId);
   }, []);
 
   function closePair() {
     setPairId(undefined);
-    setFieldId(undefined);
+    setFieldIds([]);
   }
 
-  function openTask(task: LineageTask) {
-    // Keep the current graph on the history entry so Back returns to this view.
+  function openTask({ task, taskType, mode }: TaskNavigationTarget) {
+    // 保留当前拓扑视图在历史记录中，便于浏览器返回后恢复上下文。
     const query = new URLSearchParams(history.location.search);
     const values = {
       dataSourceId: source.id,
@@ -211,7 +296,7 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
       schema: catalog.schema?.fullyQualifiedName,
       tableId: focus?.id,
       node: selection,
-      fields: activeFieldAsset?.id,
+      fields: activeFieldAssets.map(({ id }) => id).join(',') || undefined,
       pair: activePair && linkId(activePair),
       linkedOnly: linkedOnly ? undefined : '0',
       ...Object.fromEntries(graphOptions.map(({ key }) => [key, String(limits[key])])),
@@ -221,9 +306,14 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
       else query.delete(key);
     }
     history.replace({ pathname: history.location.pathname, search: `?${query}` });
-    const list = task.kind === 'STREAMING' ? 'stream-link-up' : 'batch-link-up';
-    const detail = new URLSearchParams({ view: 'definition', topologySearch: query.toString() });
-    history.push(withLayoutPrefix(`/sync/${list}/${encodeURIComponent(task.id)}/detail?${detail}`));
+    const list = task.kind === 'STREAMING'
+      ? 'stream-link-up'
+      : taskType === 'FILE_INGEST'
+        ? 'file-ingest'
+        : taskType === 'FILE_TRANSFER' || mode === 'FILE_SYNC'
+          ? 'file-transfer'
+          : 'batch-link-up';
+    history.push(withLayoutPrefix(`/sync/${list}?id=${encodeURIComponent(task.id)}`));
   }
 
   const busy = topologyLoading || catalog.loading;
@@ -232,9 +322,6 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
   const selectedAsset: LineageAsset | undefined = selection ? assets.get(selection) : undefined;
   const selectedGroup = selectedTaskLink?.task ? tasks.get(taskGroupId(selectedTaskLink.task)) : undefined;
   const resetLayout = () => setLayout((current) => current + 1);
-  const fieldLabel = mappingResult.loading ? '正在读取字段映射'
-    : mappingResult.failed ? '字段映射读取失败'
-      : mappings.length > 0 ? `${mappings.length} 条字段映射` : '暂无字段映射';
 
   return (
     <>
@@ -258,15 +345,11 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
                   onLayout={resetLayout} />}
             </div>
           </header>
-          {(activeFieldAsset || activePair) && <div className="data-topology-field-toolbar">
-            {activePair && <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={closePair}>返回关系图</Button>}
-            <span title={activeFieldAsset?.fullyQualifiedName}>
-              {activePair
-                ? <strong>{assets.get(activePair.sourceId)?.name} → {assets.get(activePair.targetId)?.name}</strong>
-                : <strong>{activeFieldAsset?.name}</strong>}
-              {activeFieldAsset && <small role="status">{fieldLabel}</small>}
+          {activePair && <div className="data-topology-field-toolbar">
+            <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={closePair}>返回关系图</Button>
+            <span>
+              <strong>{assets.get(activePair.sourceId)?.name} → {assets.get(activePair.targetId)?.name}</strong>
             </span>
-            {activeFieldAsset && <Button type="text" size="small" onClick={() => setFieldId(undefined)}>收起字段</Button>}
           </div>}
           <div className="data-topology-canvas">
             {canvas.assets.length ? <TopologyCanvas

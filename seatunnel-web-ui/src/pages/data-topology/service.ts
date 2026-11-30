@@ -114,6 +114,23 @@ export function fetchFieldLineage(asset: LineageAsset) {
   return readLineage<FieldLink[]>(`${LINEAGE_URL}/fields?${query}`, '读取字段血缘失败');
 }
 
+export type ReadFieldLineage = (asset: LineageAsset) => Promise<FieldLink[]>;
+
+/** 按数据资产缓存字段血缘请求，支持画布同时展开多张表而不重复请求已加载表的字段映射。 */
+export function createFieldLineageReader(): ReadFieldLineage {
+  const requests = new Map<string, Promise<FieldLink[]>>();
+  return (asset) => {
+    const existing = requests.get(asset.id);
+    if (existing) return existing;
+    const request = fetchFieldLineage(asset).catch((error) => {
+      requests.delete(asset.id);
+      throw error;
+    });
+    requests.set(asset.id, request);
+    return request;
+  };
+}
+
 export async function readMetadata<T>(request: Promise<CommonApiResponse<T>>) {
   const response = await request;
   if (response?.code !== 0 || !response.data) throw new Error('读取元数据失败');

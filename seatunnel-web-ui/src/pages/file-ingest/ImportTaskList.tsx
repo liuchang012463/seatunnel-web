@@ -112,7 +112,11 @@ const ImportTaskList: React.FC<{
   const [tasks, setTasks] = useState<UnifiedTask[]>([]);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState<string>();
-  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [filters, setFilters] = useState<Record<string, any>>(() => {
+    // 从数据拓扑等页面带 ?id= 跳转进入时，自动填入任务 ID 筛选条件并展开高级搜索栏
+    const id = new URLSearchParams(window.location.search).get('id')?.trim();
+    return id ? { id } : {};
+  });
   const [sort, setSort] = useState<{ field: TaskSortField; order: TaskSortOrder }>({ field: 'createTime', order: 'desc' });
   const [pagination, setPagination] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -134,11 +138,16 @@ const ImportTaskList: React.FC<{
     const params = new URLSearchParams(window.location.search);
     params.set('current', String(pagination.current));
     params.set('pageSize', String(pagination.pageSize));
+    if (filters.id) {
+      params.set('id', String(filters.id));
+    } else {
+      params.delete('id');
+    }
     const search = `?${params.toString()}`;
     if (window.location.search !== search) {
       history.replace({ pathname: window.location.pathname, search });
     }
-  }, [pagination.current, pagination.pageSize]);
+  }, [filters.id, pagination.current, pagination.pageSize]);
 
   const load = useCallback(async (silent = false) => {
     if (silent && inFlightRef.current) return;

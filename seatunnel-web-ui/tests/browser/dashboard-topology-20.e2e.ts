@@ -304,7 +304,8 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       })));
       await page.route("**/api/v1/job/batch-definition/page", (route) => {
         const { id } = route.request().postDataJSON();
-        return route.fulfill(json({ bizData: String(id) === "42" ? [taskView] : [] }));
+        const rows = String(id) === "42" ? [taskView] : [];
+        return route.fulfill(json({ bizData: rows, pagination: { pageNo: 1, pageSize: 10, total: rows.length } }));
       });
       await page.route("**/api/v1/job/batch-definition/42", (route) => route.fulfill(json(taskView)));
 
@@ -362,10 +363,10 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       await expect(page.getByRole("tooltip").filter({ hasText: "成功" })).toBeVisible();
       await canvas.getByText(taskView.jobName, { exact: true }).click();
       await page.getByRole("button", { name: /查看任务/ }).click();
-      await expect(page).toHaveURL(/\/sync\/batch-link-up\/42\/detail\?view=definition&topologySearch=/);
-      await expect(page.getByText("批量任务定义", { exact: true })).toBeVisible();
-      await expect(page.getByText(taskView.jobName, { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "返回数据拓扑" }).click();
+      await expect(page).toHaveURL(/\/sync\/batch-link-up\?.*id=42(?:&|$)/);
+      await expect(page.locator("#task-search-job-id")).toHaveValue("42");
+      await expect(page.getByText(taskView.jobName, { exact: true }).first()).toBeVisible();
+      await page.goBack();
       await expect(canvas.getByText("linked_orders", { exact: true })).toBeVisible();
       await expect(page).toHaveURL(/dataSourceId=101/);
       await page.goto("/sync/topology?dataSourceId=103");

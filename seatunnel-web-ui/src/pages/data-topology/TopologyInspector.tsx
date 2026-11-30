@@ -62,11 +62,17 @@ function TableInspector({ asset, summary, expanded, readTable, onFields }: {
   );
 }
 
+export interface TaskNavigationTarget {
+  task: LineageTask;
+  taskType?: string;
+  mode?: string;
+}
+
 function TaskInspector({ group, assets, selectedPairId, onOpenTask, onPair }: {
   group: TaskGroup;
   assets: Map<string, LineageAsset>;
   selectedPairId?: string;
-  onOpenTask: (task: LineageTask) => void;
+  onOpenTask: (target: TaskNavigationTarget) => void;
   onPair: (link: LineageLink) => void;
 }) {
   const { task, links } = group;
@@ -113,7 +119,7 @@ function TaskInspector({ group, assets, selectedPairId, onOpenTask, onPair }: {
         {deleted && <Alert showIcon type="warning" message="任务已删除" />}
         {failed && <Alert showIcon type="warning" message="任务详情暂不可用" />}
         {!deleted && <Button block type="primary" icon={<LinkOutlined />}
-          onClick={() => onOpenTask(task)}>查看任务</Button>}
+          onClick={() => onOpenTask({ task, taskType: data?.taskType, mode: data?.mode })}>查看任务</Button>}
       </div>
       {links.length > 1 && <section className="data-topology-panel-section">
         <div className="data-topology-pair-heading"><h4>表关系</h4><span>{links.length} 对表</span></div>
@@ -154,7 +160,7 @@ export default function TopologyInspector({
   expanded: boolean;
   readTable: ReadTableMetadata;
   onFields: (id: string) => void;
-  onOpenTask: (task: LineageTask) => void;
+  onOpenTask: (target: TaskNavigationTarget) => void;
   onPair: (link: LineageLink) => void;
 }) {
   return (

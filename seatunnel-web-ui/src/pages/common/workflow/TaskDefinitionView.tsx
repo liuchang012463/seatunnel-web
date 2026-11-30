@@ -19,6 +19,7 @@ export function taskDefinitionPath(kind: TaskKind, id: string | number, list: Ta
 interface TaskDefinition {
   jobName?: string;
   jobDesc?: string;
+  taskType?: 'BATCH' | 'FILE_INGEST' | 'FILE_TRANSFER' | string;
   mode?: string;
   releaseState?: string;
   sourceType?: string;
