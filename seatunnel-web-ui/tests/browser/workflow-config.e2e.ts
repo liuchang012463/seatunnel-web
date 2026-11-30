@@ -416,7 +416,7 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     await expect(page.getByText('验收错误日志', { exact: true })).toBeVisible();
     const more = page.getByRole('button', { name: `更多实时任务操作 ${jobName}` });
     const allActionsFit = await more.evaluate((button) => {
-      const group = button.closest('.stream-link-row-actions')!;
+      const group = button.closest('.sync-task-row-actions')!;
       const cell = button.closest('td')!;
       const { left, right, top, bottom } = cell.getBoundingClientRect();
       const bounds = group.getBoundingClientRect();
@@ -429,7 +429,8 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     await expect(page.getByText('实时任务定义', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0);
     await page.getByRole('button', { name: '返回任务列表' }).click();
-    await page.getByRole('button', { name: `实时监控 ${jobName}` }).click();
+    await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
+    await page.getByRole('menuitem', { name: '实时监控' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('读取行数', { exact: true }).first()).toBeVisible();
     await expect(dialog.getByText('滞后', { exact: true })).toBeVisible();
@@ -510,13 +511,19 @@ test('keeps all five offline-ingest cards and reports only usable entries', asyn
   expect(errors).toEqual([]);
 });
 
-test('imports DMP and SQL from a sequential form and retries only the failed execution', async ({ page }) => {
+test('imports DMP and SQL from the three-step canvas flow and retries only the failed execution', async ({ page }) => {
   const errors = collectPageErrors(page);
   const calls: string[] = [];
   let created: Record<string, unknown> = {};
   let executions = 0;
+  await page.route('**/api/v1/devops/client/option', (route) =>
+    route.fulfill({ json: { code: 0, data: [{ value: '705', label: '验收引擎' }] } }));
+  await page.route('**/api/v1/devops/client/705/verify-datasource', (route) =>
+    route.fulfill({ json: { code: 0, data: { success: true, items: [] } } }));
   await page.route('**/api/v1/data-source/option?*', (route) =>
     route.fulfill({ json: { code: 0, data: [{ value: '701', label: '验收目标库' }] } }));
+  await page.route('**/api/v1/data-source/701', (route) =>
+    route.fulfill({ json: { code: 0, data: { id: '701', name: '验收目标库' } } }));
   await page.route('**/api/v1/data-source/catalog/databases/701', (route) =>
     route.fulfill({ json: { code: 0, data: [{ value: 'warehouse', label: 'warehouse' }] } }));
   await page.route('**/api/v1/data-source/catalog/schemas/701?*', (route) =>
@@ -542,35 +549,34 @@ test('imports DMP and SQL from a sequential form and retries only the failed exe
     const sql = viewport.width === 1280;
     const importType = sql ? 'KINGBASE_SQL' : 'DAMENG_DMP';
     await page.goto(`/sync/file-ingest/import/create?type=${sql ? 'SQL' : 'DMP'}&importType=${importType}`);
-    await page.getByRole('textbox', { name: '任务名称' }).fill('离线导入验收');
-    await page.getByRole('button', { name: /下一步.*文件与去向/ }).click();
-    await expect(page.getByText('引接引擎', { exact: true })).toHaveCount(0);
-    await expect(page.locator('.react-flow')).toHaveCount(0);
-    const target = page.getByRole('combobox', { name: '数据源名称' });
-    await target.click();
-    await page.getByText('验收目标库', { exact: true }).last().click();
+    const nameInput = page.getByRole('textbox', { name: '任务名称' });
+    await expect(nameInput).toHaveValue(/^文件资源库-至-.+任务$/);
+    await nameInput.fill('离线导入验收');
+    await page.getByRole('button', { name: /下一步：连接与引擎/ }).click();
+    await expect(page.locator('.ant-select-selection-item', { hasText: '验收目标库' })).toBeVisible();
+    await page.getByRole('button', { name: '下一步：导入配置' }).click();
+    await expect(page.locator('.react-flow')).toBeVisible();
     if (sql) {
-      await page.getByRole('combobox', { name: '目标数据库' }).click();
+      await page.locator('.react-flow__node[data-id="sink"]').click();
+      await page.getByRole('combobox', { name: /数据库/ }).click();
       await page.getByText('warehouse', { exact: true }).last().click();
     }
+    await page.locator('.react-flow__node[data-id="source"]').click();
     await page.locator('input[type=file]').setInputFiles({
       name: sql ? 'fixture.sql' : 'fixture.dmp', mimeType: 'application/octet-stream', buffer: Buffer.alloc(0),
     });
-    await expect(page.getByText(sql ? 'fixture.sql' : 'fixture.dmp', { exact: true })).toBeVisible();
+    await expect(page.getByText(sql ? 'fixture.sql' : 'fixture.dmp', { exact: true }).first()).toBeVisible();
     await page.getByRole('button', { name: '保存并立即运行' }).click();
     await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
     await expect(page.getByRole('button', { name: '返回上一步' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: '返回上一页' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
-    await expect(page.getByRole('combobox', { name: '数据源名称' })).toBeDisabled();
-    if (sql) await expect(page.getByRole('combobox', { name: '目标数据库' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '从文件资源库选择' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '返回任务列表' })).toBeEnabled();
     await page.getByRole('button', { name: '重试启动' }).click();
     await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);
     expect(created).toMatchObject({ importType, targetDatasourceId: '701', fileResourceId: '702' });
     expect(created).not.toHaveProperty('clientId');
-    expect(created).not.toHaveProperty('scheduleConfig');
+    expect(created).toHaveProperty('scheduleConfig');
     expect(calls.slice(-4)).toEqual(['save', 'online', 'execute', 'execute']);
   }
   expect(errors).toEqual([]);
@@ -658,13 +664,14 @@ test('shows DMP failure details and keeps an already released edit form locked u
     await dialog.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await more.click();
     await page.getByRole('menuitem', { name: '编辑配置' }).click();
-    const basics = page.getByRole('region', { name: '任务信息' });
-    await basics.getByRole('textbox').first().fill('达梦配置已更新');
+    await expect(page.locator('.react-flow')).toBeVisible();
+    await page.locator('.workflow-config-side-panel').getByText('基础', { exact: true }).click();
+    const sidePanel = page.locator('.workflow-config-side-panel');
+    await sidePanel.getByRole('textbox').first().fill('达梦配置已更新');
     calls.length = 0;
     await page.getByRole('button', { name: '保存并立即运行' }).click();
     await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
-    await expect(basics.getByRole('textbox').first()).toBeDisabled();
-    await expect(page.getByRole('combobox', { name: '数据源' })).toBeDisabled();
+    await expect(sidePanel.getByRole('textbox').first()).toBeDisabled();
     await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
     await page.getByRole('button', { name: '重试启动' }).click();
     await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);

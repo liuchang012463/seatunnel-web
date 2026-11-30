@@ -15,12 +15,93 @@
     padding: 24px 24px 112px;
   }
 
+  &__steps {
+    margin: 4px 0 24px;
+    background: var(--st-color-bg-page) !important;
+  }
+
+  &__step-track {
+    background: var(--st-color-line-strong);
+  }
+
+  &__step-progress {
+    background: var(--st-color-accent);
+  }
+
   &__panel {
     overflow: hidden;
     border: 1px solid var(--st-color-border);
     border-radius: 4px;
     background: var(--st-color-bg-panel);
     box-shadow: none;
+  }
+
+  &__base-content {
+    padding: 24px;
+  }
+
+  &__base-card {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 20px;
+    border: 1px solid var(--st-color-border);
+    border-radius: 4px;
+    background: var(--st-color-bg-panel);
+  }
+
+  &__panel-title {
+    margin: 0 0 12px;
+    color: var(--st-color-text-primary);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.5;
+  }
+
+  &__sync-method {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--st-color-border);
+    border-radius: 4px;
+    background: var(--st-color-bg-control);
+  }
+
+  &__task-info {
+    min-width: 0;
+  }
+
+  &__route {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__route-node {
+    display: flex;
+    min-width: 0;
+    min-height: 36px;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 12px;
+    border: 1px solid var(--st-color-border);
+    border-radius: 12px;
+    background: var(--st-color-bg-panel);
+
+    > span:first-child {
+      flex: 0 0 auto;
+      color: var(--st-color-text-muted);
+      font-size: 14px;
+    }
+
+    strong {
+      overflow: hidden;
+      color: var(--st-color-text-primary);
+      font-size: 14px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   &__import-type {
@@ -60,6 +141,40 @@
 
     textarea.ant-input {
       border-radius: 12px;
+    }
+  }
+
+  &__client-panel {
+    min-width: 0;
+
+    .common-client-link-section {
+      padding: 0 !important;
+    }
+  }
+
+  &__upload {
+    .ant-upload.ant-upload-drag {
+      height: 144px;
+      min-height: 144px;
+      border-color: var(--st-color-border);
+      border-radius: 8px;
+      background: var(--st-color-bg-elevated);
+    }
+
+    .ant-upload.ant-upload-drag:hover {
+      border-color: var(--st-color-accent);
+    }
+
+    .ant-upload-drag-icon {
+      color: var(--st-color-accent);
+    }
+
+    .ant-upload-text {
+      color: var(--st-color-text-primary);
+    }
+
+    .ant-upload-hint {
+      color: var(--st-color-text-secondary);
     }
   }
 
@@ -132,4 +247,140 @@
     line-height: 1.6;
   }
 
+  &__change-target {
+    width: 100%;
+    margin: 10px 0 18px;
+  }
+}
+
+.offline-import-config-canvas {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 34%);
+  overflow: hidden;
+  border: 1px solid var(--st-color-divider);
+  border-radius: 12px;
+  background: var(--st-color-bg-panel);
+}
+
+.offline-import-config-canvas__graph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--st-color-bg-app);
+}
+
+.offline-import-config-canvas--interactive {
+  position: relative;
+  display: block;
+}
+
+.offline-import-config-canvas__flow {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.offline-import-config-canvas__flow .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--st-color-border);
+  border-radius: 8px;
+  background: var(--st-color-bg-panel);
+  box-shadow: var(--st-panel-shadow);
+}
+
+.offline-import-config-canvas__flow .react-flow__controls-button {
+  border-bottom-color: var(--st-color-divider);
+  background: var(--st-color-bg-panel);
+  color: var(--st-color-text-primary);
+  fill: var(--st-color-text-primary);
+}
+
+.offline-import-config-canvas__flow .react-flow__controls-button:hover {
+  background: var(--st-color-bg-hover);
+}
+
+.offline-import-config-canvas__flow .react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--st-color-border);
+  border-radius: 8px;
+  background: var(--st-color-bg-elevated);
+}
+
+.offline-import-config-canvas__inspector {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--st-color-divider);
+  background: var(--st-color-bg-panel);
+}
+
+.offline-import-config-canvas__inspector-title {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--st-color-divider);
+  color: var(--st-color-text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.offline-import-config-canvas__inspector-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 18px;
+  color: var(--st-color-text-secondary);
+}
+
+.generic-workflow-editor-page .offline-import-config-canvas {
+  min-height: 0;
+}
+
+.generic-workflow-editor-page__canvas.offline-import-config-canvas-host {
+  height: auto;
+  flex: 1 1 0%;
+}
+
+.offline-import-create .offline-import-config-canvas:not(.offline-import-config-canvas--interactive) {
+  height: 540px;
+  min-height: 540px;
+}
+
+.offline-import-create .generic-workflow-editor-page__canvas.offline-import-config-canvas-host {
+  height: auto;
+  min-height: 0;
+  flex: 1 1 0%;
+}
+
+.offline-import-create .offline-import-config-canvas--interactive {
+  height: 100%;
+  min-height: 0;
+}
+
+.offline-import-config-canvas__inspector-body .ant-btn:not(:disabled) {
+  border-color: var(--st-color-border) !important;
+  color: var(--st-color-text-primary) !important;
+  background: var(--st-color-bg-control) !important;
+  opacity: 1;
+}
+
+.offline-import-config-canvas__inspector-body .ant-btn:not(:disabled):hover {
+  border-color: var(--st-color-accent) !important;
+  color: var(--st-color-accent) !important;
+  background: var(--st-color-bg-hover) !important;
+}
+
+.offline-import-config-canvas__inspector-body .ant-btn:disabled {
+  border-color: var(--st-color-disabled-border) !important;
+  color: var(--st-color-disabled) !important;
+  background: var(--st-color-disabled-bg) !important;
 }

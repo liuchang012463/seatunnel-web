@@ -58,6 +58,9 @@ public class BatchJobDefinitionVO {
     private String sourceType;
     private String sourceTable;
 
+    /** Resolved file format / datapack subtype for FILE_INGEST definitions. */
+    private String fileFormatType;
+
     private SyncModeEnum syncMode;
 
     private String sinkType;

@@ -14,6 +14,7 @@ import org.apache.seatunnel.web.core.job.registry.BatchJobEditCommandBuilderRegi
 import org.apache.seatunnel.web.dao.entity.JobDefinitionContentEntity;
 import org.apache.seatunnel.web.dao.entity.JobDefinitionEntity;
 import org.apache.seatunnel.web.dao.entity.JobSchedule;
+import org.apache.seatunnel.web.dao.repository.JobDefinitionContentDao;
 import org.apache.seatunnel.web.dao.repository.JobDefinitionDao;
 import org.apache.seatunnel.web.spi.bean.dto.command.JobDefinitionSaveCommand;
 import org.apache.seatunnel.web.spi.bean.dto.config.JobScheduleConfig;
@@ -27,6 +28,9 @@ public class BatchJobDefinitionQueryService {
 
     @Resource
     private JobDefinitionDao jobDefinitionDao;
+
+    @Resource
+    private JobDefinitionContentDao jobDefinitionContentDao;
 
     @Resource
     private JobScheduleApplicationService scheduleApplicationService;
@@ -49,6 +53,7 @@ public class BatchJobDefinitionQueryService {
             vo.setTaskType(TaskTypeResolver.resolve(
                     entity.getTaskType(), entity.getMode(), entity.getJobType(), entity.getSourceType()));
             fillScheduleFields(id, vo);
+            FileIngestFormatResolver.enrichSingle(vo, jobDefinitionContentDao);
             return vo;
         } catch (ServiceException e) {
             throw e;

@@ -302,6 +302,7 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
                             vo.getTaskType(), vo.getMode(), vo.getJobType(), vo.getSourceType()));
                     normalizePageSchedule(vo);
                 });
+                FileIngestFormatResolver.enrichPage(records, jobDefinitionContentDao);
             }
 
             return PaginationResult.buildSuc(records, total, dto.getPageNo(), dto.getPageSize());

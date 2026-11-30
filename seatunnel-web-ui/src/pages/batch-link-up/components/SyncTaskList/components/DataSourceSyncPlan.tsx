@@ -35,9 +35,25 @@ const DataSourceSyncPlan: React.FC<DataSourceSyncPlanProps> = ({ record }) => {
     return null;
   };
 
+  const FILE_INGEST_FORMAT_LABELS: Record<string, string> = {
+    excel: "Excel",
+    csv: "CSV",
+    json: "JSON",
+    text: "TXT",
+    txt: "TXT",
+    duckdb: "DuckDB",
+    sqlite: "SQLite",
+    parquet: "Parquet",
+    orc: "ORC",
+    datapack: "离线数据包",
+  };
+
   const getPlanTitle = () => {
     if (taskType === "FILE_TRANSFER" || isFileSync) return "文件同步";
-    if (taskType === "FILE_INGEST" || isFileResourceSource) return "离线文件导入";
+    if (taskType === "FILE_INGEST" || isFileResourceSource) {
+      const fileFormatType = String(record?.fileFormatType || "").trim().toLowerCase();
+      return FILE_INGEST_FORMAT_LABELS[fileFormatType] || "离线文件导入";
+    }
     if (record?.jobType === "BATCH") {
       if (record?.mode === "GUIDE_SINGLE") return "单表全量";
       if (record?.mode === "GUIDE_SINGLE_INCREMENTAL") return "单表增量";

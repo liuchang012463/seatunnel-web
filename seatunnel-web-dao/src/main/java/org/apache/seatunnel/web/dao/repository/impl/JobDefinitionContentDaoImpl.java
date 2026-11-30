@@ -11,7 +11,11 @@ import org.apache.seatunnel.web.dao.repository.JobDefinitionContentDao;
 import org.apache.seatunnel.web.dao.repository.MyBatisColumn;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public class JobDefinitionContentDaoImpl
@@ -45,6 +49,28 @@ public class JobDefinitionContentDaoImpl
                         .orderByDesc(MyBatisColumn.getter(JobDefinitionContentEntity::getVersion))
                         .last("limit 1")
         );
+    }
+
+    @Override
+    public Map<Long, JobDefinitionContentEntity> queryLatestByJobDefinitionIds(Collection<Long> jobDefinitionIds) {
+        if (jobDefinitionIds == null || jobDefinitionIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<JobDefinitionContentEntity> records = jobDefinitionContentMapper.selectList(
+                new LambdaQueryWrapper<JobDefinitionContentEntity>()
+                        .in(MyBatisColumn.getter(JobDefinitionContentEntity::getJobDefinitionId), jobDefinitionIds)
+                        .orderByDesc(MyBatisColumn.getter(JobDefinitionContentEntity::getVersion))
+        );
+        if (records == null || records.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, JobDefinitionContentEntity> latestByJobId = new LinkedHashMap<>();
+        for (JobDefinitionContentEntity record : records) {
+            if (record != null && record.getJobDefinitionId() != null) {
+                latestByJobId.putIfAbsent(record.getJobDefinitionId(), record);
+            }
+        }
+        return latestByJobId;
     }
 
     @Override
