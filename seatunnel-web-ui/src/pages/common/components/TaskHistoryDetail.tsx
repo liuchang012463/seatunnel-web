@@ -1,3 +1,4 @@
+import { BellOutlined } from '@ant-design/icons';
 import { Button, Collapse, Tabs } from 'antd';
 import { history } from '@umijs/max';
 import { alarmInstancePath } from '@/pages/alarm/instanceRoute';
@@ -31,27 +32,26 @@ export default function TaskHistoryDetail({
       onMetrics={() => setActiveTab('metrics')} onDiagnosis={() => setActiveTab('diagnosis')} />
   );
 
+  const isFailedInstance = Boolean(
+    instanceItem?.id && String(instanceItem.jobStatus).toUpperCase() === 'FAILED',
+  );
+
   return (
-    <>
-    {instanceItem?.id && String(instanceItem.jobStatus).toUpperCase() === 'FAILED' && (
-      <Button onClick={() => history.push(alarmInstancePath(instanceItem.id))}>查看告警</Button>
-    )}
     <Tabs
       activeKey={activeTab}
       onChange={setActiveTab}
+      tabBarExtraContent={isFailedInstance ? {
+        right: (
+          <Button
+            size="small"
+            icon={<BellOutlined />}
+            onClick={() => history.push(alarmInstancePath(instanceItem.id))}
+          >
+            查看告警
+          </Button>
+        ),
+      } : undefined}
       items={[
-        { key: 'logs', label: '运行日志', children: entry('logs') },
-        { key: 'metrics', label: '监控指标', children: metrics },
-        { key: 'diagnosis', label: '智能排错', children: entry('diagnosis') },
-        {
-          key: 'audit',
-          label: '过程审计与回放',
-          children: (
-            <Tabs size="small" items={auditViews.map(({ key, label }) => ({
-              key, label, children: entry(key),
-            }))} />
-          ),
-        },
         {
           key: 'config',
           label: '配置与信息',
@@ -64,8 +64,19 @@ export default function TaskHistoryDetail({
             </div>
           ),
         },
+        { key: 'logs', label: '运行日志', children: entry('logs') },
+        { key: 'metrics', label: '监控指标', children: metrics },
+        { key: 'diagnosis', label: '智能排错', children: entry('diagnosis') },
+        {
+          key: 'audit',
+          label: '过程审计与回放',
+          children: (
+            <Tabs size="small" items={auditViews.map(({ key, label }) => ({
+              key, label, children: entry(key),
+            }))} />
+          ),
+        },
       ]}
     />
-    </>
   );
 }
