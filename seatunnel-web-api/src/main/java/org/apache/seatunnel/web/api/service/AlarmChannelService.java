@@ -21,6 +21,10 @@ public interface AlarmChannelService {
 
     TestChannelResult testChannel(String channelType, String configJson);
 
+    default TestChannelResult testChannel(Long channelId, String channelType, String configJson) {
+        return testChannel(channelType, configJson);
+    }
+
     @Data
     class TestChannelResult {
         private boolean success;

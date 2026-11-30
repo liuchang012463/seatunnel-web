@@ -63,9 +63,12 @@ export const JOB_STATUS_OPTIONS = [
   { label: '未知状态', value: 'UNKNOWABLE' },
 ];
 
-export const JOB_STATUS_LABELS: Record<string, string> = Object.fromEntries(
-  JOB_STATUS_OPTIONS.map(({ value, label }) => [value, label]),
-);
+export const JOB_STATUS_LABELS: Record<string, string> = {
+  ...Object.fromEntries(
+    JOB_STATUS_OPTIONS.map(({ value, label }) => [value, label]),
+  ),
+  TEST: '连通测试',
+};
 
 /** 任务状态展示配色（用于记录 newStatus 列的 Tag） */
 export const JOB_STATUS_TAG_COLOR: Record<string, string> = {

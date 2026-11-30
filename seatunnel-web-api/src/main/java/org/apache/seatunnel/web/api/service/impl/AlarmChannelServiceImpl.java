@@ -91,6 +91,11 @@ public class AlarmChannelServiceImpl implements AlarmChannelService {
 
     @Override
     public TestChannelResult testChannel(String channelType, String configJson) {
+        return testChannel(null, channelType, configJson);
+    }
+
+    @Override
+    public TestChannelResult testChannel(Long channelId, String channelType, String configJson) {
         TestChannelResult vo = new TestChannelResult();
         AlarmChannelFactory factory = alarmPluginManager.getFactoryMap().get(channelType);
         if (factory == null) {
@@ -109,12 +114,13 @@ public class AlarmChannelServiceImpl implements AlarmChannelService {
         AlarmInfo info = AlarmInfo.builder()
                 .alarmParams(AlarmConfigParser.parse(objectMapper, configJson))
                 .alarmData(data)
+                .alarmChannelId(channelId)
                 .build();
         AlarmResult result = channel.process(info);
 
         AlarmRecordEntity record = new AlarmRecordEntity();
         record.setRuleId(0L);
-        record.setChannelId(0L);
+        record.setChannelId(channelId != null ? channelId : 0L);
         record.setChannelType(channelType);
         record.setJobInstanceId(0L);
         record.setJobDefinitionId(0L);

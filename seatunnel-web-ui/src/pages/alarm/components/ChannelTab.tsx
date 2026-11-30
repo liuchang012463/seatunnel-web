@@ -178,12 +178,13 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
 
     try {
       const res = await testChannel({
+        channelId: record.id,
         channelType: record.channelType,
         configJson: record.configJson,
       });
 
       if (res?.code === 0 && res.data?.success) {
-        message.success(res.data.message || '测试成功');
+        message.success('测试告警已发送，可在告警记录中查看投递详情');
       } else {
         message.error(res?.data?.message || '测试失败，请检查配置');
       }

@@ -40,6 +40,7 @@ export async function deleteChannel(
 
 /** 通道连通性测试 */
 export async function testChannel(payload: {
+  channelId?: number;
   channelType: string;
   configJson: string;
 }): Promise<ApiResponse<{ success: boolean; message?: string }>> {

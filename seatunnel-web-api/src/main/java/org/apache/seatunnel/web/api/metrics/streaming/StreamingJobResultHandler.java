@@ -1,6 +1,7 @@
 package org.apache.seatunnel.web.api.metrics.streaming;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.seatunnel.web.api.alarm.event.JobStatusChangedEvent;
 import org.apache.seatunnel.web.api.log.JobLogService;
 import org.apache.seatunnel.web.api.service.StreamingJobInstanceService;
 import org.apache.seatunnel.web.api.utils.HoconSensitiveMaskUtil;
@@ -11,6 +12,8 @@ import org.apache.seatunnel.web.common.enums.JobStatus;
 import org.apache.seatunnel.web.common.utils.JobStatusHelper;
 import org.apache.seatunnel.web.dao.entity.StreamingJobInstance;
 import org.apache.seatunnel.web.spi.bean.vo.JobInstanceVO;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
@@ -22,13 +25,23 @@ public class StreamingJobResultHandler {
     private final StreamingJobInstanceService streamingJobInstanceService;
     private final StreamingJobMetricsMonitor streamingJobMetricsMonitor;
     private final JobLogService jobLogService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StreamingJobResultHandler(StreamingJobInstanceService streamingJobInstanceService,
                                      StreamingJobMetricsMonitor streamingJobMetricsMonitor,
                                      JobLogService jobLogService) {
+        this(streamingJobInstanceService, streamingJobMetricsMonitor, jobLogService, null);
+    }
+
+    @Autowired
+    public StreamingJobResultHandler(StreamingJobInstanceService streamingJobInstanceService,
+                                     StreamingJobMetricsMonitor streamingJobMetricsMonitor,
+                                     JobLogService jobLogService,
+                                     @Autowired(required = false) ApplicationEventPublisher eventPublisher) {
         this.streamingJobInstanceService = streamingJobInstanceService;
         this.streamingJobMetricsMonitor = streamingJobMetricsMonitor;
         this.jobLogService = jobLogService;
+        this.eventPublisher = eventPublisher;
     }
 
     public void handleSuccess(Long jobInstanceId) {
@@ -149,6 +162,7 @@ public class StreamingJobResultHandler {
         if (instanceId == null || instanceId <= 0 || status == null) {
             return false;
         }
+        JobInstanceVO previous = streamingJobInstanceService.selectById(instanceId);
         String safeMessage = JobStatus.FINISHED.equals(status) ? null : RedactedErrors.mask(errorMessage);
         boolean updated = streamingJobInstanceService.updateFinalStatusIfStarting(
                 instanceId, expectedEngineJobId, expectedLastActivity, status, safeMessage);
@@ -158,6 +172,7 @@ public class StreamingJobResultHandler {
             return false;
         }
         persistFinalResult(instanceId, status);
+        publishStatusChanged(instanceId, previous, status, safeMessage);
         return true;
     }
 
@@ -186,15 +201,19 @@ public class StreamingJobResultHandler {
     }
 
     private boolean handleCanceledIfRunningLike(Long jobInstanceId, String message) {
+        JobInstanceVO previous = streamingJobInstanceService.selectById(jobInstanceId);
+        String safeMessage = RedactedErrors.mask(message);
         boolean updated = streamingJobInstanceService.updateFinalStatusIfRunningLike(
-                jobInstanceId, JobStatus.CANCELED, RedactedErrors.mask(message));
+                jobInstanceId, JobStatus.CANCELED, safeMessage);
         if (updated) {
             persistFinalResult(jobInstanceId, JobStatus.CANCELED);
+            publishStatusChanged(jobInstanceId, previous, JobStatus.CANCELED, safeMessage);
         }
         return updated;
     }
 
     private void updateStatus(Long jobInstanceId, JobStatus status, String errorMessage) {
+        JobInstanceVO previous = streamingJobInstanceService.selectById(jobInstanceId);
         StreamingJobInstance po = new StreamingJobInstance();
         po.setId(jobInstanceId);
         po.setJobStatus(status);
@@ -204,6 +223,35 @@ public class StreamingJobResultHandler {
         streamingJobInstanceService.updateById(po);
 
         persistFinalResult(jobInstanceId, status);
+        publishStatusChanged(jobInstanceId, previous, status, errorMessage);
+    }
+
+    private void publishStatusChanged(Long instanceId,
+                                      JobInstanceVO previous,
+                                      JobStatus newStatus,
+                                      String errorMessage) {
+        if (eventPublisher == null || instanceId == null || newStatus == null) {
+            return;
+        }
+        JobStatus oldStatus = null;
+        if (previous != null && previous.getJobStatus() != null) {
+            try {
+                oldStatus = JobStatus.fromString(previous.getJobStatus());
+            } catch (IllegalArgumentException ignored) {
+                // Keep oldStatus null when historical text is unrecognized.
+            }
+        }
+        if (newStatus.equals(oldStatus)) {
+            return;
+        }
+        eventPublisher.publishEvent(new JobStatusChangedEvent(
+                this,
+                instanceId,
+                previous == null ? null : previous.getJobDefinitionId(),
+                newStatus,
+                oldStatus,
+                errorMessage,
+                previous == null ? null : previous.getEngineJobId()));
     }
 
     private void persistFinalResult(Long jobInstanceId, JobStatus status) {

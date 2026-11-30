@@ -7,6 +7,7 @@ import jakarta.annotation.Resource;
 import lombok.Data;
 import org.apache.seatunnel.plugin.alarm.api.AlarmChannelFactory;
 import org.apache.seatunnel.web.api.alarm.plugin.AlarmPluginManager;
+import org.apache.seatunnel.web.api.alarm.webhook.DefaultWebhookAlarmService;
 import org.apache.seatunnel.web.api.service.AlarmChannelService;
 import org.apache.seatunnel.web.api.service.AlarmRecordService;
 import org.apache.seatunnel.web.api.service.AlarmRuleService;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +30,7 @@ import org.apache.seatunnel.web.common.utils.NonNullFunctions;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @RestController
@@ -46,6 +49,9 @@ public class AlarmController {
 
     @Resource
     private AlarmPluginManager alarmPluginManager;
+
+    @Resource
+    private DefaultWebhookAlarmService defaultWebhookAlarmService;
 
     // -------------------- channel types (from SPI) --------------------
 
@@ -91,7 +97,25 @@ public class AlarmController {
     @PostMapping("/channels/test")
     @Operation(summary = "testChannel", description = "Send a test alarm to verify channel connectivity")
     public Result<AlarmChannelService.TestChannelResult> testChannel(@RequestBody TestChannelCommand cmd) {
-        return Result.buildSuc(alarmChannelService.testChannel(cmd.getChannelType(), cmd.getConfigJson()));
+        return Result.buildSuc(alarmChannelService.testChannel(
+                cmd.getChannelId(), cmd.getChannelType(), cmd.getConfigJson()));
+    }
+
+    // -------------------- built-in default webhook receiver --------------------
+
+    @PostMapping("/webhook/default")
+    @Operation(summary = "receiveDefaultWebhook", description = "Built-in default webhook receiver endpoint")
+    public Result<DefaultWebhookAlarmService.DefaultWebhookMessageVO> receiveDefaultWebhook(
+            @RequestBody(required = false) String payload,
+            @RequestHeader Map<String, String> headers) {
+        return Result.buildSuc(defaultWebhookAlarmService.recordReceived(payload, headers));
+    }
+
+    @GetMapping("/webhook/default/messages")
+    @Operation(summary = "listDefaultWebhookMessages", description = "List recent webhook messages received by the built-in endpoint")
+    public Result<List<DefaultWebhookAlarmService.DefaultWebhookMessageVO>> listDefaultWebhookMessages(
+            @RequestParam(value = "limit", defaultValue = "20") int limit) {
+        return Result.buildSuc(defaultWebhookAlarmService.listRecentMessages(limit));
     }
 
     // -------------------- rules --------------------
@@ -162,6 +186,7 @@ public class AlarmController {
 
     @Data
     public static class TestChannelCommand {
+        private Long channelId;
         private String channelType;
         private String configJson;
     }

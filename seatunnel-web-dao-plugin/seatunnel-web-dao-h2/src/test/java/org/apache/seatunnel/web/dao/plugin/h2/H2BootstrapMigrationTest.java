@@ -14,7 +14,7 @@ class H2BootstrapMigrationTest {
                 .table("t_seatunnel_web_schema_history").locations("classpath:db/migration/h2").outOfOrder(true).load();
         flyway.migrate();
         flyway.validate();
-        assertEquals("1.0.63", flyway.info().current().getVersion().toString());
+        assertEquals("1.0.64", flyway.info().current().getVersion().toString());
         try (var connection = DriverManager.getConnection(url, "sa", "");
              var stmt = connection.createStatement()) {
             // Query real application columns and Quartz tables, not just SQL syntax.
@@ -34,6 +34,21 @@ class H2BootstrapMigrationTest {
             try (var rows = stmt.executeQuery("SELECT id FROM t_seatunnel_web_user WHERE user_name='admin'")) {
                 assertTrue(rows.next());
                 assertEquals(1, rows.getInt(1));
+            }
+            try (var rows = stmt.executeQuery("SELECT channel_type, enabled FROM t_seatunnel_web_alarm_channel WHERE id=1")) {
+                assertTrue(rows.next());
+                assertEquals("WEBHOOK", rows.getString("channel_type"));
+                assertEquals(1, rows.getInt("enabled"));
+            }
+            try (var rows = stmt.executeQuery("SELECT trigger_statuses, enabled FROM t_seatunnel_web_alarm_rule WHERE id=1")) {
+                assertTrue(rows.next());
+                assertEquals("FAILED", rows.getString("trigger_statuses"));
+                assertEquals(1, rows.getInt("enabled"));
+            }
+            try (var rows = stmt.executeQuery("SELECT rule_id, channel_id FROM t_seatunnel_web_alarm_rule_channel WHERE id=1")) {
+                assertTrue(rows.next());
+                assertEquals(1L, rows.getLong("rule_id"));
+                assertEquals(1L, rows.getLong("channel_id"));
             }
             try (var insert = connection.prepareStatement(
                     "INSERT INTO t_seatunnel_web_user (user_name, state) VALUES ('sso_generated', 1)",
@@ -76,7 +91,7 @@ class H2BootstrapMigrationTest {
         }
 
         var flyway = Flyway.configure().dataSource(url, "sa", "")
-                .locations("classpath:db/migration/h2").load();
+                .locations("classpath:db/migration/h2").target("1.0.63").load();
         assertEquals(1, flyway.migrate().migrationsExecuted);
         flyway.validate();
 

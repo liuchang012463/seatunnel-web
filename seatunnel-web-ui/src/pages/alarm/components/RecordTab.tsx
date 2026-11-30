@@ -119,6 +119,9 @@ const STATUS_STYLE_MAP: Record<
   UNKNOWABLE: {
     className: 'alarm-record-badge--neutral',
   },
+  TEST: {
+    className: 'alarm-record-badge--info',
+  },
 };
 
 const DEFAULT_STATUS_STYLE: Pick<DisplayStyle, 'className'> = {
@@ -268,9 +271,18 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
       }
     }, []);
 
+  const wasActiveRef = useRef(active);
   useEffect(() => {
-    if (active) void fetchChannelTypes();
-  }, [active, fetchChannelTypes]);
+    const becameActive = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (active) {
+      void fetchChannelTypes();
+      if (becameActive) {
+        // 切换回告警记录页签时重新拉取列表，及时呈现通道测试或任务失败触发的新记录
+        void fetchRecords(pageNo, pageSize, appliedFilters);
+      }
+    }
+  }, [active, appliedFilters, fetchChannelTypes, fetchRecords, pageNo, pageSize]);
 
   useEffect(() => {
     void fetchRecords(1, DEFAULT_PAGE_SIZE, { jobInstanceId: linkedInstanceId });
