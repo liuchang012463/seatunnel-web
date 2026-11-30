@@ -69,19 +69,20 @@ interface RealtimeTaskActionColumnProps {
 }
 
 const actionBaseClass =
-  "stream-link-task-action inline-flex h-8 min-w-[64px] items-center justify-center whitespace-nowrap border text-base font-medium transition-all duration-150";
+  "inline-flex h-8 min-w-[64px] items-center justify-center whitespace-nowrap border text-base font-medium transition-all duration-150";
 
+/* 动作按钮配色与批量/文件同步共用 SyncTaskList 的令牌类 */
 const actionButtonClass = `${actionBaseClass} gap-1.5 px-2.5`;
 
-const primaryActionClass = `${actionButtonClass} stream-link-task-action--primary`;
+const primaryActionClass = `${actionButtonClass} sync-action-btn is-primary`;
 
-const dangerActionClass = `${actionButtonClass} stream-link-task-action--danger`;
+const dangerActionClass = `${actionButtonClass} sync-action-btn is-danger`;
 
-const secondaryActionClass = `${actionButtonClass} stream-link-task-action--secondary`;
+const secondaryActionClass = `${actionButtonClass} sync-action-btn is-secondary`;
 
-const disabledActionClass = `${actionButtonClass} stream-link-task-action--disabled`;
+const disabledActionClass = `${actionButtonClass} sync-action-btn is-disabled`;
 
-const moreActionClass = `${actionBaseClass} gap-1 px-2 stream-link-task-action--more`;
+const moreActionClass = `${actionBaseClass} gap-1 px-2 sync-action-btn is-secondary`;
 
 const isReleaseOnline = (releaseState?: string | number) => {
   return releaseState === "ONLINE" || releaseState === 1;
@@ -352,27 +353,24 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
   );
 
   return (
-    <Space size={6} className="stream-link-row-actions whitespace-nowrap">
+    <Space size={8} className="sync-task-row-actions whitespace-nowrap">
       {primaryAction}
       {releaseAction}
-      {onView && (
-        <button
-          type="button"
-          className={hasInstance ? secondaryActionClass : disabledActionClass}
-          disabled={!hasInstance}
-          title={!hasInstance ? "暂无运行记录可监控" : undefined}
-          aria-label={`实时监控 ${record.jobName || ""}`}
-          onClick={(event) => { stopPropagation(event); onView(record); }}
-        >
-          <DashboardOutlined />
-          实时监控
-        </button>
-      )}
 
       <Dropdown
         trigger={["click"]}
         menu={{
           items: [
+            ...(onView
+              ? [
+                  {
+                    key: "monitor",
+                    icon: <DashboardOutlined />,
+                    label: hasInstance ? "实时监控" : "实时监控（暂无运行记录）",
+                    disabled: !hasInstance,
+                  },
+                ]
+              : []),
             {
               key: "view",
               icon: <EyeOutlined />,
@@ -437,6 +435,15 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
 
             if (info.key === "definition") {
               history.push(taskDefinitionPath("STREAMING", record.id, "stream-link-up"));
+              return;
+            }
+
+            if (info.key === "monitor") {
+              if (!hasInstance) {
+                message.warning("暂无运行记录可监控");
+                return;
+              }
+              onView?.(record);
               return;
             }
 

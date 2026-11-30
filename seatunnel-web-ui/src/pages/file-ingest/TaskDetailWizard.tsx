@@ -12,7 +12,7 @@ import IconRightArrow from '@/pages/batch-link-up/IconRightArrow';
 import BottomActionBar from '@/pages/batch-link-up/detail/components/BottomActionBar';
 import PageHeader from '@/pages/batch-link-up/detail/components/PageHeader';
 import ModeCard from '@/pages/batch-link-up/detail/components/ModeCard';
-import { STEP_THEME } from '@/pages/batch-link-up/detail/constants';
+import { buildDefaultJobName, STEP_THEME } from '@/pages/batch-link-up/detail/constants';
 import CommonClientLinkSection, {
   type ConnectivityStatus,
 } from '@/pages/common/components/CommonClientLinkSection';
@@ -116,6 +116,18 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
   const [targetTestStatus, setTargetTestStatus] = useState<ConnectivityStatus>('idle');
   const clientSectionRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // 与批量/实时同步一致：按当前来源/去向生成默认任务名，用户手动改名后不再覆盖。
+  const autoJobNameRef = useRef(buildDefaultJobName(config.defaultSource, config.defaultTarget));
+
+  const syncAutoJobName = (nextSource: any, nextTarget: any) => {
+    const nextName = buildDefaultJobName(nextSource, nextTarget);
+    const currentName = String(form.getFieldValue('jobName') || '').trim();
+    const previousAuto = autoJobNameRef.current;
+    if (!currentName || currentName === previousAuto) {
+      form.setFieldValue('jobName', nextName);
+      autoJobNameRef.current = nextName;
+    }
+  };
 
   const isSourceManaged = sourceManaged(sourceType);
   const sourceLabel = isSourceManaged ? '文件资源库' : '远端文件系统';
@@ -126,8 +138,10 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
     const key = fileTaskDraftKey(config.taskType, id);
     const cached = sessionStorage.getItem(key);
     if (!cached) {
-      setParams(defaultDetailDraft(config, id));
-      form.setFieldsValue({ mode: config.mode });
+      const defaultName = buildDefaultJobName(config.defaultSource, config.defaultTarget);
+      autoJobNameRef.current = defaultName;
+      setParams({ ...defaultDetailDraft(config, id), jobName: defaultName });
+      form.setFieldsValue({ jobName: defaultName, mode: config.mode });
       return;
     }
 
@@ -135,7 +149,10 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
       const data = JSON.parse(cached);
       const nextSourceType = data?.sourceType || config.defaultSource;
       const nextTargetType = data?.targetType || config.defaultTarget;
-      setParams({ ...defaultDetailDraft(config, id), ...data });
+      const defaultName = buildDefaultJobName(nextSourceType, nextTargetType);
+      const jobName = data?.jobName || defaultName;
+      autoJobNameRef.current = data?.jobName ? jobName : defaultName;
+      setParams({ ...defaultDetailDraft(config, id), ...data, jobName });
       setSourceType(nextSourceType);
       setTargetType(nextTargetType);
       setClientId(data?.clientId);
@@ -144,12 +161,15 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
       setSourceTestStatus(data?.sourceTestStatus === 'success' ? 'success' : 'idle');
       setTargetTestStatus(data?.targetTestStatus === 'success' ? 'success' : 'idle');
       form.setFieldsValue({
-        jobName: data?.jobName || '',
+        jobName,
         jobDesc: data?.jobDesc || '',
         mode: config.mode,
       });
     } catch {
-      setParams(defaultDetailDraft(config, id));
+      const defaultName = buildDefaultJobName(config.defaultSource, config.defaultTarget);
+      autoJobNameRef.current = defaultName;
+      setParams({ ...defaultDetailDraft(config, id), jobName: defaultName });
+      form.setFieldsValue({ jobName: defaultName, mode: config.mode });
     }
   }, [config, form, id, location.search]);
 
@@ -177,16 +197,19 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
     setSourceType(next);
     setSourceDataSourceId(undefined);
     setSourceTestStatus('idle');
+    syncAutoJobName(next, targetType);
   };
 
   const handleTargetChange = (value: string, option: any) => {
-    setTargetType({
+    const next = {
       dbType: value,
       connectorType: option?.connectorType,
       pluginName: option?.pluginName,
-    });
+    };
+    setTargetType(next);
     setTargetDataSourceId(undefined);
     setTargetTestStatus('idle');
+    syncAutoJobName(sourceType, next);
   };
 
   const canGoNextFromClient = (isSourceManaged || sourceTestStatus === 'success')

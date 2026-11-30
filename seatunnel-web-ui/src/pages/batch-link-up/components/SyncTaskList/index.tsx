@@ -288,7 +288,6 @@ const App: React.FC<Props> = ({
         <TaskNameCell
           name={record.jobName || "-"}
           id={record.id}
-          compactId={mode !== "FILE_SYNC"}
           onOpen={mode !== "FILE_SYNC" ? () => quickHistoryRef.current?.onOpen(true, record, () => {}) : undefined}
           onCopy={() => copyToClipboard(record.id)}
         />
@@ -308,9 +307,6 @@ const App: React.FC<Props> = ({
             status={record?.lastJobStatus}
             errorMessage={record?.lastErrorMessage}
           />
-          {mode !== "FILE_SYNC" && <span className="text-sm text-[var(--st-color-text-muted)]">
-            {record.releaseState === "ONLINE" || record.releaseState === 1 ? "已上线" : "未上线"}
-          </span>}
         </div>
       ),
     },

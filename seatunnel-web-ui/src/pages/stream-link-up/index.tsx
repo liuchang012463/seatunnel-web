@@ -1026,7 +1026,7 @@ const RealtimeSyncPage: React.FC = () => {
   return (
     <>
       <div className="task-list-page-shell">
-      <div className="stream-link-page sync-task-list">
+      <div className="batch-link-up-page stream-link-page sync-task-list">
         <div className="operate-bar task-search-wrap">
           <div className="left">
             <SearchToolbar

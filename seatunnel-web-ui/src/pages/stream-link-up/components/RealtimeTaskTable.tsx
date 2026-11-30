@@ -127,7 +127,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
       width: TASK_TABLE_COLUMN_WIDTHS.status,
       fixed: "left",
       render: (_content, record) => (
-        <div className="stream-link-status-cell">
+        <div className="sync-task-status-cell flex w-full justify-center">
           <TaskStatus
             status={record?.lastJobStatus}
             errorMessage={record?.lastErrorMessage}
@@ -196,7 +196,7 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
         defaultMessage: "操作",
       }),
       dataIndex: "",
-      width: TASK_TABLE_COLUMN_WIDTHS.realtimeAction,
+      width: TASK_TABLE_COLUMN_WIDTHS.action,
       fixed: "right",
       render: (_content, record) => (
         <RealtimeTaskActionColumn
@@ -246,7 +246,6 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
           'aria-label': '选择全部任务',
         }),
       }}
-      size="middle"
       scroll={{ x: getTaskTableScrollWidth(columns, true) }}
       className="task-table"
       locale={{ emptyText }}

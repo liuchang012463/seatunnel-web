@@ -65,6 +65,7 @@ const enterFileIngestWizard = async (
       mode: 'GUIDE_SINGLE',
       sourceType: {
         ...FILE_RESOURCE_SOURCE,
+        ...(datapackCsvImport ? { datapackCsvImport: true } : {}),
         ...(fileFormatType
           ? {
               fileFormatType,

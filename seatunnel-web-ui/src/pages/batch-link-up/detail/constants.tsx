@@ -48,6 +48,19 @@ export const getFriendlyDbName = (item: any) => {
   if (!item) return "数据源";
   const dbType = String(item?.dbType || "").toUpperCase();
   if (dbType === "WEB_UPLOAD") return "本地文件";
+  if (dbType === "FILE_RESOURCE") {
+    if (item?.datapackCsvImport || item?.datapack) return "离线数据包";
+    const fmt = String(item?.fileFormatType || "").trim().toLowerCase();
+    const formatNames: Record<string, string> = {
+      excel: "Excel",
+      csv: "CSV",
+      json: "JSON",
+      text: "TXT",
+      duckdb: "DuckDB",
+      sqlite: "SQLite",
+    };
+    return formatNames[fmt] || "文件资源库";
+  }
   const registryLabel = DATA_SOURCE_REGISTRY.find(
     (entry) => entry.dbType === dbType,
   )?.label;

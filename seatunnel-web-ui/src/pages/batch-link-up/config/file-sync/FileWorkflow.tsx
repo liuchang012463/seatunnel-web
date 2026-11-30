@@ -2,7 +2,7 @@ import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedC
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { App, Button, Popover, Space, Tooltip } from 'antd';
-import { Blocks, Eye, FolderSync } from 'lucide-react';
+import { Eye, FolderSync } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -789,32 +789,7 @@ export default function FileWorkflow({
                 </div>
 
                 <div className="file-workflow-editor-page__canvas-body min-h-0 flex-1 overflow-hidden bg-white p-[18px] [background:radial-gradient(circle_at_top_left,rgba(78,116,248,0.04),transparent_22%),#ffffff]">
-                  <div className="file-workflow-editor-page__canvas-layout grid h-full min-w-0 grid-cols-[minmax(150px,18%)_minmax(0,1fr)] gap-4">
-                    <div className="min-w-0 overflow-auto border-r border-slate-100 pr-4">
-                      <div className="flex h-full flex-col gap-3 p-1">
-                        <div className="px-0.5 pb-2 pt-1 text-[14px] font-semibold text-slate-700">
-                          节点组件
-                        </div>
-
-                        <div className="flex select-none items-start gap-3 rounded-[14px] border border-dashed border-slate-200 bg-slate-50/60 p-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-sky-50 to-sky-100 text-sky-600">
-                            <Blocks size={16} />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-[14px] font-semibold leading-[1.2] text-slate-900">
-                              {isFileTransfer ? '文件同步' : '离线文件导入'}
-                            </div>
-                            <div className="mt-1 text-[14px] leading-[1.4] text-slate-500">
-                              {isFileTransfer
-                                ? '文件同步任务为固定的来源与去向，负责搬运文件本身，不解析文件内容。'
-                                : '离线文件导入任务为固定的来源与去向，支持文件解析、字段映射与目标入库。'}
-                              点击画布节点配置湖文件或远程来源，不支持插入转换节点。
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
+                  <div className="file-workflow-editor-page__canvas-layout grid h-full min-w-0 grid-cols-1">
                     <div className="file-workflow-editor-page__canvas min-w-0 overflow-hidden rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-[14px] text-slate-400">
                         <FileSyncCanvas
                           nodes={graph.nodes}
