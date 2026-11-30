@@ -17,6 +17,22 @@ type Summary = {
   totalBytesUnit: string;
 };
 
+let mockSearch = '';
+const mockListeners = new Set<() => void>();
+jest.mock('@umijs/max', () => ({
+  useLocation: () => ({
+    pathname: '/metrics',
+    search: require('react').useSyncExternalStore(
+      (update: () => void) => { mockListeners.add(update); return () => mockListeners.delete(update); },
+      () => mockSearch,
+    ),
+  }),
+  history: { replace: ({ search }: { search: string }) => {
+    mockSearch = search;
+    mockListeners.forEach((update) => update());
+  } },
+}));
+
 jest.mock('./api', () => ({
   fetchChartData: jest.fn(),
   fetchSummaryData: jest.fn(),
@@ -95,7 +111,16 @@ const chartData = {
 };
 
 describe('metrics request ordering', () => {
-  beforeEach(() => jest.resetAllMocks());
+  beforeEach(() => { mockSearch = ''; jest.resetAllMocks(); });
+
+  it('requests the linked range and task type on the first render', async () => {
+    mockSearch = '?timeRange=D7&taskType=STREAM';
+    jest.mocked(fetchSummaryData).mockResolvedValue(summary(1));
+    jest.mocked(fetchChartData).mockResolvedValue(chartData);
+    render(React.createElement(App));
+    await waitFor(() => expect(fetchSummaryData).toHaveBeenNthCalledWith(1, 'D7', 'STREAM'));
+    expect(fetchChartData).toHaveBeenNthCalledWith(1, 'D7', 'STREAM');
+  });
 
   it('keeps the latest task type and time range when older requests finish later', async () => {
     const summaryRequests: Array<ReturnType<typeof deferred<Summary>>> = [];

@@ -1,3 +1,4 @@
+import { history, useLocation } from "@umijs/max";
 import { ReloadOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Select, Spin } from "antd";
 import { motion } from "framer-motion";
@@ -92,9 +93,21 @@ function useMetricsPanel<T>(load: () => Promise<T>) {
   return { result, reload };
 }
 
+const timeRanges: TimeRange[] = ["H1", "H6", "H12", "H24", "D7", "D30"];
+
 const App: React.FC = () => {
-  const [taskType, setTaskType] = useState<TaskFilter>("BATCH");
-  const [timeRange, setTimeRange] = useState<TimeRange>("D30");
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const inputType = params.get("taskType");
+  const inputRange = params.get("timeRange");
+  // Initialize from the URL during render so the first request already uses the drill-down scope.
+  const taskType: TaskFilter = taskTypeOptions.find(({ value }) => value === inputType)?.value ?? "BATCH";
+  const timeRange: TimeRange = timeRanges.find((value) => value === inputRange) ?? "D30";
+  const setScope = (nextRange: TimeRange, nextType: TaskFilter) => {
+    params.set("timeRange", nextRange);
+    params.set("taskType", nextType);
+    history.replace({ ...location, search: `?${params}` });
+  };
   const loadSummary = useCallback(async () => taskType === "ALL"
     ? combineSummaries(await Promise.all(taskTypes.map((type) => fetchSummaryData(timeRange, type))))
     : fetchSummaryData(timeRange, taskType), [timeRange, taskType]);
@@ -283,14 +296,14 @@ const App: React.FC = () => {
               >
                 <Select
                   value={taskType}
-                  onChange={setTaskType}
+                  onChange={(value) => setScope(timeRange, value)}
                   aria-label="任务类型"
                   style={{ width: 180 }}
                   options={taskTypeOptions}
                 />
                 <Select
                   value={timeRange}
-                  onChange={(value) => setTimeRange(value)}
+                  onChange={(value) => setScope(value, taskType)}
                   aria-label="统计时间范围"
                   style={{ width: 140 }}
                   options={[

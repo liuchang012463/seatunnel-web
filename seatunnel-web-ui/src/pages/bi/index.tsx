@@ -229,6 +229,9 @@ const IngestionSituationPage: React.FC = () => {
   const [activeSourceTab, setActiveSourceTab] = useState<'overview' | 'breakdown'>('overview');
   const [activeSourceVariant, setActiveSourceVariant] = useState('');
   const inventoryRequestId = useRef(0);
+  const metricsPath = withLayoutPrefix(`/metrics?${new URLSearchParams({
+    timeRange, taskType: selectedTaskType ?? 'ALL',
+  })}`);
   const loading = summaryLoading || trend.status === 'loading' || inventoryLoading;
 
   const loadInventory = useCallback(async () => {
@@ -478,7 +481,7 @@ const IngestionSituationPage: React.FC = () => {
       <div className="ambient ambient-two" />
 
       <header className="dashboard-toolbar">
-        <Link className="dashboard-exit" to={withLayoutPrefix('/metrics')}>
+        <Link className="dashboard-exit" to={metricsPath}>
           <ArrowLeft size={15} /> 运行效率分析
         </Link>
         <div className="range-tabs" role="group" aria-label="全局统计时间范围">
@@ -977,7 +980,7 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel inspect-panel">
             <div className="panel-heading compact">
               <h2>任务执行统计</h2>
-              <Link className="inspect-link" to={withLayoutPrefix('/metrics')}>运行效率分析 <ArrowRight size={14} /></Link>
+              <Link className="inspect-link" to={metricsPath}>运行效率分析 <ArrowRight size={14} /></Link>
             </div>
             <div className="inspect-body">
               <div className="inspect-summary">
@@ -1051,7 +1054,6 @@ const IngestionSituationPage: React.FC = () => {
               })}
               {visibleMetrics.length === 0 && <div className="live-empty">{taskMetrics ? '当前筛选没有任务' : summaryFailed ? '任务汇总暂不可用' : '等待任务指标'}</div>}
             </div>
-            <div className="list-scroll-hint"><span />点击任务类型可筛选大屏指标</div>
           </section>
 
           <section className="panel report-panel">
@@ -1061,6 +1063,8 @@ const IngestionSituationPage: React.FC = () => {
             <div className="report-body">
               <div
                 className="report-ring"
+                role="img"
+                aria-label="表探查覆盖率"
                 style={{
                   background:
                     'conic-gradient(var(--green) 0 ' +
@@ -1072,7 +1076,6 @@ const IngestionSituationPage: React.FC = () => {
               >
                 <div>
                   <b>{profileCoverage ? numberFormat.format(profileCoverage.tableCoveragePercent) : '—'}<em>{profileCoverage ? '%' : ''}</em></b>
-                  <span>表探查覆盖</span>
                 </div>
               </div>
               <div className="report-kpis">

@@ -639,8 +639,6 @@
 .bi-dashboard .live-task-rate { color: var(--text-main); font: 400 16px var(--font-num); white-space: nowrap; }
 .bi-dashboard .live-task-state { font: 400 14px var(--font-num); white-space: nowrap; }
 .bi-dashboard .live-task-state.green { color: var(--green); }.bi-dashboard .live-task-state.amber { color: var(--amber); }.bi-dashboard .live-task-state.red { color: var(--red); }.bi-dashboard .live-task-state.muted { color: var(--text); }
-.bi-dashboard .list-scroll-hint { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: auto; padding: 2px 0 4px; color: var(--muted); font-size: 14px; }
-.bi-dashboard .list-scroll-hint span { display: block; width: 25px; height: 2px; background: linear-gradient(90deg, transparent, var(--text-main), transparent); }
 
 /* 右侧数据资源探查 */
 /* 底部探查：上方圆环区吃掉面板空余高度，避免底部大块空白 */
@@ -670,7 +668,6 @@
 .bi-dashboard .report-ring > div { position: absolute; display: grid; place-items: center; text-align: center; }
 .bi-dashboard .report-ring b { color: var(--text); font: 400 26px/1 var(--font-num); }
 .bi-dashboard .report-ring b em { font: 400 14px var(--font-cn); font-style: normal; }
-.bi-dashboard .report-ring span { margin-top: 3px; color: var(--text-sub); font-size: 14px; line-height: 1.2; }
 .bi-dashboard .report-kpis { display: grid; gap: 10px; }
 .bi-dashboard .report-kpis div { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; justify-content: space-between; padding-bottom: 4px; border-bottom: 1px solid rgba(43, 76, 114, 0.22); }
 .bi-dashboard .report-kpis span { color: var(--text-sub); font-size: 14px; }
@@ -833,4 +830,54 @@
   .bi-dashboard .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Reserve separate space for the axes and let only the list bodies scroll. */
+.bi-dashboard .metric-card { container-type: inline-size; }
+.bi-dashboard .metric-value {
+  font-size: clamp(14px, calc((100cqi - 20px) / var(--value-width, 1)), 34px);
+  line-height: 1.08;
+}
+.bi-dashboard .panel-foot { flex-wrap: wrap; gap: 2px 8px; }
+.bi-dashboard .panel-foot > span { white-space: nowrap; }
+.bi-dashboard .source-overview,
+.bi-dashboard .live-task-list { scrollbar-gutter: stable; }
+.bi-dashboard .source-overview { padding-bottom: 6px; }
+.bi-dashboard .trend-chart-wrap {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 6px;
+  margin: 3px 10px 8px;
+  padding: 0;
+}
+.bi-dashboard .trend-chart { grid-area: 1 / 2; min-height: 0; }
+.bi-dashboard .chart-y-labels {
+  grid-area: 1 / 1;
+  align-self: center;
+  position: static;
+  height: 81%;
+  line-height: 1;
+  align-items: flex-end;
+  white-space: nowrap;
+}
+.bi-dashboard .chart-x-labels { grid-area: 2 / 2; position: static; padding-top: 2px; }
+.bi-dashboard .chart-x-labels > span { flex-shrink: 0; }
+.bi-dashboard .report-ring::before { width: 70px; height: 70px; }
+.bi-dashboard .report-ring b { font-size: 23px; }
+
+@media (max-width: 1600px) {
+  .bi-dashboard .source-total-row { min-height: 46px; }
+  .bi-dashboard .source-grid { gap: 4px; padding-top: 5px; }
+  .bi-dashboard .source-tile { min-height: 41px; padding-block: 2px; }
+  .bi-dashboard .tile-icon { width: 20px; height: 20px; }
+  .bi-dashboard .tile-count { font-size: 20px; }
+  .bi-dashboard .panel-foot { padding-inline: 8px; }
+  .bi-dashboard .source-node { grid-template-rows: auto auto; padding-block: 5px; }
+  .bi-dashboard .source-node .node-copy small { display: none; }
+  .bi-dashboard .trend-toolbar { padding-top: 5px; }
+  .bi-dashboard .trend-toolbar strong { font-size: 27px; }
+  .bi-dashboard .trend-legend { padding-top: 3px; gap: 8px; }
+  .bi-dashboard .chart-x-labels > span:nth-child(even):not(:last-child) { display: none; }
+  .bi-dashboard .live-task { min-height: 25px; }
 }

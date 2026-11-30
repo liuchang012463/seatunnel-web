@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import AnimatedMetric from './AnimatedMetric';
 
 interface Metric { label: string; value: string; unit?: string; tone: string }
@@ -9,7 +10,7 @@ export default function MetricsGrid({ metrics }: { metrics: Metric[] }) {
       {metrics.map((metric) => (
         <article key={metric.label} className={'metric-card ' + metric.tone}>
           <span className="metric-name">{metric.label}</span>
-          <span className="metric-value">
+          <span className="metric-value" style={{ '--value-width': Math.max(1, metric.value.length * 0.62) } as CSSProperties}>
             <AnimatedMetric value={metric.value} />
             {metric.unit ? <small>{metric.unit}</small> : null}
           </span>
