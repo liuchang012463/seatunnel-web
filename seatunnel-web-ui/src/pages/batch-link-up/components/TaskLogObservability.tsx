@@ -9,8 +9,9 @@ import {
   RobotOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Button, Empty, Input, Spin, Tag, Tooltip, message } from "antd";
+import { Button, Collapse, Empty, Input, Spin, Tag, Tooltip, message } from "antd";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "./TaskLogObservability.less";
 
 import {
   jobLogApi,
@@ -722,102 +723,201 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
     </section>
   );
 
-  const renderDiagnosisPanel = () => (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 via-white to-cyan-50/60 px-5 py-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-100 text-cyan-700">
-            <RobotOutlined className="text-lg" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800">
-              <span>智能排错</span>
-              <Tag color={canDiagnose ? "gold" : "default"} className="!mr-0">{canDiagnose ? "失败实例可分析" : "暂不可用"}</Tag>
+  const renderDiagnosisPanel = () => {
+    const hasStreamActivity = Boolean(diagnosisLoading || diagnosisStatus || diagnosisOutput);
+    const evidenceList = diagnosisResult?.evidence || [];
+    const actionList = diagnosisResult?.recommendedActions || [];
+    const uncertainties = diagnosisResult?.uncertainties || [];
+
+    return (
+      <section className="st-diagnosis-panel">
+        <div className="st-diagnosis-header">
+          <div className="st-diagnosis-header__title-row">
+            <div className="st-diagnosis-header__icon">
+              <RobotOutlined />
             </div>
-            <div className="mt-1 text-sm text-slate-400">基于当前实例日志、执行流程和脱敏运行配置生成定位结论。</div>
+            <div className="min-w-0">
+              <div className="st-diagnosis-header__title">
+                <span>智能排错</span>
+                <Tag color={diagnosisResult ? "cyan" : canDiagnose ? "gold" : "default"} className="!mr-0 text-[14px]">
+                  {diagnosisLoading
+                    ? "定位分析中"
+                    : diagnosisResult
+                      ? "已完成定位"
+                      : canDiagnose
+                        ? "失败实例可分析"
+                        : "暂不可用"}
+                </Tag>
+              </div>
+              <div className="st-diagnosis-header__subtitle">
+                基于当前实例日志、执行流程和脱敏运行配置生成结构化定位结论。
+              </div>
+            </div>
           </div>
+          <Tooltip title={canDiagnose ? undefined : diagnosisDisabledReason}>
+            <span>
+              <Button
+                type="primary"
+                icon={diagnosisResult ? <ReloadOutlined /> : <RobotOutlined />}
+                disabled={!canDiagnose || diagnosisLoading}
+                loading={diagnosisLoading}
+                onClick={() => void startDiagnosis()}
+              >
+                {diagnosisLoading ? "定位中..." : diagnosisResult ? "重新定位" : "开始故障定位"}
+              </Button>
+            </span>
+          </Tooltip>
         </div>
-        <Tooltip title={canDiagnose ? "分析当前失败实例" : diagnosisDisabledReason}>
-          <span>
-            <Button type="primary" disabled={!canDiagnose || diagnosisLoading} loading={diagnosisLoading} onClick={() => void startDiagnosis()}>
-              {diagnosisLoading ? "定位中..." : diagnosisResult ? "重新定位" : "开始故障定位"}
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
 
-      <div className="space-y-4 p-5">
-        {!canDiagnose ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-5 text-slate-500">{diagnosisDisabledReason}</div>
-        ) : null}
+        <div className="st-diagnosis-body">
+          {!canDiagnose ? (
+            <div className="st-diagnosis-notice">{diagnosisDisabledReason}</div>
+          ) : null}
 
-        {(diagnosisLoading || diagnosisStatus || diagnosisOutput) ? (
-          <div className="rounded-2xl border border-cyan-200 bg-slate-950 p-4 text-sm leading-6 text-slate-100 shadow-inner">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-cyan-200">
-                {diagnosisLoading ? <LoadingOutlined className="text-cyan-300" /> : <CheckCircleOutlined className="text-emerald-300" />}
-                <span>{diagnosisStatus || (diagnosisLoading ? "正在接收模型输出..." : "故障定位完成")}</span>
+          {!hasStreamActivity && !diagnosisResult ? (
+            <div className="st-diagnosis-empty">
+              <RobotOutlined className="st-diagnosis-empty__icon" />
+              <div className="st-diagnosis-empty__title">尚未开始故障定位</div>
+              <div className="st-diagnosis-empty__desc">
+                点击“开始故障定位”后将自动分析失败日志并输出根因、证据与修复建议。
               </div>
-              <span className="rounded-full border border-slate-700 px-2 py-0.5 text-[14px] text-slate-400">
-                {diagnosisLoading ? `流式生成中 · ${diagnosisChunkCount} 段` : `已接收 ${diagnosisChunkCount} 段`}
-              </span>
+              {canDiagnose ? (
+                <Button type="primary" icon={<RobotOutlined />} className="mt-2" onClick={() => void startDiagnosis()}>
+                  开始故障定位
+                </Button>
+              ) : null}
             </div>
-            <div className="mb-2 flex items-center justify-between text-sm font-semibold text-slate-300">
-              <span>模型实时输出</span>
-              <span className="font-normal text-slate-500">SSE 增量事件 · {diagnosisChunkCount} 段</span>
-            </div>
-            <div aria-live="polite" className="min-h-[180px] max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4 text-[14px] leading-6 text-slate-100">
-              {diagnosisOutput || <span className="text-slate-500">正在读取日志并生成诊断，请稍候...</span>}
-              {diagnosisLoading ? <span className="ml-1 inline-block animate-pulse text-cyan-300">▍</span> : null}
-            </div>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-8 text-center">
-            <RobotOutlined className="text-2xl text-slate-300" />
-            <div className="mt-2 text-sm font-medium text-slate-600">尚未开始故障定位</div>
-            <div className="mt-1 text-sm text-slate-400">点击右上角按钮后，模型输出会在本区域流式展示。</div>
-          </div>
-        )}
+          ) : null}
 
-      {diagnosisResult ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
-            <Tag color="purple">归因：{diagnosisResult.faultTypeLabel || diagnosisResult.faultType}</Tag>
-            <Tag color="blue">类型：{diagnosisResult.faultType}</Tag>
-            <Tag>置信度 {Math.round((diagnosisResult.confidence || 0) * 100)}%</Tag>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                <ExclamationCircleOutlined />
+          {hasStreamActivity && (diagnosisLoading || !diagnosisResult) ? (
+            <div className="st-diagnosis-stream">
+              <div className="st-diagnosis-stream__bar">
+                <div className="st-diagnosis-stream__status">
+                  {diagnosisLoading ? (
+                    <LoadingOutlined className="text-[var(--st-color-accent)]" />
+                  ) : (
+                    <CheckCircleOutlined className="text-emerald-400" />
+                  )}
+                  <span>{diagnosisStatus || (diagnosisLoading ? "正在接收模型输出..." : "模型实时输出完成")}</span>
+                </div>
+                <span className="st-diagnosis-stream__meta">
+                  模型实时输出 · SSE 增量事件 · {diagnosisChunkCount} 段
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-slate-700">错误原因</div>
-                <div className="mt-3 max-h-48 overflow-auto rounded-xl border border-slate-200 bg-white px-4 py-3 whitespace-pre-wrap break-words text-[14px] font-medium leading-7 text-slate-700">
+              <div aria-live="polite" className="st-diagnosis-stream__viewport">
+                {diagnosisOutput || "正在读取日志并生成诊断，请稍候..."}
+                {diagnosisLoading ? <span className="ml-1 inline-block animate-pulse text-[var(--st-color-accent)]">▍</span> : null}
+              </div>
+            </div>
+          ) : null}
+
+          {diagnosisResult ? (
+            <div className="flex flex-col gap-4">
+              <div className="st-diagnosis-meta-bar">
+                <Tag color="purple" className="!mr-0 text-[14px]">
+                  归因：{diagnosisResult.faultTypeLabel || diagnosisResult.faultType}
+                </Tag>
+                <Tag color="blue" className="!mr-0 text-[14px]">
+                  类型：{diagnosisResult.faultType}
+                </Tag>
+                <Tag color="cyan" className="!mr-0 text-[14px]">
+                  置信度 {Math.round((diagnosisResult.confidence || 0) * 100)}%
+                </Tag>
+                <span className="st-diagnosis-stage-pill">
+                  <span className="st-diagnosis-stage-pill__label">影响阶段：</span>
+                  <span>{diagnosisResult.affectedStage || "未明确"}</span>
+                </span>
+              </div>
+
+              <div className="st-diagnosis-cause">
+                <div className="st-diagnosis-cause__header">
+                  <div className="st-diagnosis-cause__badge">
+                    <ExclamationCircleOutlined />
+                  </div>
+                  <div className="st-diagnosis-cause__title">错误原因</div>
+                </div>
+                <div className="st-diagnosis-cause__text">
                   {diagnosisResult.rootCause || "暂无明确原因"}
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-                  <span className="rounded-full border border-slate-200 bg-white px-2 py-1 text-slate-500">影响阶段</span>
-                  <span className="text-slate-600">{diagnosisResult.affectedStage || "未明确"}</span>
+              </div>
+
+              <div className="st-diagnosis-grid">
+                <div className="st-diagnosis-card">
+                  <div className="st-diagnosis-card__header">
+                    <span className="st-diagnosis-card__title">证据</span>
+                    <span className="st-diagnosis-card__count">{evidenceList.length} 项</span>
+                  </div>
+                  {evidenceList.length > 0 ? (
+                    <div className="st-diagnosis-list">
+                      {evidenceList.map((item, index) => (
+                        <div key={index} className="st-diagnosis-evidence-item">
+                          <span className="st-diagnosis-evidence-item__dot" />
+                          <span className="min-w-0 flex-1">{item}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-[var(--st-color-text-muted)]">暂无补充证据</div>
+                  )}
+                </div>
+
+                <div className="st-diagnosis-card">
+                  <div className="st-diagnosis-card__header">
+                    <span className="st-diagnosis-card__title">建议动作</span>
+                    <span className="st-diagnosis-card__count">{actionList.length} 项</span>
+                  </div>
+                  {actionList.length > 0 ? (
+                    <div className="st-diagnosis-list">
+                      {actionList.map((item, index) => (
+                        <div key={index} className="st-diagnosis-action-item">
+                          <span className="st-diagnosis-action-item__index">{index + 1}</span>
+                          <span className="min-w-0 flex-1">{String(item).replace(/^\d+\.\s*/, "")}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-sm text-[var(--st-color-text-muted)]">暂无建议动作</div>
+                  )}
                 </div>
               </div>
+
+              {uncertainties.length > 0 ? (
+                <div className="st-diagnosis-uncertainties">
+                  <div className="st-diagnosis-uncertainties__title">待进一步确认</div>
+                  <div className="st-diagnosis-list">
+                    {uncertainties.map((item, index) => (
+                      <div key={index} className="st-diagnosis-evidence-item">
+                        <span className="st-diagnosis-evidence-item__dot" />
+                        <span className="min-w-0 flex-1">{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {!diagnosisLoading && (diagnosisOutput || diagnosisStatus) ? (
+                <Collapse
+                  ghost
+                  className="st-diagnosis-raw-collapse"
+                  items={[
+                    {
+                      key: "raw-stream",
+                      label: `模型原始输出（SSE 增量事件 · ${diagnosisChunkCount} 段）`,
+                      children: (
+                        <div className="st-diagnosis-stream__viewport">
+                          {diagnosisOutput || diagnosisStatus}
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              ) : null}
             </div>
-          </div>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div className="mb-2 text-sm font-semibold text-slate-700">证据</div>
-              <div className="max-h-48 space-y-1 overflow-auto text-sm leading-5 text-slate-600">{(diagnosisResult.evidence || []).map((item, index) => <div key={index}>{item}</div>)}</div>
-            </div>
-            <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div className="mb-2 text-sm font-semibold text-slate-700">建议动作</div>
-              <div className="space-y-1 text-sm leading-5 text-slate-600">{(diagnosisResult.recommendedActions || []).map((item, index) => <div key={index}>{index + 1}. {item}</div>)}</div>
-            </div>
-          </div>
+          ) : null}
         </div>
-      ) : null}
-      </div>
-    </section>
-  );
+      </section>
+    );
+  };
 
   const content =
     view === "logs"
