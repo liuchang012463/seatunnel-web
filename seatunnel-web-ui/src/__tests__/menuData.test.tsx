@@ -16,8 +16,8 @@ describe('application navigation menu', () => {
       ['引接态势', [['态势大屏', '/bi'], ['运行效率分析', '/metrics']]],
       ['数据源管理', '/data-source'],
       ['数据探查', [
-        ['探查总览与任务', '/data-exploration/overview'],
-        ['探查结果展示', '/data-exploration/results'],
+        ['探查任务', '/data-exploration/overview'],
+        ['探查结果', '/data-exploration/results'],
       ]],
       ['数据引接', [
         ['在线数据引接', '/sync/online-ingestion'],

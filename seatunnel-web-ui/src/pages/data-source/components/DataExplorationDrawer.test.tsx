@@ -49,18 +49,21 @@ it('opens column definitions first and keeps wide sample fields readable', async
   const { container } = render(React.createElement(DataExplorationDrawer, {
     inline: true, open: true, dataSourceId: '42', onClose: () => {},
   }));
-  // 表名一次点击打开详情，关系图仍可从独立页签进入。
+  // 默认进入关系总览（ER 图），无外层的「表关系（ER 图）」页签；单击表名直接进入表详情。
   await waitFor(() => expect(service.fetchDataExplorationTables).toHaveBeenCalled());
+  const erButton = await screen.findByRole('button', { name: /关系总览/ });
+  expect(erButton.classList.contains('is-active')).toBe(true);
+  expect(screen.queryByRole('tab', { name: '表关系（ER 图）' })).toBeNull();
   const orders = await screen.findByRole('button', { name: /orders/ });
   fireEvent.click(orders);
   expect(orders.classList.contains('is-selected')).toBe(true);
   const columnsTab = await screen.findByRole('tab', { name: '字段结构' });
   expect(columnsTab.getAttribute('aria-selected')).toBe('true');
   expect(service.previewDataExplorationTable).not.toHaveBeenCalled();
-  const er = screen.getByRole('tab', { name: '表关系（ER 图）' });
-  fireEvent.click(er);
-  expect(er.getAttribute('aria-selected')).toBe('true');
-  fireEvent.click(screen.getByRole('tab', { name: '表详情' }));
+  fireEvent.click(erButton);
+  expect(erButton.classList.contains('is-active')).toBe(true);
+  fireEvent.click(orders);
+  await waitFor(() => expect(screen.getByRole('tab', { name: '字段结构' }).getAttribute('aria-selected')).toBe('true'));
 
   fireEvent.click(screen.getByRole('tab', { name: '数据样本' }));
   expect(await screen.findByText('the last field value')).toBeTruthy();

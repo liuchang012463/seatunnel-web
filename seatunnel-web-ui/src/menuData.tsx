@@ -54,8 +54,8 @@ export const menuData: MenuDataItem[] = [
     name: '数据探查',
     icon: <SearchOutlined />,
     children: [
-      { path: '/data-exploration/overview', name: '探查总览与任务', icon: <BarChartOutlined /> },
-      { path: '/data-exploration/results', name: '探查结果展示', icon: <TableOutlined /> },
+      { path: '/data-exploration/overview', name: '探查任务', icon: <BarChartOutlined /> },
+      { path: '/data-exploration/results', name: '探查结果', icon: <TableOutlined /> },
     ],
   },
   {

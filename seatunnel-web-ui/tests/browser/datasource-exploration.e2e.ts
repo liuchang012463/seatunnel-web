@@ -88,7 +88,8 @@ test('探查旧地址跳转、总览同步刷新、紧凑操作和结果统计�
     await expect(page.getByText('全部类型', { exact: true })).toBeVisible();
     await expect(page.getByText('消息样例', { exact: true })).toBeVisible();
     await expect(page.getByText('PostgreSQL', { exact: true })).toBeVisible();
-    const metrics = page.locator('.exploration-inventory-strip');
+    const metrics = page.locator('.overview-assets-panel');
+    await expect(metrics.getByText('源数据规模', { exact: true })).toBeVisible();
     await expect(metrics.getByText('23', { exact: true })).toBeVisible();
     const [pages, summaries] = requests();
     await page.getByRole('button', { name: '刷新', exact: true }).click();
@@ -97,7 +98,7 @@ test('探查旧地址跳转、总览同步刷新、紧凑操作和结果统计�
     const more = page.getByRole('button', { name: '更多探查操作 关系型样例' });
     await expect(more).toBeInViewport({ ratio: 1 });
     await more.click();
-    for (const name of ['样例采集', '指标统计', '运行记录']) {
+    for (const name of ['重新扫描', '样例采集', '指标统计', '运行记录']) {
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     }
     await page.keyboard.press('Escape');
@@ -142,13 +143,15 @@ test('单击表名打开详情，表关系并列，补全可转入后台且继�
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/data-exploration/results?dataSourceId=11&dbType=POSTGRE_SQL');
   const workspace = page.locator('.exploration-drawer--inline');
+  await expect(workspace.locator('.exploration-drawer__er-link')).toHaveClass(/is-active/);
+  await expect(workspace.getByRole('tab', { name: '表关系（ER 图）' })).toHaveCount(0);
   await workspace.getByRole('button', { name: /orders/ }).click();
   await expect(workspace.getByRole('tab', { name: '字段结构' })).toHaveAttribute('aria-selected', 'true');
   await expect(workspace.getByRole('tab', { name: '数据样本' })).toBeVisible();
   await expect(workspace.getByRole('tab', { name: '探查指标' })).toBeVisible();
-  await workspace.getByRole('tab', { name: '表关系（ER 图）' }).click();
-  await expect(workspace.getByRole('tab', { name: '表关系（ER 图）' })).toHaveAttribute('aria-selected', 'true');
-  await workspace.getByRole('tab', { name: '表详情' }).click();
+  await workspace.locator('.exploration-drawer__er-link').click();
+  await expect(workspace.locator('.exploration-drawer__er-link')).toHaveClass(/is-active/);
+  await workspace.getByRole('button', { name: /orders/ }).click();
   const polling = page.waitForRequest('**/api/v1/data-exploration/tables/orders/metadata-completion/jobs/completion-fixture?*');
   await workspace.getByRole('button', { name: /补全元数据/ }).click();
   const dialog = page.getByRole('dialog', { name: '元数据补全' });
@@ -229,7 +232,7 @@ test('历史数据包保留 PostgreSQL 去向并可查询和切换 Schema', asyn
   await page.route('**/api/v1/data-source/catalog/tables/941?*', (route) =>
     route.fulfill({ json: { code: 0, data: [{ value: 'orders', label: 'orders' }] } }));
   await page.goto('/sync/file-ingest/import/config/940002');
-  await expect(page.getByRole('region', { name: '去向配置' })).toBeVisible();
+  await page.locator('.react-flow__node[data-id="sink"]').click();
   const schema = page.getByRole('combobox', { name: /^Schema/ });
   await expect(schema).toBeEnabled();
   await expect(page.locator('.ant-select-selection-item').getByText('历史 PG 去向', { exact: true })).toBeVisible();

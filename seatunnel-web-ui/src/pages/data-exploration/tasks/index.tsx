@@ -1,11 +1,13 @@
 import {
   ApartmentOutlined,
   ClockCircleOutlined,
+  DatabaseOutlined,
   ExperimentOutlined,
+  MoreOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
-  MoreOutlined,
   SearchOutlined,
+  TableOutlined,
 } from '@ant-design/icons';
 import { history, useLocation } from '@umijs/max';
 import {
@@ -19,6 +21,7 @@ import {
   Select,
   Space,
   Spin,
+  Statistic,
   Table,
   Tag,
   message,
@@ -810,7 +813,7 @@ const DataExplorationTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: 242,
+      width: 156,
       fixed: 'right',
       render: (_, record) => {
         const scanAction = scanActionState(record);
@@ -833,18 +836,21 @@ const DataExplorationTasksPage: React.FC = () => {
             >
               查看结果
             </Button>
-            <Button
-              type="link"
-              disabled={scanAction.disabled || scanPending}
-              title={scanPending ? '元数据扫描正在执行' : scanAction.title}
-              onClick={() => void triggerScan(record)}
-            >
-              {scanPending ? '扫描中' : scanAction.label}
-            </Button>
             <Dropdown
               trigger={['click']}
               menu={{
                 items: [
+                  {
+                    key: 'scan',
+                    icon: <ReloadOutlined />,
+                    label: (
+                      <span title={scanPending ? '元数据扫描正在执行' : scanAction.title}>
+                        {scanPending ? '扫描中' : scanAction.label}
+                      </span>
+                    ),
+                    disabled: scanAction.disabled || scanPending,
+                    onClick: () => void triggerScan(record),
+                  },
                   ...(record.sampleDataSupported ? [{
                     key: 'sample',
                     icon: <ExperimentOutlined />,
@@ -873,22 +879,12 @@ const DataExplorationTasksPage: React.FC = () => {
     },
   ], [load, location.pathname, location.search, scanningIds, trackingSamples]);
 
+  const tableCoveragePercent = summary && summary.tableCount > 0
+    ? Math.min(100, (summary.profiledTableCount / summary.tableCount) * 100)
+    : 0;
+
   return (
     <div className="data-exploration-page data-exploration-tasks flex h-full min-h-0 flex-col overflow-hidden px-6 py-5">
-      <div className="exploration-inventory-strip" aria-label="当前单位与业务系统范围底数" aria-busy={summaryLoading}>
-        {[
-          ['数据源', summary?.dataSourceCount],
-          ['数据库', summary?.databaseCount],
-          ['数据表', summary?.tableCount],
-          ['已探查表', summary?.profiledTableCount],
-          ['已统计行数', summary?.knownRowCount],
-          ['已统计体积', summary ? formatDataSize(summary.knownSizeInByte) : undefined],
-        ].map(([label, value]) => (
-          <span key={label}><span>{label}</span><strong>{value?.toLocaleString('zh-CN') ?? '—'}</strong></span>
-        ))}
-        {summaryError && <span role="status">底数暂不可用</span>}
-      </div>
-
       <Card className="exploration-panel exploration-filter-panel" size="small">
         <div className="exploration-overview-filters">
           <Input
@@ -962,6 +958,52 @@ const DataExplorationTasksPage: React.FC = () => {
           </div>
         </div>
       </Card>
+
+      <section
+        className="overview-panel overview-assets-panel mt-3"
+        aria-label="源数据规模"
+        aria-busy={summaryLoading}
+      >
+        <div className="overview-panel-heading">
+          <div>
+            <h2>源数据规模</h2>
+          </div>
+          <span className="overview-panel-heading__meta">
+            {summaryError ? '底数暂不可用' : '已纳入当前范围'}
+          </span>
+        </div>
+        <div className="overview-primary-metrics">
+          <div className="overview-primary-metric overview-primary-metric--accent">
+            <DatabaseOutlined />
+            <Statistic title="数据源" value={summary?.dataSourceCount ?? '—'} />
+          </div>
+          <div className="overview-primary-metric">
+            <TableOutlined />
+            <Statistic title="数据表" value={summary?.tableCount ?? '—'} />
+          </div>
+          <div className="overview-primary-metric overview-primary-metric--profiled">
+            <TableOutlined />
+            <div>
+              <Statistic title="已探查表" value={summary?.profiledTableCount ?? '—'} />
+              <small>{summary ? `${tableCoveragePercent.toFixed(1)}% 完成率` : '—'}</small>
+            </div>
+          </div>
+          <div className="overview-primary-metric overview-primary-metric--rows">
+            <TableOutlined />
+            <Statistic title="已统计行数" value={summary?.knownRowCount ?? '—'} />
+          </div>
+          <div className="overview-primary-metric overview-primary-metric--size">
+            <TableOutlined />
+            <Statistic title="已统计体积" value={summary ? formatDataSize(summary.knownSizeInByte) : '—'} />
+          </div>
+        </div>
+        <div className="overview-secondary-metrics" aria-label="次级元数据指标">
+          <span><small>库</small><strong>{summary?.databaseCount?.toLocaleString('zh-CN') ?? '—'}</strong></span>
+          <span><small>模式</small><strong>{summary?.schemaCount?.toLocaleString('zh-CN') ?? '—'}</strong></span>
+          <span><small>单位</small><strong>{summary?.unitCount?.toLocaleString('zh-CN') ?? '—'}</strong></span>
+          <span><small>业务系统</small><strong>{summary?.businessSystemCount?.toLocaleString('zh-CN') ?? '—'}</strong></span>
+        </div>
+      </section>
 
       {explorationFeedback && (
         <Alert
