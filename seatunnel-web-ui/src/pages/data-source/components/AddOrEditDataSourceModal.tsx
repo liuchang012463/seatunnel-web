@@ -1,6 +1,7 @@
 import { BizError } from '@/utils/request';
 import { useIntl } from '@umijs/max';
 import { Button, Form, message, Modal } from 'antd';
+import type { FormInstance } from 'antd';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { dataSourceGroupList } from '../constants';
 import DatabaseIcons from '../icon/DatabaseIcons';
@@ -191,9 +192,19 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
     configForm.resetFields();
   };
 
+  const validateVisibleFields = async <T,>(form: FormInstance<T>, names?: string[]) => {
+    try {
+      return await form.validateFields(names);
+    } catch (error: any) {
+      const first = error?.errorFields?.[0]?.name;
+      if (first) requestAnimationFrame(() => form.scrollToField(first, { focus: true, block: 'nearest' }));
+      throw error;
+    }
+  };
+
   const handleTestConnection = async () => {
     try {
-      const connectionValues = await configForm.validateFields();
+      const connectionValues = await validateVisibleFields(configForm);
       setTestingConnection(true);
       const hideLoading = message.loading('正在测试连接…', 0);
 
@@ -248,7 +259,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
     try {
       let response: CommonApiResponse<boolean>;
       if (usageOnly) {
-        const basicValues = await basicForm.validateFields(['usages']);
+        const basicValues = await validateVisibleFields(basicForm, ['usages']);
         if (!currentRecord?.id) {
           setSubmission({ phase: 'error', text: '找不到数据源，请关闭弹窗并刷新列表。' });
           return;
@@ -262,8 +273,8 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
           ) ? usages.includes('SINK') : Boolean(currentRecord.sinkEnabled),
         });
       } else {
-        const basicValues = await basicForm.validateFields();
-        const connectionValues = await configForm.validateFields();
+        const basicValues = await validateVisibleFields(basicForm);
+        const connectionValues = await validateVisibleFields(configForm);
         const payload = buildSubmitPayload(
           selectedDbType,
           basicValues,
@@ -344,7 +355,7 @@ const AddOrEditDataSourceModal = forwardRef<DataSourceModalRef, AddOrEditDataSou
         body: {
           padding: '20px 24px 16px',
           background: 'var(--st-color-bg-panel)',
-          maxHeight: '72vh',
+          maxHeight: 'min(76vh, calc(100vh - 184px))',
           overflowY: 'auto',
         },
         footer: {

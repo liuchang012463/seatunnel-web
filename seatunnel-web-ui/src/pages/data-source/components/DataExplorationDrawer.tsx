@@ -280,6 +280,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
   const [pendingSchemaFqn, setPendingSchemaFqn] = useState<string>();
   // The ER diagram remains active until a table is selected; the ER link switches back.
   const [erActive, setErActive] = useState(true);
+  const preferDetailsIfUnrelated = useRef(true);
   const [completionTableId, setCompletionTableId] = useState<string>();
   const [completionJob, setCompletionJob] = useState<DataExplorationMetadataJob>();
   const [completionLoading, setCompletionLoading] = useState(false);
@@ -430,7 +431,8 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
       setTablePage(nextPage);
       setTablePageNo(pageNo);
       setActiveTab('columns');
-      // 默认进入关系总览；左侧「表」是唯一主选表入口，点表后再进详情
+      // 初次加载时由 ER 响应判断是否有真实关系，显式选图后不会再自动切回。
+      preferDetailsIfUnrelated.current = true;
       setSelectedTableId(undefined);
       setErActive(true);
       setTableDetail(undefined);
@@ -972,6 +974,12 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
         schemaFqn={schemaFqn}
         selectedTableId={selectedTableId}
         onSelectTable={(tableId) => setSelectedTableId(tableId)}
+        onUnrelated={(tableId) => {
+          if (!preferDetailsIfUnrelated.current) return;
+          preferDetailsIfUnrelated.current = false;
+          setSelectedTableId(tableId);
+          setErActive(false);
+        }}
         onOpenDetail={(tableId) => {
           setActiveTab('columns');
           setCompletionMarkedColumns([]);
@@ -1184,6 +1192,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                   className={`exploration-drawer__er-link${erActive ? ' is-active' : ''}`}
                   disabled={!databaseFqn || !schemaFqn}
                   onClick={() => {
+                    preferDetailsIfUnrelated.current = false;
                     setErActive(true);
                   }}
                 >
@@ -1267,7 +1276,10 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
               <Tabs
                 className="exploration-drawer__view-tabs"
                 activeKey={erActive ? 'relations' : 'details'}
-                onChange={(key) => setErActive(key === 'relations')}
+                onChange={(key) => {
+                  preferDetailsIfUnrelated.current = false;
+                  setErActive(key === 'relations');
+                }}
                 items={[
                   { key: 'details', label: '表详情', children: !erActive ? mainContent : undefined },
                   { key: 'relations', label: '表关系（ER 图）', children: erActive ? mainContent : undefined },

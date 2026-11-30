@@ -108,6 +108,13 @@ function TaskInspector({ group, assets, selectedPairId, onOpenTask, onPair }: {
           ))}
         </ul>
       </section>}
+      <div className="data-topology-panel-section">
+        {loading && <Spin size="small" aria-label="正在读取任务信息" />}
+        {deleted && <Alert showIcon type="warning" message="任务已删除" />}
+        {failed && <Alert showIcon type="warning" message="任务详情暂不可用" />}
+        {!deleted && <Button block type="primary" icon={<LinkOutlined />}
+          onClick={() => onOpenTask(task)}>查看任务</Button>}
+      </div>
       {links.length > 1 && <section className="data-topology-panel-section">
         <div className="data-topology-pair-heading"><h4>表关系</h4><span>{links.length} 对表</span></div>
         <ul className="data-topology-panel-list data-topology-pairs">
@@ -132,13 +139,6 @@ function TaskInspector({ group, assets, selectedPairId, onOpenTask, onPair }: {
         </ul>
       </section>}
       {data?.jobDesc && <section className="data-topology-panel-section"><h4>任务说明</h4><p>{data.jobDesc}</p></section>}
-      <div className="data-topology-panel-section">
-        {loading && <Spin size="small" aria-label="正在读取任务信息" />}
-        {deleted && <Alert showIcon type="warning" message="任务已删除" />}
-        {failed && <Alert showIcon type="warning" message="任务详情暂不可用" />}
-        {!deleted && <Button block type="primary" icon={<LinkOutlined />}
-          onClick={() => onOpenTask(task)}>查看任务</Button>}
-      </div>
     </>
   );
 }

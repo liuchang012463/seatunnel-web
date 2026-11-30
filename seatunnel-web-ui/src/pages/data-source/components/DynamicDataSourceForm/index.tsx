@@ -436,7 +436,7 @@ const renderFieldLabel = (field: any): React.ReactNode => {
 
   if (usageOnly) {
     return (
-      <div className="datasource-form-panel p-5">
+      <div className="datasource-form-panel datasource-form-panel--compact">
         <div className="mb-5">
           <h3 className={sectionTitleClass}>连接用途</h3>
           <p className={sectionDescClass}>
@@ -472,13 +472,10 @@ const renderFieldLabel = (field: any): React.ReactNode => {
   }
 
   return (
-    <div className="datasource-form-panel p-5">
+    <div className="datasource-form-panel datasource-form-panel--compact">
       {!hideBaseFields ? (
         <>
-          <div className="mb-5">
-            <h3 className={sectionTitleClass}>数据源信息</h3>
-            <p className={sectionDescClass}>先填写基础信息，再补充当前数据源类型对应的连接参数。</p>
-          </div>
+          <h3 className={sectionTitleClass}>数据源信息</h3>
 
           <Form form={form} layout="vertical">
             <Form.Item
@@ -532,6 +529,7 @@ const renderFieldLabel = (field: any): React.ReactNode => {
 
             <DataSourceUnitSelect form={form} onManageMasterData={onManageMasterData} refreshKey={masterDataRefreshKey} />
 
+            <details className="datasource-form-optional"><summary>添加描述（可选）</summary>
             <Form.Item
               label={intl.formatMessage({
                 id: 'pages.datasource.form.description',
@@ -544,9 +542,10 @@ const renderFieldLabel = (field: any): React.ReactNode => {
                   id: 'pages.datasource.form.inputPlaceholder',
                   defaultMessage: 'Input...',
                 })}
-                rows={4}
+                rows={2}
               />
             </Form.Item>
+            </details>
 
             <Form.Item name="connectionParams" hidden>
               <Input type="hidden" />
@@ -589,15 +588,8 @@ const renderFieldLabel = (field: any): React.ReactNode => {
       <div className={hideBaseFields ? '' : 'mt-2 border-t border-[var(--st-color-divider)] pt-[18px]'}>
         <div className="mb-4">
           <h3 className={sectionTitleClass}>连接参数</h3>
-          <p className={sectionDescClass}>根据当前数据源类型自动渲染配置项，建议优先填写必填字段。</p>
         </div>
 
-        <Alert
-          className="mb-4"
-          type="info"
-          showIcon
-          message="连接测试通过仅表示网络与认证成功；账号若不具备读取库表元数据等相应权限，后续元数据扫描与探查可能失败。"
-        />
 
         <Form
           form={configForm}
@@ -619,6 +611,12 @@ const renderFieldLabel = (field: any): React.ReactNode => {
             </AdvancedConfig>
           )}
         </Form>
+        <Alert
+          className="mt-2"
+          type="info"
+          showIcon
+          message="连接测试通过仅表示网络与认证成功；账号若不具备读取库表元数据等相应权限，后续元数据扫描与探查可能失败。"
+        />
       </div>
     </div>
   );

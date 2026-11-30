@@ -23,7 +23,7 @@ export default function DataTopologyPage() {
   const systemId = unitId ? params.get('businessSystemId') || undefined : undefined;
   const sourceId = params.get('dataSourceId') || undefined;
   const [revision, setRevision] = useState(0);
-  const [linkedOnly, setLinkedOnly] = useState(true);
+  const [linkedOnly, setLinkedOnly] = useState(() => params.get('linkedOnly') !== '0');
   const topology = useLineageRead(fetchTopology, revision);
   const directory = useLineageRead(fetchCatalogSources, revision);
   const units = useLineageRead(loadUnits, revision);

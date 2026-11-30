@@ -71,7 +71,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
         <Input
           allowClear
           prefix={<SearchOutlined className="datasource-type-search-icon" />}
-          placeholder="搜索数据源类型，例如 MySQL、PostgreSQL、Oracle..."
+          placeholder="搜索数据源类型"
           value={query}
           className="datasource-type-search"
           onChange={(event) => setQuery(event.target.value)}
@@ -141,7 +141,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {filteredDatasourceList.map((item) => (
               <button
                 key={`${item.groupName}-${item.dbType}-${item.connectorType || item.type || ''}`}
@@ -158,7 +158,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
 
                   <div className="min-w-0 flex-1">
                     <div
-                      className="datasource-type-option-title truncate"
+                      className="datasource-type-option-title break-words"
                       title={item.label}
                     >
                       {item.label}
@@ -171,7 +171,7 @@ const DataSourceTypeSelector: React.FC<DataSourceTypeSelectorProps> = ({
                 </div>
 
                 <div
-                  className="datasource-type-option-group max-w-[96px] shrink-0 truncate"
+                  className="datasource-type-option-group shrink-0 whitespace-nowrap"
                   title={item.groupName}
                 >
                   {item.groupName}

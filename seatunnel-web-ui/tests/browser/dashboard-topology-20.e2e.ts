@@ -66,7 +66,7 @@ for (const viewport of desktopViewports) {
     await page.setViewportSize(viewport);
     const errors = monitorErrors(page);
     const system = { id: "77", systemName: "验收业务系统", unitId: "8" };
-    const row = { id: "101", name: "筛选验收源", dbType: "VASTBASE", status: "ENABLED", connStatus: "CONNECTED_SUCCESS" };
+    const row = { id: "101", name: "筛选验收源", scanStatus: "SUCCESS", dbType: "VASTBASE", status: "ENABLED", connStatus: "CONNECTED_SUCCESS" };
     const json = (data: unknown) => ({ json: { code: 0, data } });
     let releaseLookup!: () => void;
     const deferredLookup = new Promise<void>((resolve) => { releaseLookup = resolve; });
@@ -120,10 +120,10 @@ for (const viewport of desktopViewports) {
     await option("其他单位").click();
     await expect(page).toHaveURL(/\/target-connection\?marker=quick#filters$/);
     await expect.poll(() => requests.some((params) => params.unitId === "9" && !params.businessSystemId)).toBe(true);
-    await page.getByRole("button", { name: "立即探查", exact: true }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("returnTo")).toBe("/data-source/target-connection?marker=quick");
+    await page.getByRole("button", { name: "查看探查结果", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("returnTo")).toBe("/data-source/target-connection?marker=quick&unitId=9&view=card&category=ALL#filters");
     await page.getByRole("button", { name: "返回数据源" }).click();
-    await expect(page).toHaveURL(/\/iframe\/data-source\/target-connection\?marker=quick$/);
+    await expect(page).toHaveURL(/\/iframe\/data-source\/target-connection\?marker=quick&unitId=9&view=card&category=ALL#filters$/);
     await page.reload();
     await expect(systemFilter.locator(".ant-select-selection-item")).toHaveCount(0);
 
@@ -362,9 +362,12 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       await expect(page.getByRole("tooltip").filter({ hasText: "成功" })).toBeVisible();
       await canvas.getByText(taskView.jobName, { exact: true }).click();
       await page.getByRole("button", { name: /查看任务/ }).click();
-      await expect(page).toHaveURL(/\/sync\/batch-link-up\/42\/detail\?view=definition$/);
+      await expect(page).toHaveURL(/\/sync\/batch-link-up\/42\/detail\?view=definition&topologySearch=/);
       await expect(page.getByText("批量任务定义", { exact: true })).toBeVisible();
       await expect(page.getByText(taskView.jobName, { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "返回数据拓扑" }).click();
+      await expect(canvas.getByText("linked_orders", { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/dataSourceId=101/);
       await page.goto("/sync/topology?dataSourceId=103");
       await expect(canvas.getByText("当前范围暂无关联，取消筛选可查看全部表")).toBeVisible();
       await canvas.getByRole("button", { name: "显示全部" }).click();

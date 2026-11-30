@@ -1,3 +1,4 @@
+import type { DataSourceRecord } from '../types';
 import type { StatusChipTone } from '@/components/StatusChip';
 
 export interface ProfileStatusView {
@@ -19,3 +20,8 @@ export const profileStatusConfig = (profileStatus?: string): ProfileStatusView =
   }
   return { tone: 'neutral', text: '未探查', detail: '尚未发起元数据探查' };
 };
+
+/** 查看结果是只读动作，未就绪的源在任务页处理扫描或配置。 */
+export const explorationActionLabel = (record: DataSourceRecord) =>
+  record.scanStatus === 'SUCCESS' || record.profileStatus === 'SUCCESS'
+    ? '查看探查结果' : '查看探查任务';

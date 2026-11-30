@@ -1,5 +1,6 @@
 import { apiPrefix as batchDefinitions } from '@/pages/batch-link-up/api';
 import { apiPrefix as streamingDefinitions } from '@/pages/stream-link-up/api';
+import { withLayoutPrefix } from '@/utils/iframeLayout';
 import HttpUtils from '@/utils/HttpUtils';
 import { BizError } from '@/utils/request';
 import { history, useLocation, useParams } from '@umijs/max';
@@ -55,7 +56,10 @@ const modes: Record<string, string> = {
 export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
   const { id } = useParams<{ id: string }>();
   const { search } = useLocation();
-  const from = new URLSearchParams(search).get('from') as TaskList | null;
+  const params = new URLSearchParams(search);
+  const from = params.get('from') as TaskList | null;
+  // 只接收查询参数，返回目标始终限定为本应用的数据拓扑。
+  const topologyQuery = new URLSearchParams(params.get('topologySearch') || '');
   const list = from && taskLists.has(from) ? from : null;
   const title = kind === 'STREAMING' ? '实时任务定义'
     : list === 'file-transfer' ? '文件同步任务定义'
@@ -79,7 +83,7 @@ export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
     <div style={{ padding: 24 }}>
       <Card
         title={title}
-        extra={<Button onClick={() => history.push(list ? `/sync/${list}` : '/sync/topology')}>
+        extra={<Button onClick={() => history.push(withLayoutPrefix(list ? `/sync/${list}` : `/sync/topology${topologyQuery.size ? '?' + topologyQuery : ''}`))}>
           {list ? '返回任务列表' : '返回数据拓扑'}
         </Button>}
       >

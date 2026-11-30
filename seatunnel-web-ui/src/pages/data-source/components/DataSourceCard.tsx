@@ -7,7 +7,7 @@ import type { DataSourceLifecycleStatus, DataSourceRecord } from '../types';
 import CatalogText from './CatalogText';
 import DataSourceLifecycleStatusTag from './DataSourceLifecycleStatus';
 import DataSourceStatus from './DataSourceStatus';
-import { profileStatusConfig } from './profileStatus';
+import { explorationActionLabel, profileStatusConfig } from './profileStatus';
 import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
 
 interface DataSourceCardProps {
@@ -90,7 +90,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
             disabled={isDeleting}
             onClick={() => onViewExploration(record)}
           >
-            立即探查
+            {explorationActionLabel(record)}
           </button>
 
           <Dropdown

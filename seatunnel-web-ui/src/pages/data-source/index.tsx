@@ -58,6 +58,7 @@ import type {
   DataSourceUnitOption,
   PaginationInfo,
 } from './types';
+import { explorationActionLabel } from './components/profileStatus';
 import DataSourceLifecycleStatusTag from './components/DataSourceLifecycleStatus';
 import DataSourceStatus from './components/DataSourceStatus';
 import { profileStatusConfig } from './components/profileStatus';
@@ -79,7 +80,8 @@ const DataSourcePage: React.FC = () => {
   const intl = useIntl();
   const location = useLocation();
   // URL 是业务系统筛选的唯一来源，包括从态势跳转、刷新以及前进/后退。
-  const selectedBusinessSystem = new URLSearchParams(location.search).get('businessSystemId') || undefined;
+  const routeFilters = new URLSearchParams(location.search);
+  const selectedBusinessSystem = routeFilters.get('businessSystemId') || undefined;
   const modalRef = useRef<DataSourceModalRef>(null);
   const catalogTableRef = useRef<GetRef<typeof Table>>(null);
   const listRequest = useRef(0);
@@ -95,14 +97,14 @@ const DataSourcePage: React.FC = () => {
   const [listError, setListError] = useState<string>();
   const [dataSourceList, setDataSourceList] = useState<DataSourceRecord[]>([]);
   const [pagination, setPagination] = useState<PaginationInfo>(PAGE_DEFAULT_PAGINATION);
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [searchKeyword, setSearchKeyword] = useState(() => routeFilters.get('keyword') || '');
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => routeFilters.get('category') || 'ALL');
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
-  const [unitFilter, setUnitFilter] = useState<string>();
+  const [unitFilter, setUnitFilter] = useState<string | undefined>(() => routeFilters.get('unitId') || undefined);
   const [systemDirectory, setSystemDirectory] = useState<{ unitId: string; items: BusinessSystemOption[] }>();
   const [systemLookup, setSystemLookup] = useState<{ id: string; option?: BusinessSystemOption }>();
   const [selectedStatus, setSelectedStatus] = useState<DataSourceLifecycleStatus>();
-  const [viewMode, setViewMode] = useState<DataSourceViewMode>('card');
+  const [viewMode, setViewMode] = useState<DataSourceViewMode>(() => routeFilters.get('view') === 'list' ? 'list' : 'card');
   const [masterDataOpen, setMasterDataOpen] = useState(false);
   const [masterDataRefreshKey, setMasterDataRefreshKey] = useState(0);
   const [usageCounts, setUsageCounts] = useState<Partial<Record<'SOURCE' | 'SINK', number>>>({});
@@ -513,10 +515,21 @@ const DataSourcePage: React.FC = () => {
     if (!record.id) {
       return;
     }
+    if (explorationActionLabel(record) !== '查看探查结果') {
+      const params = new URLSearchParams({ keyword: record.name || '' });
+      history.push(withLayoutPrefix(`/data-exploration/overview?${params}`, location.pathname));
+      return;
+    }
+    const back = new URLSearchParams(location.search);
+    for (const [key, value] of Object.entries({
+      keyword: searchKeyword, unitId: selectedUnit, view: viewMode, category: selectedCategory,
+    })) {
+      if (value) back.set(key, value);
+      else back.delete(key);
+    }
     const query = new URLSearchParams({
       dataSourceId: String(record.id),
-      // 从数据源卡片进入详情后，关闭应回到数据源页而非探查结果列表
-      returnTo: `${stripLayoutPrefix(location.pathname)}${location.search}`,
+      returnTo: `${stripLayoutPrefix(location.pathname)}?${back}${location.hash}`,
     });
     if (record.dbType) query.set('dbType', record.dbType);
     history.push(withLayoutPrefix(`/data-exploration/results?${query.toString()}`, location.pathname));
@@ -701,11 +714,11 @@ const DataSourcePage: React.FC = () => {
             <button
               type="button"
               className="datasource-catalog-action datasource-catalog-action--primary"
-              aria-label={`立即探查 ${record.name || ''}`}
+              aria-label={`${explorationActionLabel(record)} ${record.name || ''}`}
               disabled={isDeleting}
               onClick={() => handleViewExploration(record)}
             >
-              立即探查
+              {explorationActionLabel(record)}
             </button>
             <Dropdown trigger={['click']} menu={{ items: moreItems }}>
               <button

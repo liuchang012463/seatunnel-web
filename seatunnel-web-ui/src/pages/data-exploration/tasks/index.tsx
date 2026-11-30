@@ -166,7 +166,7 @@ const DataExplorationTasksPage: React.FC = () => {
   const [listError, setListError] = useState<string>();
   const [records, setRecords] = useState<DataSourceRecord[]>([]);
   const [pagination, setPagination] = useState<PaginationInfo>(DEFAULT_PAGINATION);
-  const [keyword, setKeyword] = useState('');
+  const [keyword, setKeyword] = useState(() => new URLSearchParams(location.search).get('keyword') || '');
   const [unitId, setUnitId] = useState<string | undefined>(() => new URLSearchParams(location.search).get('unitId') || undefined);
   const [businessSystemId, setBusinessSystemId] = useState<string | undefined>(() => new URLSearchParams(location.search).get('businessSystemId') || undefined);
   const [status, setStatus] = useState<DataSourceLifecycleStatus>();

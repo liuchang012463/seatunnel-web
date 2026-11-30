@@ -213,6 +213,7 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
       node: selection,
       fields: activeFieldAsset?.id,
       pair: activePair && linkId(activePair),
+      linkedOnly: linkedOnly ? undefined : '0',
       ...Object.fromEntries(graphOptions.map(({ key }) => [key, String(limits[key])])),
     };
     for (const [key, value] of Object.entries(values)) {
@@ -221,7 +222,8 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
     }
     history.replace({ pathname: history.location.pathname, search: `?${query}` });
     const list = task.kind === 'STREAMING' ? 'stream-link-up' : 'batch-link-up';
-    history.push(withLayoutPrefix(`/sync/${list}/${encodeURIComponent(task.id)}/detail?view=definition`));
+    const detail = new URLSearchParams({ view: 'definition', topologySearch: query.toString() });
+    history.push(withLayoutPrefix(`/sync/${list}/${encodeURIComponent(task.id)}/detail?${detail}`));
   }
 
   const busy = topologyLoading || catalog.loading;
@@ -271,7 +273,7 @@ export default function TopologyWorkspace({ sources, source, topology, topologyL
               key={JSON.stringify([scopeFqn, focus?.id, activePair && linkId(activePair), layout])}
               assets={canvas.assets} links={canvas.links} sources={topology?.sources ?? sources} summaries={summaries}
               taskSnapshots={taskSnapshots.data} taskSnapshotsLoading={taskSnapshots.loading}
-              focusedId={focus?.id} selectedId={selection} fields={fields} mappings={mappings} onSelect={setSelectedId}
+              focusedId={focus?.id} fitToCanvas={Boolean(focus || activePair)} selectedId={selection} fields={fields} mappings={mappings} onSelect={setSelectedId}
               onFields={toggleFields}
             /> : <div className="data-topology-empty">
               {busy ? <Spin aria-label="正在读取拓扑" />

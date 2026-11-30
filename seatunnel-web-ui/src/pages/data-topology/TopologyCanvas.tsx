@@ -32,6 +32,7 @@ interface Props {
   taskSnapshots?: Map<string, TaskSnapshot>;
   taskSnapshotsLoading?: boolean;
   focusedId?: string;
+  fitToCanvas: boolean;
   selectedId?: string;
   fields: Map<string, FieldView>;
   mappings: FieldLink[];
@@ -39,18 +40,32 @@ interface Props {
   onFields: (id: string) => void;
 }
 
-function FitGraph({ ids, focusedId }: { ids: string[]; focusedId?: string }) {
+type GraphBounds = { x: number; y: number; width: number; height: number };
+
+function FitGraph({ ids, focusedId, boundsToFit }: {
+  ids: string[]; focusedId?: string; boundsToFit?: GraphBounds;
+}) {
   const initialized = useNodesInitialized();
   const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
   const { getNodes, setViewport } = useReactFlow();
-  const fitted = useRef<{ ids: string[]; width: number }>();
+  const fitted = useRef<{ ids: string[]; width: number; height: number; boundsToFit?: GraphBounds }>();
   useEffect(() => {
-    if (!initialized || width <= 48 || (fitted.current?.ids === ids && fitted.current.width === width)) return;
+    if (!initialized || width <= 48 || height <= 48
+      || (fitted.current?.ids === ids && fitted.current.width === width
+        && fitted.current.height === height && fitted.current.boundsToFit === boundsToFit)) return;
     const frame = requestAnimationFrame(() => {
       const visible = new Set(ids);
       const nodes = getNodes().filter(({ id }) => visible.has(id));
-      const bounds = getNodesBounds(nodes);
+      const bounds = boundsToFit ?? getNodesBounds(nodes);
       if (!bounds.width) return;
+      if (boundsToFit) {
+        // 保留大窗口的原始字号，仅在手动缩放前为窄画布或字段展开让出空间。
+        const zoom = Math.min(1, (width - 48) / bounds.width, (height - 48) / Math.max(1, bounds.height));
+        setViewport({ zoom, x: (width - bounds.width * zoom) / 2 - bounds.x * zoom, y: 24 - bounds.y * zoom });
+        fitted.current = { ids, width, height, boundsToFit };
+        return;
+      }
       const focused = nodes.find(({ id }) => id === focusedId);
       const focusBounds = focused ? getNodesBounds([focused]) : undefined;
       const x = bounds.width <= width - 48
@@ -63,10 +78,10 @@ function FitGraph({ ids, focusedId }: { ids: string[]; focusedId?: string }) {
           : 24 - bounds.x;
       // Start at readable scale. Fit view and the minimap still expose the full layout on demand.
       setViewport({ zoom: 1, x, y: 24 - (focusBounds?.y ?? bounds.y) });
-      fitted.current = { ids, width };
+      fitted.current = { ids, width, height, boundsToFit };
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusedId, getNodes, ids, initialized, setViewport, width]);
+  }, [boundsToFit, focusedId, getNodes, height, ids, initialized, setViewport, width]);
   return null;
 }
 
@@ -80,7 +95,7 @@ function tableEdge(id: string, source: string, target: string, selected: boolean
 }
 
 export default function TopologyCanvas({
-  assets, links, sources, summaries, taskSnapshots, taskSnapshotsLoading, focusedId, selectedId, fields, mappings, onSelect, onFields,
+  assets, links, sources, summaries, taskSnapshots, taskSnapshotsLoading, focusedId, fitToCanvas, selectedId, fields, mappings, onSelect, onFields,
 }: Props) {
   const [nodes, setNodes, changeNodes] = useNodesState([]);
   const dragged = useRef(new Map<string, XYPosition>());
@@ -104,7 +119,8 @@ export default function TopologyCanvas({
     })),
   ], [mappings, paths, selectedId]);
 
-  const positions = useMemo(() => topologyPositions([
+  const { positions, boundsToFit } = useMemo(() => {
+    const cards = [
     ...assets.map(({ id, type }) => {
       const view = fields.get(id);
       const height = type === 'table' ? tableNodeSize.height : 58;
@@ -112,7 +128,21 @@ export default function TopologyCanvas({
       return { id, width: tableNodeSize.width, height: height + fieldHeight };
     }),
     ...taskNodes.map(({ id, link }) => ({ id, ...taskNodeSize, offsetY: 4, tablePair: link })),
-  ], paths), [assets, fields, paths, taskNodes]);
+    ];
+    const positions = topologyPositions(cards, paths);
+    if (!fitToCanvas || !cards.length) return { positions };
+    // Layout positions are ready before React Flow has measured the expanded cards.
+    const bounds = cards.map(({ id, width, height }) => ({ ...positions.get(id)!, width, height }));
+    const x = Math.min(...bounds.map((node) => node.x));
+    const y = Math.min(...bounds.map((node) => node.y));
+    return {
+      positions,
+      boundsToFit: {
+        x, y, width: Math.max(...bounds.map((node) => node.x + node.width)) - x,
+        height: Math.max(...bounds.map((node) => node.y + node.height)) - y,
+      },
+    };
+  }, [assets, fields, fitToCanvas, paths, taskNodes]);
 
   useEffect(() => {
     const sourceTypes = new Map(sources.map(({ id, dbType }) => [id, dbType]));
@@ -173,7 +203,7 @@ export default function TopologyCanvas({
       <Controls showInteractive={false} />
       <MiniMap pannable zoomable style={{ width: 126, height: 86 }}
         nodeColor="var(--st-color-line-strong)" maskColor="rgb(9 24 43 / 55%)" />
-      <FitGraph ids={fitIds} focusedId={focusedId} />
+      <FitGraph ids={fitIds} focusedId={focusedId} boundsToFit={boundsToFit} />
     </ReactFlow>
   );
 }

@@ -38,6 +38,7 @@ interface DataExplorationErDiagramProps {
   onSelectTable?: (tableId: string) => void;
   /** 明确进入表详情（列/样本/指标），避免在 ER 侧再铺一遍字段列表 */
   onOpenDetail?: (tableId: string) => void;
+  onUnrelated?: (tableId?: string) => void;
 }
 
 interface ErNodeData {
@@ -152,6 +153,7 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
   selectedTableId,
   onSelectTable,
   onOpenDetail,
+  onUnrelated,
 }) => {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -161,6 +163,8 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
   const [hiddenDescriptionIds, setHiddenDescriptionIds] = useState<Set<string>>(new Set());
   // 右侧仅保留「选中摘要 + 打开详情」；默认展开便于发现下钻入口
   const [detailCollapsed, setDetailCollapsed] = useState(false);
+  const unrelatedRef = useRef(onUnrelated);
+  unrelatedRef.current = onUnrelated;
   const flowInstanceRef = useRef<ReactFlowInstance | null>(null);
 
   useEffect(() => {
@@ -194,6 +198,7 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
           edges: [],
         };
         setDiagram(nextDiagram);
+        if (!nextDiagram.edges.length) unrelatedRef.current?.(nextDiagram.nodes[0]?.id);
         setSelectedId(selectedTableId || nextDiagram.nodes[0]?.id);
       })
       .catch((error: any) => {
@@ -374,7 +379,9 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
               >
                 <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#2a3a52" />
                 <Controls showInteractive={false} />
-                <MiniMap pannable zoomable nodeColor={() => '#4f8cff'} />
+                <MiniMap pannable zoomable
+                  nodeColor="var(--st-color-line-strong)" maskColor="rgb(9 24 43 / 55%)"
+                  style={{ width: 126, height: 86, backgroundColor: 'var(--st-color-bg-panel)', border: '1px solid var(--st-color-divider)' }} />
               </ReactFlow>
             </div>
           ) : null}
