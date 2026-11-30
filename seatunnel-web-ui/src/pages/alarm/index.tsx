@@ -1,4 +1,4 @@
-import { useIntl } from '@umijs/max';
+import { history, useIntl, useLocation } from '@umijs/max';
 import { Input } from 'antd';
 import { motion } from 'framer-motion';
 import React, { useMemo, useState } from 'react';
@@ -9,12 +9,21 @@ import ScrollableFilter, {
   type FilterOption,
 } from './components/ScrollableFilter';
 import { PAGE_ANIMATION } from './constants';
+import { validAlarmInstanceId } from './instanceRoute';
 import './alarm.less';
 
 type AlarmViewKey = 'channels' | 'rules' | 'records';
 
 const AlarmPage: React.FC = () => {
   const intl = useIntl();
+  const location = useLocation();
+  const query = new URLSearchParams(location.search);
+  const candidate = query.get('taskInstanceId') || '';
+  const linkedInstanceId = validAlarmInstanceId(candidate) ? candidate : undefined;
+  const clearLinkedInstance = () => {
+    query.delete('taskInstanceId');
+    history.replace({ ...location, search: query.size ? `?${query}` : '' });
+  };
 
   const [activeKey, setActiveKey] =
     useState<AlarmViewKey>('records');
@@ -146,7 +155,9 @@ const AlarmPage: React.FC = () => {
                       : 'hidden'
                   }
                 >
-                  <RecordTab />
+                  <RecordTab key={linkedInstanceId || 'records'} linkedInstanceId={linkedInstanceId}
+                    onClearLink={clearLinkedInstance} active={activeKey === 'records'}
+                    onSetup={handleViewChange} />
                 </div>
               )}
             </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import FileSyncTaskDefinitionView from "./FileSyncTaskDefinitionView";
 import TaskDefinitionView from "@/pages/common/workflow/TaskDefinitionView";
 import { useLocation } from "@umijs/max";
 import { Button, Form, Spin } from "antd";
@@ -271,7 +272,9 @@ const DetailPage = () => {
 
 export default function DetailEntry() {
   const { search } = useLocation();
-  return new URLSearchParams(search).get("view") === "definition"
-    ? <TaskDefinitionView kind="BATCH" />
-    : <DetailPage />;
+  const params = new URLSearchParams(search);
+  if (params.get("view") !== "definition") return <DetailPage />;
+  return params.get("from") === "file-transfer"
+    ? <FileSyncTaskDefinitionView />
+    : <TaskDefinitionView kind="BATCH" />;
 }

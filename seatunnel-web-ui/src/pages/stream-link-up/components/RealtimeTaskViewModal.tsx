@@ -1,3 +1,6 @@
+import { history } from '@umijs/max';
+import { alarmInstancePath } from '@/pages/alarm/instanceRoute';
+import RunLogDrawer from '@/pages/batch-link-up/components/SyncTaskList/components/RunLogDrawer';
 import HttpUtils from "@/utils/HttpUtils";
 import {
   formatMetric,
@@ -180,6 +183,8 @@ const RealtimeGrafanaLightModal = forwardRef<
   const [loading, setLoading] = useState(false);
   const timerRef = useRef<number | null>(null);
 
+  const [logOpen, setLogOpen] = useState(false);
+  useEffect(() => { if (!open) setLogOpen(false); }, [open]);
   const instanceId = useMemo(() => {
     return record?.instanceId;
   }, [record?.instanceId]);
@@ -377,6 +382,7 @@ const RealtimeGrafanaLightModal = forwardRef<
   }, [topRowDiffTables, tableMetrics]);
 
   return (
+    <>
     <Modal
       open={open}
       footer={null}
@@ -406,6 +412,10 @@ const RealtimeGrafanaLightModal = forwardRef<
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
+            {instanceId && viewData.status === "FAILED" && <>
+              <Button onClick={() => setLogOpen(true)}>查看日志</Button>
+              <Button onClick={() => history.push(alarmInstancePath(instanceId))}>查看告警</Button>
+            </>}
             <Select
               value={range}
               onChange={setRange}
@@ -618,6 +628,9 @@ const RealtimeGrafanaLightModal = forwardRef<
         </Spin>
       </main>
     </Modal>
+    <RunLogDrawer open={open && logOpen} onClose={() => setLogOpen(false)} jobName={viewData.jobName}
+      instanceId={instanceId} instanceStatus={viewData.status} jobMode="STREAMING" />
+    </>
   );
 });
 

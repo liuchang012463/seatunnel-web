@@ -44,6 +44,7 @@ const { TextArea } = Input;
 const NAME_MAX_LENGTH = 100;
 
 interface AddOrEditRuleModalProps {
+  onConfigureChannel?: () => void;
   channels: Array<{
     id?: number;
     name?: string;
@@ -92,7 +93,7 @@ function getJobOptionLabel(job: JobDefinitionOption) {
 const AddOrEditRuleModal = forwardRef<
   AlarmModalRef,
   AddOrEditRuleModalProps
->(({ channels }, ref) => {
+>(({ channels, onConfigureChannel }, ref) => {
   const intl = useIntl();
   const [form] = Form.useForm<RuleFormValues>();
 
@@ -764,6 +765,7 @@ const AddOrEditRuleModal = forwardRef<
                   0 && (
                   <p className="m-0 mt-2 text-[14px] text-orange-500">
                     暂无可用告警通道，请先创建并启用告警通道。
+                    {onConfigureChannel && <Button type="link" onClick={onConfigureChannel}>新建告警通道</Button>}
                   </p>
                 )}
               </section>

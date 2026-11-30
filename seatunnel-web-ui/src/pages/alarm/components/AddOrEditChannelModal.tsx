@@ -1,5 +1,6 @@
 import { useIntl } from '@umijs/max';
 import {
+  Alert,
   Button,
   Drawer,
   Form,
@@ -301,6 +302,7 @@ const AddOrEditChannelModal =
       useState(false);
 
     const [testing, setTesting] = useState(false);
+    const [testResult, setTestResult] = useState<{ success: boolean; detail?: string }>();
 
     const [operateType, setOperateType] =
       useState<AlarmOperateType>(
@@ -329,6 +331,7 @@ const AddOrEditChannelModal =
      * 清空抽屉内部状态。
      */
     const resetState = () => {
+      setTestResult(undefined);
       setCurrentRecord(undefined);
       setSelectedType(null);
       setShowFormStep(false);
@@ -542,6 +545,7 @@ const AddOrEditChannelModal =
      * 测试通道配置。
      */
     const handleTest = async () => {
+      setTestResult(undefined);
       if (!selectedType) {
         message.error('请先选择告警通道类型');
         return;
@@ -559,28 +563,16 @@ const AddOrEditChannelModal =
             JSON.stringify(configValues),
         });
 
-        if (
-          res?.code === 0 &&
-          res.data?.success
-        ) {
-          message.success(
-            res.data.message ||
-              '测试消息发送成功',
-          );
-
-          return;
-        }
-
-        message.error(
-          res?.data?.message ||
-            '测试失败，请检查通道配置',
-        );
+        setTestResult({
+          success: res?.code === 0 && res.data?.success === true,
+          detail: res?.data?.message || res?.message,
+        });
       } catch (error: any) {
         if (error?.errorFields) {
           return;
         }
 
-        message.error('测试请求失败');
+        setTestResult({ success: false, detail: '未收到有效的测试响应' });
       } finally {
         setTesting(false);
       }
@@ -694,6 +686,17 @@ const AddOrEditChannelModal =
         }
         destroyOnHidden
         footer={(
+          <>
+          {showFormStep && testResult && (
+            <Alert className="mb-2 text-left" showIcon type={testResult.success ? 'success' : 'error'}
+              message={testResult.success ? '测试消息发送成功' : '测试发送失败，请检查接收地址和通道配置'}
+              description={testResult.detail && (
+                <details><summary>查看测试响应</summary>
+                  <div className="max-h-24 overflow-auto whitespace-pre-wrap break-all">{testResult.detail}</div>
+                </details>
+              )}
+            />
+          )}
           <div className="flex items-center justify-end gap-2">
             {showFormStep && (
               <Button
@@ -713,6 +716,7 @@ const AddOrEditChannelModal =
               </Button>
             )}
           </div>
+          </>
         )}
         styles={{
           body: {
@@ -924,6 +928,7 @@ const AddOrEditChannelModal =
                     0 ? (
                       <Form
                         form={configForm}
+                        onValuesChange={() => setTestResult(undefined)}
                         layout="vertical"
                         requiredMark={false}
                       >

@@ -24,7 +24,11 @@ import {
   type JobLogTailPage,
 } from "@/services/jobLog";
 
+import { isRunningLikeStatus } from '@/pages/common/utils/jobStatus';
+
 interface TaskLogObservabilityProps {
+  onMetrics?: () => void;
+  onDiagnosis?: () => void;
   instanceItem: any;
   jobMode: JobLogMode;
   view: "logs" | "operation" | "snapshot" | "execution" | "timeline" | "replay" | "diagnosis";
@@ -121,9 +125,10 @@ const ReplayStepView: React.FC<{ step?: JobLogReplayStep; sectionTitle?: string 
   );
 };
 
-const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceItem, jobMode, view, fillHeight = false }) => {
+const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceItem, jobMode, view, fillHeight = false, onMetrics, onDiagnosis }) => {
   const instanceId = instanceItem?.id;
   const isFailed = String(instanceItem?.jobStatus || "").toUpperCase() === "FAILED";
+  const live = isRunningLikeStatus(instanceItem?.jobStatus);
   const canDiagnose = Boolean(instanceId) && isFailed;
   const diagnosisDisabledReason = !isFailed
     ? `当前实例状态为 ${instanceItem?.jobStatus || "未知"}，仅 FAILED 状态允许故障定位。`
@@ -133,6 +138,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   const [logPages, setLogPages] = useState<JobLogTailPage[]>([]);
   const [followingTail, setFollowingTail] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [logCheckedAt, setLogCheckedAt] = useState<Date>();
   const [errorText, setErrorText] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchResult, setSearchResult] = useState<JobLogSearchResult | null>(null);
@@ -182,7 +188,10 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
       if (requestId !== logRequestId.current) return;
       setErrorText(error?.message || "获取日志失败");
     } finally {
-      if (requestId === logRequestId.current) setLoading(false);
+      if (requestId === logRequestId.current) {
+        setLogCheckedAt(new Date());
+        setLoading(false);
+      }
     }
   }, [instanceId, jobMode]);
 
@@ -354,14 +363,12 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   }, [loadLog, view]);
 
   useEffect(() => {
-    if (view !== "logs" || !instanceId || !followingTail || logPages.length === 0 || searchKeyword.trim()) {
+    if (!live || view !== "logs" || !instanceId || !followingTail || logPages.length === 0 || searchKeyword.trim()) {
       return;
     }
-    const terminalStatus = ["FINISHED", "SUCCESS", "FAILED", "CANCELED", "CANCELLED", "STOPPED", "SAVEPOINT_DONE", "UNKNOWABLE"];
-    const delay = terminalStatus.includes(String(instanceItem?.jobStatus || "").toUpperCase()) ? 30_000 : 5_000;
-    const timer = window.setTimeout(() => void pollLog(), delay);
+    const timer = window.setTimeout(() => void pollLog(), 5_000);
     return () => window.clearTimeout(timer);
-  }, [followingTail, instanceId, instanceItem?.jobStatus, jobMode, logPages, pollLog, searchKeyword, view]);
+  }, [followingTail, instanceId, live, logPages, pollLog, searchKeyword, view]);
 
   useEffect(() => {
     const keyword = searchKeyword.trim();
@@ -567,7 +574,10 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
           </span>
         ) : null}
       />
-      {errorText ? <div className="mt-2 text-sm text-red-600">{errorText}</div> : null}
+      {errorText && <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[var(--st-color-error)]">
+        <span>日志拉取失败 · {errorText}{logCheckedAt && ` · 最近尝试 ${logCheckedAt.toLocaleTimeString('zh-CN')}`}</span>
+        <Button size="small" loading={loading} onClick={() => void loadLog()}>重试拉取日志</Button>
+      </div>}
       {normalizedKeyword ? (
         <div
           className={[
@@ -606,14 +616,12 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
         <>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
             <span>
-              {logPages[logPages.length - 1]?.availability === "RETAINED"
-                ? "日志已写入本地文件"
-                : logPages[logPages.length - 1]?.availability === "PENDING"
-                  ? "日志收集中，服务会继续重试引擎日志"
-                  : "等待当前实例生成日志"}
+              {!errorText && (loading ? "正在读取日志" : logContent
+                ? "已读取运行日志"
+                : live ? "运行中，正在收集日志" : "历史实例暂无可用日志")}
               {logContent ? ` · 当前显示 ${logLines.length - (logLines[logLines.length - 1] === "" ? 1 : 0)} 行` : ""}
             </span>
-            {followingTail ? <span>实时跟随中</span> : <span>历史浏览</span>}
+            {live && followingTail ? <span>实时跟随中</span> : <span>历史浏览</span>}
           </div>
           {logPages[0]?.hasOlder ? (
             <div className="my-2 text-center">
@@ -636,7 +644,13 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
             ) : errorText ? (
               <div className="py-12 text-center text-red-300">{errorText}</div>
             ) : (
-              <div className="py-12 text-center text-slate-400">当前实例暂无日志</div>
+              <div className="py-12 text-center text-slate-400">
+                {live ? "等待当前实例生成日志" : "该次执行没有可显示的日志"}
+                {(onMetrics || (isFailed && onDiagnosis)) && <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {onMetrics && <Button onClick={onMetrics}>查看监控指标</Button>}
+                  {isFailed && onDiagnosis && <Button onClick={onDiagnosis}>打开智能排错</Button>}
+                </div>}
+              </div>
             )}
           </div>
           {logPages[logPages.length - 1]?.hasNewer ? (

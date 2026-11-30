@@ -108,6 +108,44 @@ test('filters alarms without losing the instance ID and keeps edit actions in dr
   expect(errors).toEqual([]);
 });
 
+test('links a precise failed-instance ID and separates alarm empty states', async ({ page }) => {
+  const id = '9007199254740993';
+  const requests: string[] = [];
+  let enabled = false;
+  let fail = false;
+  await page.route('**/api/v1/alarm/records?*', (route) => {
+    requests.push(new URL(route.request().url()).searchParams.get('jobInstanceId') || '');
+    return route.fulfill({ json: fail ? { code: 1 } : { code: 0, data: { list: [], total: 0 } } });
+  });
+  await page.route('**/api/v1/alarm/channels', (route) => route.fulfill({
+    json: { code: 0, data: enabled ? [{ id: 31, name: '值班', channelType: 'WEBHOOK', enabled: 1 }] : [] },
+  }));
+  await page.route('**/api/v1/alarm/rules', (route) => route.fulfill({
+    json: { code: 0, data: enabled ? [{ id: 41, enabled: 1 }] : [] },
+  }));
+
+  await page.goto('/alarm?taskInstanceId=' + id);
+  const field = page.getByRole('textbox', { name: '任务实例 ID' });
+  await expect(field).toHaveValue(id);
+  await expect.poll(() => requests[0]).toBe(id);
+  await expect(page.getByText('尚未配置启用的告警通道')).toBeVisible();
+  await expect(page.getByRole('button', { name: '配置告警通道' })).toBeVisible();
+
+  enabled = true;
+  fail = true;
+  await page.reload();
+  await expect(field).toHaveValue(id);
+  await expect(page.getByText('告警记录加载失败', { exact: true })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: '重试读取告警记录' }).click();
+  await expect(page.getByText('没有找到符合条件的告警记录')).toBeVisible();
+
+  await page.getByRole('button', { name: /^重\s*置$/ }).click();
+  await expect(field).toHaveValue('');
+  await expect(page).toHaveURL(/\/alarm$/);
+  await expect.poll(() => requests.at(-1)).toBe('');
+});
+
 test('confirms identity mutations before sending them and does not overwrite the authentication draft', async ({ page }) => {
   const errors = pageErrors(page);
   let localUserId: number | undefined;

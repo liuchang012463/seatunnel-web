@@ -42,6 +42,7 @@ import {
   type AlarmRuleRecord,
 } from '../types';
 import { formatTime } from '../utils';
+import AddOrEditChannelModal from './AddOrEditChannelModal';
 import AddOrEditRuleModal from './AddOrEditRuleModal';
 
 const { confirm } = Modal;
@@ -102,6 +103,7 @@ const RuleTab: React.FC<RuleTabProps> = ({
 }) => {
   const intl = useIntl();
   const drawerRef = useRef<AlarmModalRef>(null);
+  const channelDrawerRef = useRef<AlarmModalRef>(null);
 
   const [loading, setLoading] = useState(false);
   const [togglingId, setTogglingId] = useState<
@@ -770,7 +772,12 @@ const RuleTab: React.FC<RuleTabProps> = ({
       <AddOrEditRuleModal
         ref={drawerRef}
         channels={channelList}
+        onConfigureChannel={() => channelDrawerRef.current?.open({
+          operateType: AlarmOperateType.Create,
+          onSuccess: fetchSupportData,
+        })}
       />
+      <AddOrEditChannelModal ref={channelDrawerRef} />
     </div>
   );
 };

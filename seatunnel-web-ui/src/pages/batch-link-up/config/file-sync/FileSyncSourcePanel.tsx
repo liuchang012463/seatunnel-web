@@ -472,13 +472,19 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
               options={[
                 { label: '全量复制', value: 'FULL' },
                 {
-                  label: '增量 update',
+                  label: '增量同步',
                   value: 'INCREMENTAL',
                   disabled: !incrementalSupported,
                 },
               ]}
             />
+            {!incrementalSupported && <p className="m-0 mt-2 text-sm text-slate-500">
+              {isWebUpload || isFileResource
+                ? '文件上传或资源库仅支持全量复制。增量同步请改用远程目录。'
+                : '增量同步须选择同一远程数据源作为来源与去向。S3／MinIO 还须使用 SeaTunnel Engine 3.0.0。'}
+            </p>}
           </div>
+          <p className="m-0 mt-2 text-sm text-slate-500">同步不会删除目标端已有文件。</p>
           <AdvancedConfig className="mt-3">
             <div className="workflow-panel__field workflow-panel__field--full mt-3">
               <div className="mb-1 text-sm text-slate-500">文件名正则</div>
@@ -521,10 +527,8 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
               </div>
             </div>
           </AdvancedConfig>
-          {isRemote && config.syncType === 'INCREMENTAL' && (
-            <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-600">
-              增量模式要求来源与去向为同一数据源；S3 / MinIO 还要求 SeaTunnel Engine 3.0.0。
-            </div>
+          {incrementalSupported && config.syncType === 'INCREMENTAL' && (
+            <p className="m-0 mt-2 text-sm text-slate-500">增量同步仅复制新增或内容发生变化的文件。</p>
           )}
         </div>
       </section>

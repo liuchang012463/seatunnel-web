@@ -1,5 +1,7 @@
-import { Collapse, Tabs } from 'antd';
-import React, { type ReactNode } from 'react';
+import { Button, Collapse, Tabs } from 'antd';
+import { history } from '@umijs/max';
+import { alarmInstancePath } from '@/pages/alarm/instanceRoute';
+import React, { useState, type ReactNode } from 'react';
 import TaskLogObservability from '@/pages/batch-link-up/components/TaskLogObservability';
 
 const auditViews = [
@@ -23,13 +25,20 @@ interface TaskHistoryDetailProps {
 export default function TaskHistoryDetail({
   instanceItem, jobMode, basic, metrics, script, schedule, tables,
 }: TaskHistoryDetailProps) {
+  const [activeTab, setActiveTab] = useState('logs');
   const entry = (view: 'logs' | 'diagnosis' | (typeof auditViews)[number]['key']) => (
-    <TaskLogObservability instanceItem={instanceItem} jobMode={jobMode} view={view} />
+    <TaskLogObservability instanceItem={instanceItem} jobMode={jobMode} view={view}
+      onMetrics={() => setActiveTab('metrics')} onDiagnosis={() => setActiveTab('diagnosis')} />
   );
 
   return (
+    <>
+    {instanceItem?.id && String(instanceItem.jobStatus).toUpperCase() === 'FAILED' && (
+      <Button onClick={() => history.push(alarmInstancePath(instanceItem.id))}>查看告警</Button>
+    )}
     <Tabs
-      defaultActiveKey="logs"
+      activeKey={activeTab}
+      onChange={setActiveTab}
       items={[
         { key: 'logs', label: '运行日志', children: entry('logs') },
         { key: 'metrics', label: '监控指标', children: metrics },
@@ -57,5 +66,6 @@ export default function TaskHistoryDetail({
         },
       ]}
     />
+    </>
   );
 }

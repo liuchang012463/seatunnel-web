@@ -22,17 +22,20 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { JOB_STATUS_LABELS, SEVERITY_OPTIONS } from '../constants';
 import {
   fetchAlarmRecords,
   fetchChannels,
+  fetchRules,
 } from '../service';
 import type {
   AlarmChannelRecord,
   AlarmRecordRecord,
 } from '../types';
+import { validAlarmInstanceId } from '../instanceRoute';
 import { formatTime } from '../utils';
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -122,10 +125,20 @@ const DEFAULT_STATUS_STYLE: Pick<DisplayStyle, 'className'> = {
   className: 'alarm-record-badge--neutral',
 };
 
-const RecordTab: React.FC = () => {
+interface RecordTabProps {
+  linkedInstanceId?: string;
+  onClearLink: () => void;
+  active: boolean;
+  onSetup: (view: 'channels' | 'rules') => void;
+}
+
+const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, active, onSetup }) => {
   const intl = useIntl();
 
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState<'channels' | 'rules'>();
+  const requestSeq = useRef(0);
 
   const [records, setRecords] = useState<
     AlarmRecordRecord[]
@@ -147,19 +160,16 @@ const RecordTab: React.FC = () => {
    * 点击“筛选”后才提交给接口。
    */
   const [filterValues, setFilterValues] =
-    useState<RecordFilters>({});
+    useState<RecordFilters>({ jobInstanceId: linkedInstanceId });
 
   /**
    * 已经提交给接口的筛选条件。
    * 翻页和刷新时继续使用该条件。
    */
   const [appliedFilters, setAppliedFilters] =
-    useState<RecordFilters>({});
+    useState<RecordFilters>({ jobInstanceId: linkedInstanceId });
   const instanceId = filterValues.jobInstanceId?.trim();
-  const invalidInstanceId = Boolean(instanceId && (
-    !/^[1-9][0-9]{0,18}$/.test(instanceId)
-    || (instanceId.length === 19 && instanceId > '9223372036854775807')
-  ));
+  const invalidInstanceId = Boolean(instanceId && !validAlarmInstanceId(instanceId));
 
   /**
    * 查询告警记录。
@@ -170,7 +180,9 @@ const RecordTab: React.FC = () => {
       size: number,
       filters: RecordFilters,
     ) => {
+      const seq = ++requestSeq.current;
       setLoading(true);
+      setFailed(false);
 
       try {
         const res = await fetchAlarmRecords({
@@ -182,6 +194,7 @@ const RecordTab: React.FC = () => {
           success: filters.success,
         });
 
+        if (seq !== requestSeq.current) return;
         if (res?.code === 0 && res.data) {
           setRecords(
             Array.isArray(res.data.list)
@@ -193,13 +206,15 @@ const RecordTab: React.FC = () => {
           return;
         }
 
-        setRecords([]);
-        setTotal(0);
+        throw new Error('告警记录接口返回失败');
       } catch {
+        if (seq !== requestSeq.current) return;
+        setFailed(true);
         setRecords([]);
         setTotal(0);
+        console.warn('读取告警记录失败', { page, hasInstanceFilter: Boolean(filters.jobInstanceId) });
       } finally {
-        setLoading(false);
+        if (seq === requestSeq.current) setLoading(false);
       }
     },
     [],
@@ -211,7 +226,16 @@ const RecordTab: React.FC = () => {
   const fetchChannelTypes =
     useCallback(async () => {
       try {
-        const res = await fetchChannels();
+        // A rules request failure must not hide channel options or imply that nothing was configured.
+        const [channelResult, ruleResult] = await Promise.allSettled([fetchChannels(), fetchRules()]);
+        const res = channelResult.status === 'fulfilled' ? channelResult.value : undefined;
+        const rules = ruleResult.status === 'fulfilled' ? ruleResult.value : undefined;
+        let setup: 'channels' | 'rules' | undefined;
+        if (res?.code === 0 && Array.isArray(res.data)) {
+          if (!res.data.some(({ enabled }) => enabled === 1)) setup = 'channels';
+          else if (rules?.code === 0 && Array.isArray(rules.data) && !rules.data.some(({ enabled }) => enabled === 1)) setup = 'rules';
+        }
+        setNeedsSetup(setup);
 
         if (
           res?.code !== 0 ||
@@ -245,14 +269,13 @@ const RecordTab: React.FC = () => {
     }, []);
 
   useEffect(() => {
-    void fetchChannelTypes();
+    if (active) void fetchChannelTypes();
+  }, [active, fetchChannelTypes]);
 
-    void fetchRecords(
-      1,
-      DEFAULT_PAGE_SIZE,
-      {},
-    );
-  }, [fetchChannelTypes, fetchRecords]);
+  useEffect(() => {
+    void fetchRecords(1, DEFAULT_PAGE_SIZE, { jobInstanceId: linkedInstanceId });
+    return () => { requestSeq.current += 1; };
+  }, [linkedInstanceId, fetchRecords]);
 
   /**
    * 当前筛选控件是否存在值。
@@ -303,6 +326,10 @@ const RecordTab: React.FC = () => {
    * 重置筛选条件。
    */
   const handleReset = () => {
+    if (linkedInstanceId) {
+      onClearLink();
+      return;
+    }
     setFilterValues({});
     setAppliedFilters({});
     setPageNo(1);
@@ -739,11 +766,21 @@ const RecordTab: React.FC = () => {
                     Empty.PRESENTED_IMAGE_SIMPLE
                   }
                   description={
-                    hasAppliedFilters
-                      ? '没有找到符合条件的告警记录'
+                    loading ? '正在加载告警记录'
+                      : failed ? '告警记录加载失败'
+                      : needsSetup === 'channels' ? '尚未配置启用的告警通道'
+                      : needsSetup === 'rules' ? '尚未配置启用的告警规则'
+                      : hasAppliedFilters ? '没有找到符合条件的告警记录'
                       : '暂时还没有告警记录'
                   }
-                />
+                >
+                  {!loading && failed && <Button onClick={handleRefresh}>重试读取告警记录</Button>}
+                  {!loading && !failed && needsSetup && (
+                    <Button onClick={() => onSetup(needsSetup)}>
+                      {needsSetup === 'channels' ? '配置告警通道' : '配置告警规则'}
+                    </Button>
+                  )}
+                </Empty>
               </div>
             ),
           }}

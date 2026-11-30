@@ -113,7 +113,7 @@ const FileSyncSinkPanel: React.FC<FileSyncSinkPanelProps> = ({
             </Space.Compact>
           </div>
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-5 text-slate-500">
-            复制策略：仅复制新增或内容变化的文件，不删除目标端已有文件；数据格式固定为 binary。
+            复制时不会删除目标端已有文件。增量同步仅复制新增或内容发生变化的文件。
           </div>
         </div>
       </section>

@@ -24,6 +24,7 @@ import DataSourceSyncPlan from "./components/DataSourceSyncPlan";
 import ExecutionStatus from "./components/ExecutionStatus";
 import Footer from "./components/Footer";
 import ScheduleInfo from "./components/ScheduleInfo";
+import TaskViewModal from "../../TaskViewModal";
 import TaskStatus from "./components/TaskStatus";
 import CustomPagination from "../../CustomPagination";
 import { withTimeout } from "@/utils/withTimeout";
@@ -186,6 +187,7 @@ const App: React.FC<Props> = ({
   };
 
   const requestVersionRef = useRef(0);
+  const quickHistoryRef = useRef<{ onOpen: (open: boolean, record: any, callback: () => void) => void }>(null);
   useEffect(() => () => { requestVersionRef.current += 1; }, []);
 
   const fetchTaskList = async (silent = false) => {
@@ -286,7 +288,8 @@ const App: React.FC<Props> = ({
         <TaskNameCell
           name={record.jobName || "-"}
           id={record.id}
-
+          compactId={mode !== "FILE_SYNC"}
+          onOpen={mode !== "FILE_SYNC" ? () => quickHistoryRef.current?.onOpen(true, record, () => {}) : undefined}
           onCopy={() => copyToClipboard(record.id)}
         />
       ),
@@ -300,11 +303,14 @@ const App: React.FC<Props> = ({
       width: TASK_TABLE_COLUMN_WIDTHS.status,
       fixed: "left",
       render: (_content: any, record: any) => (
-        <div className="sync-task-status-cell flex w-full justify-center">
+        <div className="sync-task-status-cell flex w-full flex-col items-center gap-1">
           <TaskStatus
             status={record?.lastJobStatus}
             errorMessage={record?.lastErrorMessage}
           />
+          {mode !== "FILE_SYNC" && <span className="text-sm text-[var(--st-color-text-muted)]">
+            {record.releaseState === "ONLINE" || record.releaseState === 1 ? "已上线" : "未上线"}
+          </span>}
         </div>
       ),
     },
@@ -831,6 +837,7 @@ const App: React.FC<Props> = ({
 
   return (
     <>
+      <TaskViewModal ref={quickHistoryRef} />
       <div className="batch-link-up-page sync-task-list">
         <div className="config-manage-page">
           <div className="operate-bar task-search-wrap">

@@ -1,5 +1,5 @@
 import { useIntl } from "@umijs/max";
-import React from "react";
+import React, { useEffect } from "react";
 
 import type { HistoryItem } from "../../type";
 import HistoryFilterBar from "./components/HistoryFilterBar";
@@ -47,6 +47,18 @@ const TaskHistoryPanel: React.FC<TaskHistoryPanelProps> = ({
     selectedItem,
     statusFilter,
   });
+
+  useEffect(() => {
+    if (loading || historyItems.some(({ id }) => id === instanceItem?.id)) return;
+    if (!historyItems.length) {
+      if (instanceItem?.id) setInstanceItem(null);
+      return;
+    }
+    // Keep a manual selection while it still matches the filters. Otherwise start at the latest run.
+    const latest = historyItems.reduce((latest, item) =>
+      String(item.startTime).localeCompare(String(latest.startTime)) > 0 ? item : latest);
+    setInstanceItem(latest);
+  }, [historyItems, instanceItem?.id, loading, setInstanceItem]);
 
   const handleSelectHistoryItem = (item: HistoryItem) => {
     setInstanceItem(item);
