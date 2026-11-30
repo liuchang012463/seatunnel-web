@@ -15,7 +15,9 @@ test('groups run history without hiding audit capabilities', async ({ page }) =>
   const errors = collectPageErrors(page);
   await page.route('**/api/v1/job/batch-instance/page', (route) => route.fulfill({
     json: { code: 0, data: { bizData: [{
-      id: 56789, jobName: '一次成功运行', jobStatus: 'FINISHED',
+      id: 56788, jobName: '较早一次运行', jobStatus: 'FINISHED', startTime: '2026-11-20 09:00:00',
+    }, {
+      id: 56789, jobName: '一次成功运行', jobStatus: 'FINISHED', startTime: '2026-11-21 09:00:00',
       definitionMode: 'SCRIPT', engineJobId: '774411000', runtimeConfig: 'env { job.mode = "BATCH" }',
     }] } },
   }));
@@ -26,10 +28,14 @@ test('groups run history without hiding audit capabilities', async ({ page }) =>
     await expect(page.getByRole('columnheader', { name: '运行状态' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: '调度计划' })).toBeVisible();
     await expect(page.getByRole('row', { name: /Review Alpha/ })).not.toContainText('引擎任务 ID');
-    await page.getByRole('button', { name: '更多任务操作 Review Alpha' }).click();
-    await page.getByRole('menuitem', { name: '运行历史' }).click();
+    if (viewport.width === 1440) {
+      await page.getByRole('button', { name: 'Review Alpha', exact: true }).press('Enter');
+    } else {
+      await page.getByRole('button', { name: '更多任务操作 Review Alpha' }).click();
+      await page.getByRole('menuitem', { name: '运行历史' }).click();
+    }
     const dialog = page.getByRole('dialog');
-    await dialog.getByText('一次成功运行').click();
+    await expect(dialog.getByRole('paragraph').filter({ hasText: '一次成功运行' })).toBeVisible();
     const mainTabs = dialog.getByRole('tablist').first();
     await expect(mainTabs.getByRole('tab')).toHaveText([
       '运行日志', '监控指标', '智能排错', '过程审计与回放', '配置与信息',
