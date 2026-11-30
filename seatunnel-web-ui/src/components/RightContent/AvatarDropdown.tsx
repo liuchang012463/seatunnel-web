@@ -43,7 +43,7 @@ export const AvatarDropdown = () => {
   );
 
   if (isDevBypass) {
-    return <Space size={8}><UserOutlined aria-hidden />{identity}<span>免登录</span></Space>;
+    return <Space size={8}><UserOutlined aria-hidden />{identity}</Space>;
   }
 
   return (

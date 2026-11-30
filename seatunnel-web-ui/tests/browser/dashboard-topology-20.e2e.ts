@@ -182,7 +182,7 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       const engine = dashboard.locator(".agent-name");
       await expect(engine).toHaveText("数据引接引擎");
       const halo = dashboard.locator(".agent-halo");
-      await expect(halo).toHaveAttribute("cx", "825");
+      await expect(halo).toHaveAttribute("cx", "625");
       await expect(halo).toHaveCSS("transform-box", "fill-box");
       await expect(halo).toHaveCSS("transform-origin", "82px 82px");
       if (viewport.height === 900) {
@@ -222,7 +222,7 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
 
       await dashboard.getByRole("group", { name: "全局统计时间范围" }).getByRole("button", { name: "一周" }).click();
       await expect.poll(() => [...calls].filter((key) => key.startsWith("summary:D7:")).length).toBe(4);
-      await expect(dashboard.getByRole("link", { name: /运行效率分析/ }).last()).toHaveAttribute("href", "/metrics");
+      await expect(dashboard.getByRole("link", { name: /运行效率分析/ }).last()).toHaveAttribute("href", "/metrics?timeRange=D7&taskType=ALL");
       await expect(dashboard.getByRole("link", { name: "查看", exact: true })).toHaveAttribute("href", "/data-exploration/results");
 
       const filtered = page.waitForRequest((request) => request.url().endsWith("/api/v1/data-source/page")

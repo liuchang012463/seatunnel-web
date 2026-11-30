@@ -20,6 +20,8 @@ import {
   Eye,
   FileText,
   Filter,
+  Layers3,
+  List,
   Network,
   Radio,
   RefreshCw,
@@ -462,11 +464,56 @@ const IngestionSituationPage: React.FC = () => {
   ];
   const maxStatus = Math.max(1, ...statusItems.map((item) => item.value));
 
-  // 数据源与任务方式汇入引擎，资源盘点数字仅保留在 KPI。
+  // 拓扑：数据源/采集方式汇入引擎、引擎汇出资源目录均为示意流动曲线
+  const resourceItems = [
+    {
+      label: '已登记数据源',
+      detail: '连接器',
+      value: inventorySummary?.dataSourceCount,
+      tone: 'cyan',
+      icon: <Database size={16} strokeWidth={1.8} />,
+    },
+    {
+      label: '数据库',
+      detail: '资源目录',
+      value: inventorySummary?.databaseCount,
+      tone: 'green',
+      icon: <Layers3 size={16} strokeWidth={1.8} />,
+    },
+    {
+      label: '数据库模式',
+      detail: '元数据',
+      value: inventorySummary?.schemaCount,
+      tone: 'violet',
+      icon: <Network size={16} strokeWidth={1.8} />,
+    },
+    {
+      label: '数据表',
+      detail: '元数据',
+      value: inventorySummary?.tableCount,
+      tone: 'blue',
+      icon: <Archive size={16} strokeWidth={1.8} />,
+    },
+    {
+      label: '字段',
+      detail: '元数据',
+      value: inventorySummary?.columnCount,
+      tone: 'pink',
+      icon: <List size={16} strokeWidth={1.8} />,
+    },
+    {
+      label: '已探查表',
+      detail: '已采集行数 ' + integerFormat.format(inventorySummary?.knownRowCount || 0),
+      value: inventorySummary?.profiledTableCount,
+      tone: 'amber',
+      icon: <Search size={16} strokeWidth={1.8} />,
+    },
+  ];
   const topologySources = sourceRows.slice(0, 6);
   const sourceYs = layoutColumnYs(topologySources.length);
   const taskYs = layoutColumnYs(visibleMetrics.length, 120, 460);
-  const engineInX = 795;
+  const resourceYs = layoutColumnYs(resourceItems.length);
+  const engineInX = 555;
   const engineY = 278;
 
   const rangeLabel = TIME_RANGES.find((range) => range.value === timeRange)?.label || '所选范围';
@@ -768,6 +815,7 @@ const IngestionSituationPage: React.FC = () => {
             <div className="topology-legend">
               <span><i className="legend-dot cyan" />数据源类型（登记）</span>
               <span><i className="legend-dot online" />采集方式 → 引擎</span>
+              <span><i className="legend-dot purple" />资源目录汇总</span>
               <span className="legend-help"><Eye size={13} />悬停采集方式查看执行汇总</span>
               <span className="topology-count">
                 {topologySources.length} 种数据源 · {taskMetrics ? visibleMetrics.length : '—'} 种采集方式
@@ -792,15 +840,17 @@ const IngestionSituationPage: React.FC = () => {
                   </marker>
                 </defs>
                 <rect width="1000" height="560" fill="url(#topology-grid)" />
-                <line x1="318" y1="34" x2="318" y2="526" className="topology-divider" />
-                <line x1="671" y1="34" x2="671" y2="526" className="topology-divider" />
-                <text x="30" y="33" className="topology-column-label">数据源类型</text>
-                <text x="335" y="33" className="topology-column-label">采集方式</text>
-                <text x="688" y="33" className="topology-column-label">数据引接引擎</text>
+                <line x1="220" y1="34" x2="220" y2="526" className="topology-divider" />
+                <line x1="562" y1="34" x2="562" y2="526" className="topology-divider" />
+                <line x1="755" y1="34" x2="755" y2="526" className="topology-divider" />
+                <text x="35" y="33" className="topology-column-label">数据源类型</text>
+                <text x="320" y="33" className="topology-column-label">采集方式</text>
+                <text x="602" y="33" className="topology-column-label">数据引接引擎</text>
+                <text x="812" y="33" className="topology-column-label">资源目录</text>
                 {/* 数据源 → 引擎：示意汇聚流动线（非一一对应） */}
                 {topologySources.map((source, index) => {
                   const y = sourceYs[index];
-                  const d = 'M 244 ' + y + ' C 350 ' + y + ', 650 ' + engineY + ', ' + engineInX + ' ' + engineY;
+                  const d = 'M 148 ' + y + ' C 250 ' + y + ', 385 ' + engineY + ', ' + engineInX + ' ' + engineY;
                   return (
                     <g className="edge-group online" key={'source-edge-' + source.key}>
                       <path d={d} className="edge-hit" />
@@ -813,7 +863,7 @@ const IngestionSituationPage: React.FC = () => {
                 {visibleMetrics.map((metric, index) => {
                   const y = taskYs[index];
                   const selected = selectedTaskType === metric.key || hoveredTaskType === metric.key;
-                  const d = 'M 572 ' + y + ' C 674 ' + y + ', 720 ' + engineY + ', ' + engineInX + ' ' + engineY;
+                  const d = 'M 510 ' + y + ' C 544 ' + y + ', 545 ' + engineY + ', 568 ' + engineY;
                   return (
                     <g
                       className={'edge-group online' + (selected ? ' hovered' : '')}
@@ -835,8 +885,20 @@ const IngestionSituationPage: React.FC = () => {
                     </g>
                   );
                 })}
-                <circle cx="825" cy="278" r="82" className="agent-halo" />
-                <circle cx="825" cy="278" r="59" className="agent-ring" />
+                {/* 引擎 → 资源目录：示意汇出流动线 */}
+                {resourceItems.map((resource, index) => {
+                  const y = resourceYs[index];
+                  const d = 'M 684 ' + engineY + ' C 750 ' + engineY + ', 784 ' + y + ', 846 ' + y;
+                  return (
+                    <g className="edge-group online" key={'resource-edge-' + resource.label}>
+                      <path d={d} className="edge-hit" />
+                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
+                      <path d={d} className="edge-flow online" />
+                    </g>
+                  );
+                })}
+                <circle cx="625" cy="278" r="82" className="agent-halo" />
+                <circle cx="625" cy="278" r="59" className="agent-ring" />
               </svg>
 
               {topologySources.map((source, index) => {
@@ -847,7 +909,7 @@ const IngestionSituationPage: React.FC = () => {
                     key={source.key}
                     type="button"
                     className={'topology-node source-node ' + tone}
-                    style={{ left: '16%', top: topologyTopPercent(y) }}
+                    style={{ left: '11.8%', top: topologyTopPercent(y) }}
                     onClick={() => {
                       setActiveSourceVariant(source.key);
                       setActiveSourceTab('breakdown');
@@ -873,7 +935,7 @@ const IngestionSituationPage: React.FC = () => {
                     type="button"
                     className={'topology-node task-node ' + metric.tone + (selected ? ' selected' : '')}
                     aria-pressed={selectedTaskType === metric.key}
-                    style={{ left: '50%', top: topologyTopPercent(y) }}
+                    style={{ left: '43%', top: topologyTopPercent(y) }}
                     onMouseEnter={() => setHoveredTaskType(metric.key)}
                     onMouseLeave={() => setHoveredTaskType(null)}
                     onFocus={() => setHoveredTaskType(metric.key)}
@@ -899,6 +961,24 @@ const IngestionSituationPage: React.FC = () => {
                 <span className="agent-name">数据引接引擎</span>
                 <span className="agent-meta">统一调度与执行</span>
               </button>
+
+              {resourceItems.map((resource, index) => (
+                <div
+                  key={resource.label}
+                  className={'topology-node resource-node ' + resource.tone}
+                  style={{ left: '87.8%', top: topologyTopPercent(resourceYs[index]) }}
+                >
+                  <span className="resource-icon">{resource.icon}</span>
+                  <span className="resource-copy">
+                    <b>{resource.label}</b>
+                    <small>
+                      {resource.value === undefined
+                        ? '等待目录数据'
+                        : integerFormat.format(resource.value) + ' 项 · ' + resource.detail}
+                    </small>
+                  </span>
+                </div>
+              ))}
 
               {(hoveredTaskType || selectedTaskType) && taskMetrics && (() => {
                 const detailKey = hoveredTaskType || selectedTaskType;

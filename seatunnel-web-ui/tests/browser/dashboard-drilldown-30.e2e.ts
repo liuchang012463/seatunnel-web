@@ -96,7 +96,7 @@ for (const viewport of dashboardViewports) {
       const engine = dashboard.locator(".agent-name");
       await expect(engine).toHaveText("数据引接引擎");
       const halo = dashboard.locator(".agent-halo");
-      await expect(halo).toHaveAttribute("cx", "825");
+      await expect(halo).toHaveAttribute("cx", "625");
       await expect(halo).toHaveCSS("transform-box", "fill-box");
       await expect(halo).toHaveCSS("transform-origin", "82px 82px");
       if (viewport.height === 900) {

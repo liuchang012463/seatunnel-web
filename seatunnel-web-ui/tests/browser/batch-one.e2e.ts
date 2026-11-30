@@ -91,7 +91,7 @@ test('development bypass identifies the account without offering logout', async 
   await page.goto('/bi');
   await expect(page.getByText('默认账号', { exact: true })).toBeVisible();
   await expect(page.getByText('管理员', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('免登录', { exact: true })).toBeVisible();
+  await expect(page.getByText('免登录', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '打开账号菜单' })).toHaveCount(0);
   const nav = page.getByRole('navigation', { name: '主导航' });
   await nav.getByText('系统管理', { exact: true }).click();
