@@ -67,6 +67,9 @@
   display: flex !important;
   flex: 1 1 0%;
   flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
   overflow: hidden;
 
@@ -74,6 +77,9 @@
     display: flex !important;
     flex: 1 1 auto;
     flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 0;
     height: 100%;
   }
@@ -82,6 +88,9 @@
     display: flex !important;
     flex: 1 1 auto;
     flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 0;
   }
 
@@ -89,13 +98,16 @@
   .file-resources-page__tabs > .ant-tabs-content-holder,
   .file-resources-page__tabs .ant-tabs-content,
   .file-resources-page__tabs .ant-tabs-tabpane {
+    min-width: 0;
     min-height: 0;
+    max-width: 100%;
   }
 
   .file-resources-page__tabs {
     display: flex;
     flex: 1 1 0%;
     flex-direction: column;
+    width: 100%;
   }
 
   .file-resources-page__tabs > .ant-tabs-nav {
@@ -106,17 +118,23 @@
   .file-resources-page__tabs > .ant-tabs-content-holder {
     display: flex;
     flex: 1 1 0%;
+    width: 100%;
     overflow: hidden;
   }
 
   .file-resources-page__tabs .ant-tabs-content {
+    width: 100%;
     height: 100%;
   }
 
   // Keep the inactive panels subject to Ant Design's hiding rule.
   .file-resources-page__tabs .ant-tabs-tabpane-active {
     display: flex;
+    flex: 0 0 100%;
     flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     height: 100%;
   }
 }
@@ -126,6 +144,9 @@
   display: flex;
   flex: 1 1 0%;
   flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
   height: 100%;
 }
@@ -143,6 +164,9 @@
 .file-resources-page__workspace .file-resource-browser__table {
   display: flex;
   flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   min-height: 0;
 
   .ant-pro-table,
@@ -154,6 +178,9 @@
     display: flex;
     flex: 1 1 0%;
     flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 0;
     height: 100%;
   }
@@ -163,6 +190,9 @@
     display: flex;
     flex: 1 1 0%;
     flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
     min-height: 0;
   }
 

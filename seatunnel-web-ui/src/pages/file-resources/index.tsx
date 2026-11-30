@@ -308,7 +308,7 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '文件名',
       key: 'fileName',
-      width: 220,
+      width: 180,
       ellipsis: true,
       render: (_, record) => {
         const fileName = record.fileName || record.logicalPath?.split('/').filter(Boolean).pop();
@@ -322,20 +322,23 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '目标目录',
       key: 'path',
-      width: 220,
+      width: 180,
       ellipsis: true,
-      render: (_, record) => record.targetPath || record.path || '/',
+      render: (_, record) => {
+        const target = record.targetPath || record.path || '/';
+        return <Text ellipsis title={target}>{target}</Text>;
+      },
     },
     {
       title: '大小',
       key: 'totalSize',
-      width: 130,
+      width: 84,
       render: (_, record) => formatBytes(record.totalSize),
     },
     {
       title: '状态',
       key: 'status',
-      width: 120,
+      width: 84,
       render: (_, record) => {
         // Existing records store cancellations under the failed status.
         const status = isFileResourceUploadCancelled(record.errorMessage)
@@ -346,7 +349,7 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '开始时间',
       key: 'startedAt',
-      width: 210,
+      width: 170,
       render: (_, record) => <span className="file-resource-browser__timestamp">
         {formatResourceTime(record.startedAt, record.createTime, record.startTime)}
       </span>,
@@ -354,7 +357,7 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '结束时间',
       key: 'finishedAt',
-      width: 210,
+      width: 170,
       render: (_, record) => <span className="file-resource-browser__timestamp">
         {formatResourceTime(record.finishedAt, record.finishTime)}
       </span>,
@@ -362,13 +365,14 @@ const FileResourcesPage: React.FC = () => {
     {
       title: '耗时',
       key: 'durationMs',
-      width: 120,
+      width: 80,
       render: (_, record) => formatUploadDuration(record),
     },
     {
       title: '说明',
       key: 'errorMessage',
-      width: 310,
+      width: 150,
+      ellipsis: true,
       render: (_, record) => record.errorMessage
         ? <UploadFailureDetails failure={new FileResourceUploadError(record.errorMessage)} /> : '-',
     },
@@ -484,7 +488,7 @@ const FileResourcesPage: React.FC = () => {
                       dataSource={records.bizData}
                       loading={recordsLoading}
                       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无上传记录" /> }}
-                      scroll={{ x: 1540, y: '100%' }}
+                      scroll={{ x: 1098, y: '100%' }}
                       pagination={false}
                     />
                   </div>

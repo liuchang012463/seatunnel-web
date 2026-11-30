@@ -174,7 +174,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         title: '名称',
         dataIndex: 'name',
         key: 'name',
-        width: compact ? 260 : 360,
+        width: compact ? 240 : 300,
         ellipsis: true,
         render: (_, record) => {
           const directory = isDirectoryResource(record);
@@ -215,19 +215,19 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       {
         title: '类型',
         key: 'resourceType',
-        width: 120,
+        width: 110,
         render: (_, record) => (isDirectoryResource(record) ? <Tag color="blue">文件夹</Tag> : <Tag>文件</Tag>),
       },
       {
         title: '大小',
         key: 'size',
-        width: 120,
+        width: 100,
         render: (_, record) => (isDirectoryResource(record) ? '-' : formatBytes(record.size)),
       },
       {
         title: '更新时间',
         key: 'updateTime',
-        width: 210,
+        width: 190,
         render: (_, record) => (
           <span className="file-resource-browser__timestamp">
             {formatResourceTime(record.updateTime, record.modifiedTime, record.createTime)}
@@ -356,8 +356,8 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
     : '当前目录为空，先上传文件或新建目录';
   // 为管理页表头和分页预留空间，滚动表体使用剩余高度，避免挤出分页。
   const tableScroll = compact
-    ? { x: 'max-content' }
-    : { x: 'max-content', y: '100%' };
+    ? { x: 950 }
+    : { x: 1010, y: '100%' };
 
   return (
     <div className={`file-resource-browser${compact ? ' file-resource-browser--compact' : ''}`}>
