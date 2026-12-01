@@ -65,6 +65,19 @@ class DataExplorationServiceTest {
     @Mock private org.apache.seatunnel.web.api.service.DataSourceCatalogService catalogService;
 
     @Test
+    void markdownExportRequiresAServiceLevelBinding() {
+        stubReadySource();
+        var binding = metadataBindingDao.queryByDataSourceId(42L);
+        binding.setOmServiceFqn("\"service.with.dots\"");
+        var exploration = service();
+        assertEquals("\"service.with.dots\"", exploration.markdownExportServiceFqn(42L));
+
+        binding.setOmServiceFqn("st_ds_42.orders");
+        assertThrows(org.apache.seatunnel.web.core.exceptions.ServiceException.class,
+                () -> exploration.markdownExportServiceFqn(42L));
+    }
+
+    @Test
     void listsOnlyDatabasesOwnedByTheDataSourceBinding() {
         stubReadySource();
         doReturn(new OpenMetadataPage<>(List.of(

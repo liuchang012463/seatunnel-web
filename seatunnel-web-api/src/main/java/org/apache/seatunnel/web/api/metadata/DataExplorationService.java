@@ -785,6 +785,15 @@ public class DataExplorationService {
         return table;
     }
 
+    /** Resolves the root of a whole-service export without accepting a client-supplied FQN. */
+    String markdownExportServiceFqn(Long dataSourceId) {
+        String fqn = context(dataSourceId).serviceFqn();
+        if (OpenMetadataFqn.parts(fqn).size() != 1) {
+            throw invalid("元数据绑定不是 service 层级");
+        }
+        return fqn;
+    }
+
     private ExplorationContext context(Long dataSourceId) {
         if (!configResolver.isEnabled()) {
             throw invalid("OpenMetadata integration is disabled");
