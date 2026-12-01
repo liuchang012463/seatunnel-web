@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.apache.seatunnel.web.dao.entity.OfflineImportTask;
 import org.apache.seatunnel.web.spi.bean.dto.OfflineImportTaskQueryDTO;
 
+import java.util.List;
+
 public interface OfflineImportTaskDao extends IDao<OfflineImportTask> {
 
     IPage<OfflineImportTask> queryPage(OfflineImportTaskQueryDTO queryDTO, Integer ownerId);
@@ -27,6 +29,9 @@ public interface OfflineImportTaskDao extends IDao<OfflineImportTask> {
 
     /** Keeps an in-flight task alive so another instance does not reclaim it. */
     boolean touchActive(Long id, java.util.Date updateTime);
+
+    /** Lists RUNNING/QUEUED tasks whose heartbeat is older than the cutoff before failing them. */
+    List<OfflineImportTask> listStaleActive(java.util.Date cutoff);
 
     /** Fails RUNNING/QUEUED tasks whose heartbeat is older than the cutoff. */
     int failStaleActive(java.util.Date cutoff, String errorMessage);

@@ -97,10 +97,12 @@ export async function fetchAlarmRecords(
 
 const BATCH_DEFINITION_API = '/api/v1/job/batch-definition';
 const STREAMING_DEFINITION_API = '/api/v1/job/streaming-definition';
+const OFFLINE_IMPORT_API = '/api/v1/offline-import-tasks';
 
 interface JobDefinitionPageItem {
   id: number;
   jobName: string;
+  taskType?: string;
 }
 
 interface JobDefinitionPageResult {
@@ -108,13 +110,23 @@ interface JobDefinitionPageResult {
   pagination: { total: number; pageNo: number; pageSize: number };
 }
 
+interface OfflineImportTaskPageItem {
+  id: number;
+  name: string;
+}
+
+interface OfflineImportTaskPageResult {
+  bizData: OfflineImportTaskPageItem[];
+  pagination: { total: number; pageNo: number; pageSize: number };
+}
+
 /**
- * 并发拉取离线 + 实时任务定义，合并为下拉选项。
+ * 并发拉取离线、文件、实时与离线文件导入任务定义，合并为下拉选项。
  * 后端分页接口返回 { code, data: { bizData, pagination } }。
  */
 export async function fetchAllJobDefinitions(): Promise<JobDefinitionOption[]> {
   const body = { pageNo: 1, pageSize: 1000 };
-  const [batchRes, streamRes] = await Promise.all([
+  const [batchRes, streamRes, offlineRes] = await Promise.all([
     HttpUtils.post<JobDefinitionPageResult>(
       `${BATCH_DEFINITION_API}/page`,
       body,
@@ -122,6 +134,9 @@ export async function fetchAllJobDefinitions(): Promise<JobDefinitionOption[]> {
     HttpUtils.post<JobDefinitionPageResult>(
       `${STREAMING_DEFINITION_API}/page`,
       body,
+    ).catch(() => null),
+    HttpUtils.get<OfflineImportTaskPageResult>(
+      `${OFFLINE_IMPORT_API}/page?pageNo=1&pageSize=100`,
     ).catch(() => null),
   ]);
 
@@ -132,7 +147,13 @@ export async function fetchAllJobDefinitions(): Promise<JobDefinitionOption[]> {
   if (Array.isArray(batchList)) {
     batchList.forEach((item) => {
       if (item?.id != null && item?.jobName) {
-        result.push({ id: item.id, jobName: item.jobName, type: 'batch' });
+        const isFileTask =
+          item.taskType === 'FILE_TRANSFER' || item.taskType === 'FILE_INGEST';
+        result.push({
+          id: item.id,
+          jobName: item.jobName,
+          type: isFileTask ? 'file' : 'batch',
+        });
       }
     });
   }
@@ -145,6 +166,48 @@ export async function fetchAllJobDefinitions(): Promise<JobDefinitionOption[]> {
         result.push({ id: item.id, jobName: item.jobName, type: 'streaming' });
       }
     });
+  }
+
+  const offlineData = (
+    offlineRes as ApiResponse<OfflineImportTaskPageResult> | null
+  )?.data;
+  const offlineList = offlineData?.bizData;
+  if (Array.isArray(offlineList)) {
+    offlineList.forEach((item) => {
+      if (item?.id != null && item?.name) {
+        result.push({
+          id: item.id,
+          jobName: item.name,
+          type: 'offline_import',
+        });
+      }
+    });
+    const total = offlineData?.pagination?.total ?? offlineList.length;
+    if (total > 100) {
+      const extraPages = Math.min(Math.ceil(total / 100), 10);
+      const restResponses = await Promise.all(
+        Array.from({ length: extraPages - 1 }, (_, index) =>
+          HttpUtils.get<OfflineImportTaskPageResult>(
+            `${OFFLINE_IMPORT_API}/page?pageNo=${index + 2}&pageSize=100`,
+          ).catch(() => null),
+        ),
+      );
+      restResponses.forEach((res) => {
+        const pageItems = (res as ApiResponse<OfflineImportTaskPageResult> | null)
+          ?.data?.bizData;
+        if (Array.isArray(pageItems)) {
+          pageItems.forEach((item) => {
+            if (item?.id != null && item?.name) {
+              result.push({
+                id: item.id,
+                jobName: item.name,
+                type: 'offline_import',
+              });
+            }
+          });
+        }
+      });
+    }
   }
 
   return result;

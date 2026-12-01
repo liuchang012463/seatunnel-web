@@ -171,8 +171,29 @@ public class StreamingJobResultHandler {
                     instanceId, status);
             return false;
         }
+        Date occurredTime = new Date();
         persistFinalResult(instanceId, status);
-        publishStatusChanged(instanceId, previous, status, safeMessage);
+        publishStatusChanged(instanceId, previous, status, safeMessage, occurredTime);
+        return true;
+    }
+
+    /** Applies a recovered terminal status across any running-like state and dispatches completion hooks. */
+    public boolean handleFinalStatusIfRunningLike(Long instanceId, JobStatus status, String errorMessage) {
+        if (instanceId == null || instanceId <= 0 || status == null) {
+            return false;
+        }
+        JobInstanceVO previous = streamingJobInstanceService.selectById(instanceId);
+        String safeMessage = JobStatus.FINISHED.equals(status) ? null : RedactedErrors.mask(errorMessage);
+        boolean updated = streamingJobInstanceService.updateFinalStatusIfRunningLike(
+                instanceId, status, safeMessage);
+        if (!updated) {
+            log.info("Skip recovered streaming final status because instance is no longer running-like, "
+                    + "instanceId={}, status={}", instanceId, status);
+            return false;
+        }
+        Date occurredTime = new Date();
+        persistFinalResult(instanceId, status);
+        publishStatusChanged(instanceId, previous, status, safeMessage, occurredTime);
         return true;
     }
 
@@ -206,30 +227,33 @@ public class StreamingJobResultHandler {
         boolean updated = streamingJobInstanceService.updateFinalStatusIfRunningLike(
                 jobInstanceId, JobStatus.CANCELED, safeMessage);
         if (updated) {
+            Date occurredTime = new Date();
             persistFinalResult(jobInstanceId, JobStatus.CANCELED);
-            publishStatusChanged(jobInstanceId, previous, JobStatus.CANCELED, safeMessage);
+            publishStatusChanged(jobInstanceId, previous, JobStatus.CANCELED, safeMessage, occurredTime);
         }
         return updated;
     }
 
     private void updateStatus(Long jobInstanceId, JobStatus status, String errorMessage) {
         JobInstanceVO previous = streamingJobInstanceService.selectById(jobInstanceId);
+        Date occurredTime = new Date();
         StreamingJobInstance po = new StreamingJobInstance();
         po.setId(jobInstanceId);
         po.setJobStatus(status);
-        po.setEndTime(new Date());
+        po.setEndTime(occurredTime);
         po.setErrorMessage(errorMessage);
 
         streamingJobInstanceService.updateById(po);
 
         persistFinalResult(jobInstanceId, status);
-        publishStatusChanged(jobInstanceId, previous, status, errorMessage);
+        publishStatusChanged(jobInstanceId, previous, status, errorMessage, occurredTime);
     }
 
     private void publishStatusChanged(Long instanceId,
                                       JobInstanceVO previous,
                                       JobStatus newStatus,
-                                      String errorMessage) {
+                                      String errorMessage,
+                                      Date occurredTime) {
         if (eventPublisher == null || instanceId == null || newStatus == null) {
             return;
         }
@@ -251,7 +275,9 @@ public class StreamingJobResultHandler {
                 newStatus,
                 oldStatus,
                 errorMessage,
-                previous == null ? null : previous.getEngineJobId()));
+                previous == null ? null : previous.getEngineJobId(),
+                occurredTime,
+                org.apache.seatunnel.web.common.enums.JobMode.STREAMING.name()));
     }
 
     private void persistFinalResult(Long jobInstanceId, JobStatus status) {

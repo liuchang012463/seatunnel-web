@@ -3,6 +3,7 @@ package org.apache.seatunnel.web.api.service.impl;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.seatunnel.web.api.alarm.event.JobStatusChangedEvent;
 import org.apache.seatunnel.web.api.lake.job.LakeJobGuard;
 import org.apache.seatunnel.web.api.metrics.BatchJobSubmitter;
 import org.apache.seatunnel.web.api.metrics.JobResultHandler;
@@ -26,6 +27,7 @@ import org.apache.seatunnel.web.spi.bean.vo.JobInstanceVO;
 import org.apache.seatunnel.web.spi.enums.Status;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +60,8 @@ public class BatchJobExecutorServiceImpl implements BatchJobExecutorService {
     private final LakeJobGuard lakeJobGuard;
     private final JobResultHandler jobResultHandler;
     private final TaskExecutor batchJobSubmitExecutor;
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
     private final Set<Long> submittingDefinitionIds = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService submissionHeartbeat =
             Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -457,14 +461,21 @@ public class BatchJobExecutorServiceImpl implements BatchJobExecutorService {
             return;
         }
 
+        String safeMessage = error == null
+                ? "Batch job submission failed"
+                : HoconSensitiveMaskUtil.maskSensitiveText(error.getMessage());
+        Date occurredTime = new Date();
         JobInstance update = new JobInstance();
         update.setId(instance.getId());
         update.setJobStatus(JobStatus.FAILED);
-        update.setEndTime(new Date());
-        update.setErrorMessage(error == null
-                ? "Batch job submission failed"
-                : HoconSensitiveMaskUtil.maskSensitiveText(error.getMessage()));
+        update.setEndTime(occurredTime);
+        update.setErrorMessage(safeMessage);
         instanceService.updateById(update);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new JobStatusChangedEvent(
+                    this, instance.getId(), instance.getJobDefinitionId(),
+                    JobStatus.FAILED, null, safeMessage, null, occurredTime, null));
+        }
     }
 
     /**

@@ -129,8 +129,10 @@ public class AlarmChannelServiceImpl implements AlarmChannelService {
         record.setSeverity(data.getSeverity().name());
         record.setSuccess(result.isSuccess() ? 1 : 0);
         record.setErrorMessage(result.isSuccess() ? null : result.getMessage());
+        Date now = new Date();
         record.setContent(data.getContent());
-        record.setSentTime(new Date());
+        record.setOccurredTime(now);
+        record.setSentTime(now);
         record.initInsert();
         alarmRecordDao.insert(record);
 

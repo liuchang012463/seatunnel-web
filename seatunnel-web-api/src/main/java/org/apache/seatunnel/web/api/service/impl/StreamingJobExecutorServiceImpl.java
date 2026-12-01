@@ -3,6 +3,7 @@ package org.apache.seatunnel.web.api.service.impl;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.seatunnel.web.api.alarm.event.JobStatusChangedEvent;
 import org.apache.seatunnel.web.api.lake.job.LakeJobGuard;
 import org.apache.seatunnel.web.api.metrics.streaming.StreamingJobResultHandler;
 import org.apache.seatunnel.web.api.metrics.streaming.StreamingJobSubmitter;
@@ -25,6 +26,7 @@ import org.apache.seatunnel.web.spi.bean.vo.JobInstanceVO;
 import org.apache.seatunnel.web.spi.enums.Status;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,8 @@ public class StreamingJobExecutorServiceImpl implements StreamingJobExecutorServ
     private final LakeJobGuard lakeJobGuard;
     private final StreamingJobResultHandler streamingJobResultHandler;
     private final TaskExecutor jobSubmitExecutor;
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
     private final Set<Long> submittingDefinitionIds = ConcurrentHashMap.newKeySet();
     private final ScheduledExecutorService submissionHeartbeat =
             Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -548,14 +552,21 @@ public class StreamingJobExecutorServiceImpl implements StreamingJobExecutorServ
             return;
         }
 
+        String safeMessage = error == null
+                ? "Streaming job submission failed"
+                : HoconSensitiveMaskUtil.maskSensitiveText(error.getMessage());
+        Date occurredTime = new Date();
         StreamingJobInstance update = new StreamingJobInstance();
         update.setId(instance.getId());
         update.setJobStatus(JobStatus.FAILED);
-        update.setEndTime(new Date());
-        update.setErrorMessage(error == null
-                ? "Streaming job submission failed"
-                : HoconSensitiveMaskUtil.maskSensitiveText(error.getMessage()));
+        update.setEndTime(occurredTime);
+        update.setErrorMessage(safeMessage);
         streamingJobInstanceService.updateById(update);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new JobStatusChangedEvent(
+                    this, instance.getId(), instance.getJobDefinitionId(),
+                    JobStatus.FAILED, null, safeMessage, null, occurredTime, JobMode.STREAMING.name()));
+        }
     }
 
     private void acquireSubmissionSlot(Long jobDefinitionId) {

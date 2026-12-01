@@ -252,7 +252,7 @@ public class JobInstanceRecoveryScheduler {
             }
             if (instance.getEngineJobId() == null || instance.getEngineJobId().isBlank()) {
                 if (JobStatus.CANCELING.equals(instance.getJobStatus())) {
-                    streamingJobInstanceDao.updateFinalStatusIfRunningLike(
+                    streamingJobResultHandler.handleFinalStatusIfRunningLike(
                             instance.getId(), JobStatus.CANCELED, "任务取消已确认，未保存 Engine 作业 ID。");
                 } else {
                     streamingJobResultHandler.handleFinalStatusIfStarting(
@@ -318,7 +318,7 @@ public class JobInstanceRecoveryScheduler {
                         lastActivity(instance),
                         targetStatus,
                         errorMessage)
-                : streamingJobInstanceDao.updateFinalStatusIfRunningLike(
+                : streamingJobResultHandler.handleFinalStatusIfRunningLike(
                         instance.getId(), targetStatus, errorMessage);
         if (!updated) {
             log.info(

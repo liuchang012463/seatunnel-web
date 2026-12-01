@@ -38,6 +38,12 @@ public class JobStatusChangedEvent extends ApplicationEvent {
 
     private final Date eventTime;
 
+    /** 异常或状态终止实际发生时间（可能早于异步告警发送时间）。 */
+    private final Date occurredTime;
+
+    /** 可选的任务类别提示，例如 OFFLINE_IMPORT，避免跨表 ID 查找歧义。 */
+    private final String jobModeHint;
+
     public JobStatusChangedEvent(Object source,
                                  Long jobInstanceId,
                                  Long jobDefinitionId,
@@ -45,6 +51,18 @@ public class JobStatusChangedEvent extends ApplicationEvent {
                                  JobStatus oldStatus,
                                  String errorMessage,
                                  String engineJobId) {
+        this(source, jobInstanceId, jobDefinitionId, newStatus, oldStatus, errorMessage, engineJobId, null, null);
+    }
+
+    public JobStatusChangedEvent(Object source,
+                                 Long jobInstanceId,
+                                 Long jobDefinitionId,
+                                 JobStatus newStatus,
+                                 JobStatus oldStatus,
+                                 String errorMessage,
+                                 String engineJobId,
+                                 Date occurredTime,
+                                 String jobModeHint) {
         super(source);
         this.jobInstanceId = jobInstanceId;
         this.jobDefinitionId = jobDefinitionId;
@@ -53,5 +71,7 @@ public class JobStatusChangedEvent extends ApplicationEvent {
         this.errorMessage = errorMessage;
         this.engineJobId = engineJobId;
         this.eventTime = new Date();
+        this.occurredTime = occurredTime != null ? occurredTime : this.eventTime;
+        this.jobModeHint = jobModeHint;
     }
 }

@@ -45,5 +45,8 @@ public class AlarmRecordEntity extends BaseEntity {
 
     private String content;
 
+    /** 异常或状态变更实际发生时间（早于告警发送时间）。 */
+    private Date occurredTime;
+
     private Date sentTime;
 }

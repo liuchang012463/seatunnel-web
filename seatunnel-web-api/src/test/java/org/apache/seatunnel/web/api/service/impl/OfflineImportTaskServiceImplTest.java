@@ -1,5 +1,6 @@
 package org.apache.seatunnel.web.api.service.impl;
 
+import org.apache.seatunnel.web.api.alarm.event.JobStatusChangedEvent;
 import org.apache.seatunnel.web.api.fileresource.storage.FileResourceStorageProvider;
 import org.apache.seatunnel.web.api.offlineimport.ExecutionLogBuffer;
 import org.apache.seatunnel.web.api.offlineimport.OfflineImportProperties;
@@ -33,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.OutputStream;
@@ -697,6 +700,43 @@ class OfflineImportTaskServiceImplTest {
 
         ServiceException exception = assertThrows(ServiceException.class, () -> service.create(dto));
         assertEquals(Status.REQUEST_PARAMS_NOT_VALID_ERROR.getCode(), exception.getCode());
+    }
+
+    @Test
+    void failedRunAndQueueRejectionPublishAlarmStatusChangedEvents() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ReflectionTestUtils.setField(service, "eventPublisher", publisher);
+
+        OfflineImportTask existing = task(25L, "PENDING", USER_ID);
+        existing.setName("offline_dmp_alarm");
+        when(offlineImportTaskDao.queryById(25L)).thenReturn(existing, existing);
+        when(offlineImportTaskDao.markQueuedIfExecutable(eq(25L), eq(USER_ID), any())).thenReturn(true);
+        when(offlineImportTaskDao.markRunningFromQueued(eq(25L), eq(USER_ID), any())).thenReturn(true);
+        doAnswer(invocation -> {
+            org.apache.seatunnel.web.dao.entity.OfflineImportTaskRun run = invocation.getArgument(0);
+            run.setId(2501L);
+            return 1;
+        }).when(offlineImportTaskRunDao).insert(any());
+        when(dataSourceDao.queryById(DATASOURCE_ID)).thenReturn(null);
+        when(offlineImportTaskDao.markTerminatedIfActive(eq(25L), eq("FAILED"), any(), any(), any()))
+                .thenReturn(true);
+        service.setExecutorForTest(Runnable::run);
+
+        service.execute(25L);
+
+        ArgumentCaptor<ApplicationEvent> eventCaptor = ArgumentCaptor.forClass(ApplicationEvent.class);
+        verify(publisher).publishEvent(eventCaptor.capture());
+        JobStatusChangedEvent published = assertInstanceOfEvent(eventCaptor.getValue());
+        assertEquals(2501L, published.getJobInstanceId());
+        assertEquals(25L, published.getJobDefinitionId());
+        assertEquals(org.apache.seatunnel.web.common.enums.JobStatus.FAILED, published.getNewStatus());
+        assertEquals("OFFLINE_IMPORT", published.getJobModeHint());
+        assertNotNull(published.getOccurredTime());
+    }
+
+    private JobStatusChangedEvent assertInstanceOfEvent(Object value) {
+        assertTrue(value instanceof JobStatusChangedEvent);
+        return (JobStatusChangedEvent) value;
     }
 
     private OfflineImportTask ownedTask(Long id, String status) {

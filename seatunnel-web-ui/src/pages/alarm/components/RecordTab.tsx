@@ -613,10 +613,10 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
                 title={tooltipContent}
                 placement="topRight"
                 color="var(--st-color-bg-panel)"
-                overlayStyle={{
-                  maxWidth: 'calc(100vw - 24px)',
-                }}
                 styles={{
+                  root: {
+                    maxWidth: 'calc(100vw - 24px)',
+                  },
                   body: {
                     width: 'min(360px, calc(100vw - 48px))',
                     maxWidth: 'calc(100vw - 48px)',
@@ -648,6 +648,21 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
             </div>
           );
         },
+      },
+      {
+        title: '异常发生时间',
+        dataIndex: 'occurredTime',
+        key: 'occurredTime',
+        width: 180,
+        render: (occurredTime?: string) => (
+          <span className="alarm-record-time inline-flex items-center gap-1.5 whitespace-nowrap text-sm">
+            <Clock3 className="alarm-record-time__icon h-3.5 w-3.5 shrink-0" />
+
+            {occurredTime
+              ? formatTime(occurredTime)
+              : '-'}
+          </span>
+        ),
       },
       {
         title: '发送时间',
@@ -766,7 +781,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
           columns={columns}
           dataSource={records}
           scroll={{
-            x: 1080,
+            x: 1260,
             y: '100%',
           }}
           pagination={false}

@@ -14,6 +14,7 @@ import org.apache.seatunnel.web.spi.bean.dto.OfflineImportTaskQueryDTO;
 import org.springframework.stereotype.Repository;
 
 import java.util.Date;
+import java.util.List;
 
 @Repository
 public class OfflineImportTaskDaoImpl extends BaseDao<OfflineImportTask, OfflineImportTaskMapper>
@@ -172,6 +173,16 @@ public class OfflineImportTaskDaoImpl extends BaseDao<OfflineImportTask, Offline
                 .in(OfflineImportTask::getStatus, "RUNNING", "QUEUED")
                 .set(OfflineImportTask::getUpdateTime, updateTime);
         return mybatisMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public List<OfflineImportTask> listStaleActive(Date cutoff) {
+        if (cutoff == null) {
+            return List.of();
+        }
+        return mybatisMapper.selectList(new LambdaQueryWrapper<OfflineImportTask>()
+                .in(OfflineImportTask::getStatus, "RUNNING", "QUEUED")
+                .lt(OfflineImportTask::getUpdateTime, cutoff));
     }
 
     @Override

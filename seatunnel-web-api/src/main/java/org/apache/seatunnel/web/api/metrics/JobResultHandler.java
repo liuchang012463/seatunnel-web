@@ -115,7 +115,7 @@ public class JobResultHandler {
         String safeMessage = maskErrorMessage(message);
         boolean updated = instanceService.markCancelingIfStarting(jobInstanceId, engineJobId, safeMessage);
         if (updated) {
-            publishStatusChanged(jobInstanceId, JobStatus.CANCELING, safeMessage);
+            publishStatusChanged(jobInstanceId, JobStatus.CANCELING, safeMessage, new Date());
         }
         return updated;
     }
@@ -353,13 +353,14 @@ public class JobResultHandler {
                                  JobStatus status,
                                  String errorMessage) {
         String safeErrorMessage = normalizeErrorMessage(status, errorMessage);
+        Date occurredTime = new Date();
         boolean updated = instanceService.updateFinalStatusIfRunningLike(
                 jobInstanceId, status, safeErrorMessage);
         if (!updated) {
             return false;
         }
 
-        publishStatusChanged(jobInstanceId, status, safeErrorMessage);
+        publishStatusChanged(jobInstanceId, status, safeErrorMessage, occurredTime);
 
         log.info(
                 "Batch job instance final status updated, instanceId={}, status={}, errorMessage={}",
@@ -376,6 +377,7 @@ public class JobResultHandler {
                                          JobStatus status,
                                          String errorMessage) {
         String safeErrorMessage = normalizeErrorMessage(status, errorMessage);
+        Date occurredTime = new Date();
         boolean updated = instanceService.updateFinalStatusIfStarting(
                 jobInstanceId,
                 expectedEngineJobId,
@@ -385,7 +387,7 @@ public class JobResultHandler {
         if (!updated) {
             return false;
         }
-        publishStatusChanged(jobInstanceId, status, safeErrorMessage);
+        publishStatusChanged(jobInstanceId, status, safeErrorMessage, occurredTime);
         log.info("Batch STARTING job instance final status updated, instanceId={}, status={}, errorMessage={}",
                 jobInstanceId, status, safeErrorMessage);
         return true;
@@ -399,14 +401,17 @@ public class JobResultHandler {
         return JobStatus.FINISHED.equals(status) ? null : normalizeErrorMessage(errorMessage);
     }
 
-    private void publishStatusChanged(Long jobInstanceId, JobStatus status, String errorMessage) {
+    private void publishStatusChanged(Long jobInstanceId,
+                                      JobStatus status,
+                                      String errorMessage,
+                                      Date occurredTime) {
         // Publish a status-change event so the alarm sub-system (and any other
         // listener) can react. oldStatus / engineJobId are unknown here; the
         // alarm engine enriches them via JobInstanceLookup.
         try {
             eventPublisher.publishEvent(new JobStatusChangedEvent(
                     this, jobInstanceId, null, status, null,
-                    errorMessage, null));
+                    errorMessage, null, occurredTime, null));
         } catch (Exception e) {
             log.warn("Publish job status change event failed, instanceId={}", jobInstanceId, e);
         }

@@ -85,9 +85,16 @@ function parseStringValues(value?: string): string[] {
  * 生成任务选项名称。
  */
 function getJobOptionLabel(job: JobDefinitionOption) {
-  return job.type === 'batch'
-    ? `[离线] ${job.jobName}`
-    : `[实时] ${job.jobName}`;
+  switch (job.type) {
+    case 'streaming':
+      return `[实时] ${job.jobName}`;
+    case 'file':
+      return `[文件] ${job.jobName}`;
+    case 'offline_import':
+      return `[离线文件] ${job.jobName}`;
+    default:
+      return `[离线] ${job.jobName}`;
+  }
 }
 
 const AddOrEditRuleModal = forwardRef<

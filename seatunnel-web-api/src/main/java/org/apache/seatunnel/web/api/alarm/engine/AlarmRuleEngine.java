@@ -73,7 +73,7 @@ public class AlarmRuleEngine {
 
             // Always resolve the instance: we need the definition's release
             // state to enforce "alarms only for online tasks".
-            JobInstanceBasic basic = jobInstanceLookup.lookup(event.getJobInstanceId());
+            JobInstanceBasic basic = jobInstanceLookup.lookup(event);
             if (basic == null) {
                 log.warn("Skip alarm: job instance not found, jobInstanceId={}",
                         event.getJobInstanceId());
@@ -143,6 +143,7 @@ public class AlarmRuleEngine {
         }
 
         try {
+            Date occurredTime = AlarmDataBuilder.resolveOccurredTime(event, basic);
             AlarmRecordEntity record = AlarmRecordEntity.builder()
                     .ruleId(target.getRuleId())
                     .channelId(ch.getChannelId())
@@ -155,6 +156,7 @@ public class AlarmRuleEngine {
                     .success(result.isSuccess() ? 1 : 0)
                     .errorMessage(result.getMessage())
                     .content(alarmData.getContent())
+                    .occurredTime(occurredTime)
                     .sentTime(new Date())
                     .build();
             ruleRepository.saveRecord(record);

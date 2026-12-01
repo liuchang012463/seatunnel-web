@@ -6,6 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.apache.seatunnel.web.common.enums.ReleaseState;
 
+import java.util.Date;
+
 /**
  * Lightweight, decoupled view of a job instance, used by the alarm engine to
  * enrich an {@link org.apache.seatunnel.plugin.alarm.api.AlarmData} without
@@ -29,4 +31,7 @@ public class JobInstanceBasic {
 
     /** Release state of the job definition; alarms only fire for ONLINE tasks. */
     private ReleaseState releaseState;
+
+    /** 持久化记录中的状态终止/异常发生时间。 */
+    private Date occurredTime;
 }

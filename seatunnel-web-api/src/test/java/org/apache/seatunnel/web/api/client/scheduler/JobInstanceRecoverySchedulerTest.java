@@ -125,11 +125,11 @@ class JobInstanceRecoverySchedulerTest {
         scheduler().recoverPeriodically();
 
         verify(restClient).stopJob(2L, "101", false);
-        verify(streamingInstances, never()).updateFinalStatusIfRunningLike(any(), any(), any());
+        verify(streamingResults, never()).handleFinalStatusIfRunningLike(any(), any(), any());
 
         scheduler().recoverPeriodically();
 
-        verify(streamingInstances).updateFinalStatusIfRunningLike(
+        verify(streamingResults).handleFinalStatusIfRunningLike(
                 eq(101L), eq(JobStatus.CANCELED), any());
     }
 
@@ -193,7 +193,7 @@ class JobInstanceRecoverySchedulerTest {
         scheduler().recoverPeriodically();
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(streamingInstances).updateFinalStatusIfRunningLike(eq(101L), eq(JobStatus.FAILED), message.capture());
+        verify(streamingResults).handleFinalStatusIfRunningLike(eq(101L), eq(JobStatus.FAILED), message.capture());
         assertTrue(message.getValue().contains("engineError="));
         assertFalse(message.getValue().contains("P@ssw0rd"), "engine error must be masked: " + message.getValue());
     }
@@ -207,7 +207,7 @@ class JobInstanceRecoverySchedulerTest {
 
         scheduler().recoverPeriodically();
 
-        verify(streamingInstances).updateFinalStatusIfRunningLike(eq(101L), eq(JobStatus.FAILED), any());
+        verify(streamingResults).handleFinalStatusIfRunningLike(eq(101L), eq(JobStatus.FAILED), any());
     }
 
     @Test

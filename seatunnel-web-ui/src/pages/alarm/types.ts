@@ -116,6 +116,7 @@ export interface AlarmRecordRecord {
   success?: number;
   errorMessage?: string;
   content?: string;
+  occurredTime?: string;
   sentTime?: string;
   createTime?: string;
   updateTime?: string;
@@ -164,8 +165,8 @@ export interface AlarmChannelCommand {
 export interface JobDefinitionOption {
   id: number;
   jobName: string;
-  /** batch / streaming，用于 label 前缀区分 */
-  type: 'batch' | 'streaming';
+  /** batch / streaming / file / offline_import，用于 label 前缀区分 */
+  type: 'batch' | 'streaming' | 'file' | 'offline_import';
 }
 
 /** 弹窗打开参数 */

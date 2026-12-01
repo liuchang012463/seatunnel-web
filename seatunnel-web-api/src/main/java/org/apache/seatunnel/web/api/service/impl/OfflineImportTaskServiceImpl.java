@@ -8,6 +8,8 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.plugin.datasource.api.utils.DataSourceUtils;
+import org.apache.seatunnel.web.api.alarm.event.JobStatusChangedEvent;
+import org.apache.seatunnel.web.common.enums.JobStatus;
 import org.apache.seatunnel.web.api.offlineimport.DmpArchivePreflight;
 import org.apache.seatunnel.web.api.offlineimport.DatapackImportRunner;
 import org.apache.seatunnel.web.api.offlineimport.DatapackPackageInspector;
@@ -55,6 +57,8 @@ import org.apache.seatunnel.web.spi.datasource.BaseConnectionParam;
 import org.apache.seatunnel.web.spi.enums.DbType;
 import org.apache.seatunnel.web.spi.enums.OfflineImportType;
 import org.apache.seatunnel.web.spi.enums.Status;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -147,6 +151,9 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
     @Resource
     private OfflineImportProperties offlineImportProperties;
 
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
+
     @Resource
     private DatapackPackageInspector datapackPackageInspector;
 
@@ -207,13 +214,19 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
                 - offlineImportProperties.getStaleActiveMinutes() * 60_000L;
         Date cutoff = new Date(cutoffMillis);
         Date endTime = new Date();
-        int failed = offlineImportTaskDao.failStaleActive(
-                cutoff,
-                "任务心跳超时或服务重启导致中断，请重新执行");
-        int failedRuns = offlineImportTaskRunDao.failStaleRuns(
-                cutoff, "任务心跳超时或服务重启导致中断，请重新执行", endTime);
+        String timeoutMessage = "任务心跳超时或服务重启导致中断，请重新执行";
+        List<OfflineImportTask> staleTasks = offlineImportTaskDao.listStaleActive(cutoff);
+        int failed = offlineImportTaskDao.failStaleActive(cutoff, timeoutMessage);
+        int failedRuns = offlineImportTaskRunDao.failStaleRuns(cutoff, timeoutMessage, endTime);
         if (failed > 0) {
             log.warn("Failed {} stale offline import tasks and {} run records", failed, failedRuns);
+            if (staleTasks != null) {
+                for (OfflineImportTask staleTask : staleTasks) {
+                    if (staleTask != null && staleTask.getId() != null) {
+                        publishStatusChanged(staleTask.getId(), null, STATUS_FAILED, timeoutMessage, endTime);
+                    }
+                }
+            }
         }
     }
 
@@ -745,8 +758,11 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
         } catch (RejectedExecutionException e) {
             activeTaskIds.remove(id);
             if (queued) {
-                offlineImportTaskDao.failQueued(
-                        id, ownerId, "任务执行器当前不可用，请稍后重试", new java.util.Date());
+                Date failTime = new Date();
+                String rejectMessage = "任务执行器当前不可用，请稍后重试";
+                if (offlineImportTaskDao.failQueued(id, ownerId, rejectMessage, failTime)) {
+                    publishStatusChanged(id, null, STATUS_FAILED, rejectMessage, failTime);
+                }
             }
             throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR, "任务执行器当前不可用，请稍后重试");
         } finally {
@@ -1373,14 +1389,49 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
     private void markTerminated(Long taskId, Long runId, String status, String errorMessage, String executionLog) {
         Date endTime = new Date();
+        String maskedError = OfflineImportLogRedactor.mask(StringUtils.abbreviate(errorMessage, 2000));
         boolean updated = offlineImportTaskRunCompletionService.finish(
                 taskId,
                 runId,
                 status,
-                OfflineImportLogRedactor.mask(StringUtils.abbreviate(errorMessage, 2000)),
+                maskedError,
                 executionLog, endTime);
         if (!updated) {
             log.info("Offline import task {} terminal update skipped; state changed meanwhile", taskId);
+            return;
+        }
+        publishStatusChanged(taskId, runId, status, maskedError, endTime);
+    }
+
+    private void publishStatusChanged(Long taskId,
+                                      Long runId,
+                                      String status,
+                                      String errorMessage,
+                                      Date occurredTime) {
+        if (eventPublisher == null || taskId == null || status == null) {
+            return;
+        }
+        JobStatus newStatus = STATUS_SUCCESS.equals(status)
+                ? JobStatus.FINISHED
+                : STATUS_FAILED.equals(status) ? JobStatus.FAILED : null;
+        if (newStatus == null) {
+            return;
+        }
+        try {
+            Long instanceId = runId != null ? runId : taskId;
+            JobStatus oldStatus = runId != null ? JobStatus.RUNNING : null;
+            eventPublisher.publishEvent(new JobStatusChangedEvent(
+                    this,
+                    instanceId,
+                    taskId,
+                    newStatus,
+                    oldStatus,
+                    errorMessage,
+                    null,
+                    occurredTime,
+                    "OFFLINE_IMPORT"));
+        } catch (Exception e) {
+            log.warn("Publish offline import status change event failed, taskId={}, runId={}", taskId, runId, e);
         }
     }
 
