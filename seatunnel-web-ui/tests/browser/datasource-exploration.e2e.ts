@@ -162,50 +162,81 @@ test('单击表名打开详情，表关系并列，补全可转入后台且继�
   await polling;
 });
 
-test('从关系型数据源提交整源 Markdown 导出、查看进度并下载 ZIP', async ({ page }) => {
-  await fixtures(page);
-  const reply = (data: unknown) => ({ json: { code: 0, data } });
-  await page.route('**/api/v1/data-exploration/databases?*', (route) => route.fulfill(reply([])));
-  const base = '**/api/v1/data-exploration/markdown-exports';
-  const job = { jobId: 'markdown-fixture', completedSchemas: 0, totalSchemas: 0, exportedTables: 0 };
-  let submissions = 0;
-  let finish = false;
-  const zip = Buffer.from('504b0506000000000000000000000000000000000000', 'hex');
-  await page.route(`${base}/sources/11`, (route) => {
-    expect(route.request().method()).toBe('POST');
-    expect(route.request().postData()).toBeNull();
-    submissions += 1;
-    return route.fulfill({ ...reply({ ...job, state: 'QUEUED' }), status: 202 });
+for (const format of ['MARKDOWN', 'XLSX'] as const) {
+  test(`从探查任务更多菜单导出 ${format}、查看进度并下载`, async ({ page }) => {
+    await fixtures(page);
+    const markdown = format === 'MARKDOWN';
+    if (markdown) {
+      // Keep the shared fixtures stable for the other workspace regression tests.
+      await page.route('**/api/v1/data-source/page', (route) => route.fulfill({ json: {
+        code: 0,
+        data: { bizData: [...sources, {
+          id: '14', name: '等待扫描样例', dbType: 'MYSQL', metadataSyncStatus: 'READY', scanStatus: 'NEVER',
+        }], pagination: { pageNo: 1, pageSize: 10, total: 4 } },
+      } }));
+    }
+    const label = markdown ? '导出 Markdown' : '导出 XLSX 清查';
+    const downloadLabel = markdown ? '下载 ZIP' : '下载 XLSX';
+    const fileSuffix = markdown ? 'zip' : 'xlsx';
+    const reply = (data: unknown) => ({ json: { code: 0, data } });
+    const base = '**/api/v1/data-exploration/export-jobs';
+    const job = { jobId: 'export-fixture', completedSchemas: 0, totalSchemas: 0, exportedTables: 0 };
+    let submissions = 0;
+    let finish = false;
+    let complete = false;
+    const fixtureFile = Buffer.from('504b0506000000000000000000000000000000000000', 'hex');
+    await page.route(`${base}/sources/11?format=${format}`, (route) => {
+      expect(route.request().method()).toBe('POST');
+      expect(route.request().postData()).toBeNull();
+      submissions += 1;
+      return route.fulfill({ ...reply({ ...job, state: 'QUEUED' }), status: 202 });
+    });
+    await page.route(`${base}/export-fixture`, (route) => route.fulfill(reply({
+      ...job, state: complete ? 'SUCCEEDED' : finish ? 'PACKAGING' : 'EXPORTING',
+      completedSchemas: finish ? 2 : 1, totalSchemas: 2, exportedTables: finish ? 5 : 3,
+    })));
+    await page.route(`${base}/export-fixture/download`, (route) => route.fulfill({
+      contentType: markdown ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      headers: { 'Content-Disposition': `attachment; filename*=UTF-8''%E5%85%B3%E7%B3%BB%E5%9E%8B.${fileSuffix}` },
+      body: fixtureFile,
+    }));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/data-exploration/overview');
+    const menu = page.getByRole('button', { name: '更多探查操作 关系型样例' });
+    await page.getByRole('button', { name: '更多探查操作 消息样例' }).click();
+    await expect(page.getByRole('menuitem', { name: /导出/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    if (markdown) {
+      await page.getByRole('button', { name: '更多探查操作 等待扫描样例' }).click();
+      await expect(page.getByRole('menuitem', { name: '导出 Markdown' })).toHaveAttribute('aria-disabled', 'true');
+      await expect(page.getByRole('menuitem', { name: '导出 XLSX 清查' })).toHaveAttribute('aria-disabled', 'true');
+      await page.getByRole('heading', { name: '源数据规模' }).click();
+      await expect(page.getByRole('menuitem', { name: label })).toHaveCount(0);
+    }
+    await menu.click();
+    await page.getByRole('menuitem', { name: label }).click();
+    const dialog = page.getByRole('dialog', { name: label });
+    await expect(dialog.getByRole('status')).toHaveText('正在写入导出文档');
+    await expect(dialog.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+    await expect(dialog.getByText('已完成 1 / 2 个 Schema，已导出 3 张表')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: downloadLabel })).toHaveCount(0);
+    await dialog.getByRole('button', { name: '后台继续' }).click();
+    await menu.click();
+    await page.getByRole('menuitem', { name: label }).click();
+    expect(submissions).toBe(1);
+
+    finish = true;
+    await expect(dialog.getByRole('status')).toHaveText('正在生成下载文件');
+    await expect(dialog.getByRole('button', { name: downloadLabel })).toHaveCount(0);
+    complete = true;
+    await expect(dialog.getByRole('status')).toHaveText('导出完成');
+    await expect(dialog.getByText('已完成 2 / 2 个 Schema，已导出 5 张表')).toBeVisible();
+    const downloadEvent = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: downloadLabel }).click();
+    expect((await downloadEvent).suggestedFilename()).toBe(`关系型.${fileSuffix}`);
   });
-  await page.route(`${base}/markdown-fixture`, (route) => route.fulfill(reply({
-    ...job, state: finish ? 'SUCCEEDED' : 'EXPORTING',
-    completedSchemas: finish ? 2 : 1, totalSchemas: 2, exportedTables: finish ? 5 : 3,
-  })));
-  await page.route(`${base}/markdown-fixture/download`, (route) => route.fulfill({
-    contentType: 'application/zip',
-    headers: { 'Content-Disposition': "attachment; filename*=UTF-8''%E5%85%B3%E7%B3%BB%E5%9E%8B.zip" },
-    body: zip,
-  }));
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/data-exploration/results?dataSourceId=11&dbType=POSTGRE_SQL');
-  await page.getByRole('button', { name: '导出 Markdown' }).click();
-  const dialog = page.getByRole('dialog', { name: '导出 Markdown' });
-  await expect(dialog.getByRole('status')).toHaveText('正在导出表结构');
-  await expect(dialog.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-  await expect(dialog.getByText('已完成 1 / 2 个 Schema，已导出 3 张表')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '下载 ZIP' })).toHaveCount(0);
-  await dialog.getByRole('button', { name: /^关\s*闭$/ }).last().click();
-  await page.getByRole('button', { name: '查看导出进度' }).click();
-  expect(submissions).toBe(1);
-
-  finish = true;
-  await expect(dialog.getByRole('status')).toHaveText('导出完成');
-  await expect(dialog.getByText('已完成 2 / 2 个 Schema，已导出 5 张表')).toBeVisible();
-  const downloadEvent = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: '下载 ZIP' }).click();
-  expect((await downloadEvent).suggestedFilename()).toBe('关系型.zip');
-});
+}
 
 test('文件同步和达梦导入内联新建去向后按目标端重新选中', async ({ page }) => {
   const saved: { dbType: string; name: string; sinkEnabled: boolean; sourceEnabled: boolean }[] = [];

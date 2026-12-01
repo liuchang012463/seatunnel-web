@@ -2,6 +2,7 @@ import {
   ApartmentOutlined,
   ClockCircleOutlined,
   DatabaseOutlined,
+  DownloadOutlined,
   ExperimentOutlined,
   MoreOutlined,
   PlayCircleOutlined,
@@ -69,6 +70,7 @@ import {
 } from '../shared';
 import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
 import AssetExplorationSettingsModal from '../components/AssetExplorationSettingsModal';
+import MetadataExportModal, { METADATA_EXPORT_LABELS, type MetadataExportFormat } from '../components/MetadataExportModal';
 import RunRecordLogModal from '../components/RunRecordLogModal';
 import '../index.less';
 
@@ -76,6 +78,11 @@ const DEFAULT_PAGINATION: PaginationInfo = { pageNo: 1, pageSize: 10, total: 0 }
 
 type ExplorationTracking = { id: string; name: string; submittedAt: number };
 type ExplorationFeedback = { type: 'info' | 'success' | 'error'; message: string; description?: string };
+type ExportRequest = { dataSourceId: string; dataSourceName?: string; format: MetadataExportFormat };
+// 与后端 DataExplorationService 的 TABLE_CONNECTORS 对齐，资产型来源不导出表清单。
+const TABLE_EXPORT_TYPES = new Set([
+  'MYSQL', 'POSTGRE_SQL', 'ZEONEDB', 'JDBC', 'DORIS', 'ORACLE', 'DAMENG', 'KINGBASE', 'VASTBASE',
+]);
 
 function errorMessage(error: any, fallback: string) {
   return error?.response?.message
@@ -189,6 +196,8 @@ const DataExplorationTasksPage: React.FC = () => {
   const [runRecordOpen, setRunRecordOpen] = useState(false);
   const [runRecordName, setRunRecordName] = useState('');
   const [runRecordId, setRunRecordId] = useState<string>();
+  const [exportRequests, setExportRequests] = useState<Record<string, ExportRequest>>({});
+  const [activeExport, setActiveExport] = useState<string>();
   const [trackingExploration, setTrackingExploration] = useState<ExplorationTracking>();
   const [trackingSamples, setTrackingSamples] = useState<Record<string, ExplorationTracking>>({});
   const [explorationFeedback, setExplorationFeedback] = useState<ExplorationFeedback>();
@@ -198,6 +207,17 @@ const DataExplorationTasksPage: React.FC = () => {
   const exploreRequestRef = useRef(0);
   const [category, setCategory] = useState<ExplorationTaskCategoryKey>(DEFAULT_EXPLORATION_TASK_CATEGORY);
   const selectedCategory = getExplorationTaskCategory(category);
+
+  const openExport = (record: DataSourceRecord, format: MetadataExportFormat) => {
+    const dataSourceId = String(record.id);
+    const key = `${format}:${dataSourceId}`;
+    // Keep each job mounted while its dialog is closed, even after filtering to another data source.
+    setExportRequests((requests) => requests[key] ? requests : {
+      ...requests,
+      [key]: { dataSourceId, dataSourceName: record.name, format },
+    });
+    setActiveExport(key);
+  };
 
   const loadUnits = useCallback(async () => {
     try {
@@ -866,6 +886,15 @@ const DataExplorationTasksPage: React.FC = () => {
                     onClick: () => void openExplore(record),
                   }] : []),
                   { key: 'runs', icon: <ClockCircleOutlined />, label: '运行记录', onClick: () => void showRuns(record) },
+                  ...(record.id && TABLE_EXPORT_TYPES.has(record.dbType || '') ? (
+                    (['MARKDOWN', 'XLSX'] as const).map((format) => ({
+                      key: format,
+                      icon: <DownloadOutlined />,
+                      label: <span title={unavailableReason}>{METADATA_EXPORT_LABELS[format]}</span>,
+                      disabled: Boolean(unavailableReason),
+                      onClick: () => openExport(record, format),
+                    }))
+                  ) : []),
                 ],
               }}
             >
@@ -1123,6 +1152,14 @@ const DataExplorationTasksPage: React.FC = () => {
         dataSourceName={runRecordName}
         onClose={() => setRunRecordOpen(false)}
       />
+      {Object.entries(exportRequests).map(([key, request]) => (
+        <MetadataExportModal
+          key={key}
+          {...request}
+          open={key === activeExport}
+          onClose={() => setActiveExport(undefined)}
+        />
+      ))}
     </div>
   );
 };

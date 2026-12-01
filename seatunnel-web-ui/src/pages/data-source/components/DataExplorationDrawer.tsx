@@ -57,7 +57,6 @@ import type {
 } from '../types';
 import { formatDataSize } from '../metricFormat';
 import DataExplorationErDiagram from '@/pages/data-exploration/components/DataExplorationErDiagram';
-import MetadataMarkdownExport from '@/pages/data-exploration/components/MetadataMarkdownExport';
 import AssetDataExplorationDrawer from '@/pages/data-exploration/components/AssetDataExplorationDrawer';
 import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
 import '@/styles/exploration-workspace.less';
@@ -1432,7 +1431,6 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
         <section className="exploration-drawer exploration-drawer--inline" aria-label="数据探查详情">
           <div className="exploration-drawer__inline-header">
             {explorationTitle}
-            {dataSourceId && <MetadataMarkdownExport key={dataSourceId} dataSourceId={dataSourceId} />}
             <Button type="text" icon={<RightOutlined rotate={180} />} onClick={closeExploration}>{backLabel}</Button>
           </div>
           {workspace}

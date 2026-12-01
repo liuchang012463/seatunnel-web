@@ -413,11 +413,6 @@ async function fetchInventoryDistribution(
   return HttpUtils.get(`${DATA_INVENTORY_API_PREFIX}/distribution/${dimension}${suffix}`, METADATA_REQUEST_OPTIONS);
 }
 
-/** Kept for reopen after DATA_EXPLORATION_EXPORT_ENABLED; UI entry points are temporarily hidden. */
-export async function downloadDataExplorationExport(filter: DataInventoryFilter = {}): Promise<any> {
-  return HttpUtils.downloadPost(`${DATA_EXPLORATION_API_PREFIX}/export`, filter);
-}
-
 export async function fetchDataSourceTopologyTree(
   filter: Pick<DataInventoryFilter, 'unitId' | 'businessSystemId' | 'dataSourceId'> = {},
 ): Promise<CommonApiResponse<DataSourceTopologyNode[]>> {

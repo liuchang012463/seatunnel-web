@@ -482,7 +482,6 @@ const DataExplorationResultsPage: React.FC = () => {
             <Button icon={<ReloadOutlined />} loading={pageLoading} onClick={() => void load()}>
               刷新
             </Button>
-            {/* XLSX export hidden until inventory snapshot; see DATA_EXPLORATION_EXPORT_ENABLED. */}
           </div>
         </div>
       </header>
