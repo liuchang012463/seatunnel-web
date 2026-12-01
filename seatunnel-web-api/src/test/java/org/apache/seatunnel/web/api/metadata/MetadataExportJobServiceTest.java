@@ -1,11 +1,13 @@
 package org.apache.seatunnel.web.api.metadata;
 
+import org.apache.seatunnel.web.api.metadata.MetadataExportJobService.Format;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataClient;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataColumn;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataDatabase;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataDatabaseSchema;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataPage;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataTable;
+import org.apache.seatunnel.web.spi.bean.dto.DataInventoryFilterDTO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,12 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class MetadataMarkdownExportServiceTest {
+class MetadataExportJobServiceTest {
 
     private static final String SERVICE = "st_ds_42";
     private static final String DATABASE = SERVICE + ".\"贸易.数据\"";
@@ -36,8 +40,9 @@ class MetadataMarkdownExportServiceTest {
     private static final String SECOND = DATABASE + ".z";
     private final DataExplorationService exploration = mock(DataExplorationService.class);
     private final OpenMetadataClient client = mock(OpenMetadataClient.class);
-    private final MetadataMarkdownExportService service =
-            new MetadataMarkdownExportService(exploration, new MetadataMarkdownExporter(client));
+    private final DataExplorationExportService xlsx = mock(DataExplorationExportService.class);
+    private final MetadataExportJobService service =
+            new MetadataExportJobService(exploration, new MetadataMarkdownExporter(client), xlsx);
 
     @AfterEach
     void closeService() {
@@ -46,7 +51,7 @@ class MetadataMarkdownExportServiceTest {
 
     @Test
     void exportsOwnedPagesConcurrentlyAndPublishesProgressBeforeZipIsReady() throws Exception {
-        when(exploration.markdownExportServiceFqn(42L)).thenReturn(SERVICE);
+        when(exploration.exportServiceFqn(42L)).thenReturn(SERVICE);
         String emptyDb = SERVICE + ".empty";
         when(client.listDatabasesPage(SERVICE, 100, null)).thenReturn(new OpenMetadataPage<>(List.of(
                 new OpenMetadataDatabase("1", DATABASE, SERVICE),
@@ -74,14 +79,14 @@ class MetadataMarkdownExportServiceTest {
             return new OpenMetadataPage<>(List.of(table(SECOND, "末表")), 1, null);
         });
 
-        var submitted = service.start(7, 42);
+        var submitted = service.start(7, 42, Format.MARKDOWN);
         try {
-            assertEquals(MetadataMarkdownExportService.State.QUEUED, submitted.state());
+            assertEquals(MetadataExportJobService.State.QUEUED, submitted.state());
             var progress = await(submitted, snapshot -> snapshot.completedSchemas() == 1);
-            assertEquals(MetadataMarkdownExportService.State.EXPORTING, progress.state());
+            assertEquals(MetadataExportJobService.State.EXPORTING, progress.state());
             assertEquals(2, progress.totalSchemas());
             assertEquals(2, progress.exportedTables());
-            assertEquals(submitted.jobId(), service.start(7, 42).jobId());
+            assertEquals(submitted.jobId(), service.start(7, 42, Format.MARKDOWN).jobId());
             assertEquals(409, assertThrows(ResponseStatusException.class,
                     () -> service.download(7, submitted.jobId())).getStatusCode().value());
             assertEquals(404, assertThrows(ResponseStatusException.class,
@@ -93,7 +98,7 @@ class MetadataMarkdownExportServiceTest {
         }
 
         var ready = await(submitted, snapshot -> snapshot.state().isFinished());
-        assertEquals(MetadataMarkdownExportService.State.SUCCEEDED, ready.state());
+        assertEquals(MetadataExportJobService.State.SUCCEEDED, ready.state());
         assertEquals(3, ready.exportedTables());
         var download = service.download(7, submitted.jobId());
         assertEquals(SERVICE + ".zip", download.filename());
@@ -114,8 +119,47 @@ class MetadataMarkdownExportServiceTest {
     }
 
     @Test
+    void xlsxJobUsesOnlyItsSelectedSourceAndPublishesWorkbookProgress() throws Exception {
+        when(exploration.exportServiceFqn(42L)).thenReturn(SERVICE);
+        var hold = new CountDownLatch(1);
+        doAnswer(call -> {
+            DataInventoryFilterDTO filter = call.getArgument(0);
+            assertEquals(42L, filter.getDataSourceId());
+            assertNull(filter.getDatabaseFqn());
+            assertNull(filter.getSchemaFqn());
+            MetadataExportJobService.Progress progress = call.getArgument(2);
+            progress.discovered(2);
+            progress.tableWritten();
+            progress.schemaWritten();
+            assertTrue(hold.await(5, TimeUnit.SECONDS));
+            progress.tableWritten();
+            progress.schemaWritten();
+            progress.packaging();
+            call.getArgument(1, java.io.OutputStream.class).write(new byte[]{'P', 'K'});
+            return null;
+        }).when(xlsx).write(any(), any(), any());
+
+        var job = service.start(7, 42, Format.XLSX);
+        try {
+            var progress = await(job, snapshot -> snapshot.completedSchemas() == 1);
+            assertEquals(2, progress.totalSchemas());
+            assertEquals(1, progress.exportedTables());
+        } finally {
+            hold.countDown();
+        }
+        assertEquals(MetadataExportJobService.State.SUCCEEDED, await(job, snapshot -> snapshot.state().isFinished()).state());
+        var download = service.download(7, job.jobId());
+        assertEquals(SERVICE + ".xlsx", download.filename());
+        assertEquals(Format.XLSX, download.format());
+        try (var body = download.body().getInputStream()) {
+            assertEquals("PK", new String(body.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        verify(client, never()).listDatabasesPage(anyString(), org.mockito.ArgumentMatchers.anyInt(), any());
+    }
+
+    @Test
     void doesNotPublishAPartialZipWhenOpenMetadataRepeatsItsCursor() throws Exception {
-        when(exploration.markdownExportServiceFqn(42L)).thenReturn(SERVICE);
+        when(exploration.exportServiceFqn(42L)).thenReturn(SERVICE);
         when(client.listDatabasesPage(SERVICE, 100, null)).thenReturn(new OpenMetadataPage<>(
                 List.of(new OpenMetadataDatabase("1", DATABASE, SERVICE)), 1, null));
         when(client.listSchemasPage(DATABASE, 100, null)).thenReturn(new OpenMetadataPage<>(
@@ -125,17 +169,17 @@ class MetadataMarkdownExportServiceTest {
         when(client.listTablesPage(FIRST, true, 100, "bad-cursor")).thenReturn(new OpenMetadataPage<>(
                 List.of(), 2, "bad-cursor"));
 
-        var queued = service.start(7, 42);
+        var queued = service.start(7, 42, Format.MARKDOWN);
         var failed = await(queued, snapshot -> snapshot.state().isFinished());
-        assertEquals(MetadataMarkdownExportService.State.FAILED, failed.state());
+        assertEquals(MetadataExportJobService.State.FAILED, failed.state());
         assertEquals(1, failed.exportedTables());
         assertFalse(failed.error().contains("bad-cursor"));
         assertEquals(409, assertThrows(ResponseStatusException.class,
                 () -> service.download(7, queued.jobId())).getStatusCode().value());
     }
 
-    private MetadataMarkdownExportService.Snapshot await(MetadataMarkdownExportService.Snapshot start,
-            Predicate<MetadataMarkdownExportService.Snapshot> condition) throws InterruptedException {
+    private MetadataExportJobService.Snapshot await(MetadataExportJobService.Snapshot start,
+            Predicate<MetadataExportJobService.Snapshot> condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
         do {
             var snapshot = service.status(7, start.jobId());

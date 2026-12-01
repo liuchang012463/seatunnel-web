@@ -786,7 +786,7 @@ public class DataExplorationService {
     }
 
     /** Resolves the root of a whole-service export without accepting a client-supplied FQN. */
-    String markdownExportServiceFqn(Long dataSourceId) {
+    String exportServiceFqn(Long dataSourceId) {
         String fqn = context(dataSourceId).serviceFqn();
         if (OpenMetadataFqn.parts(fqn).size() != 1) {
             throw invalid("元数据绑定不是 service 层级");

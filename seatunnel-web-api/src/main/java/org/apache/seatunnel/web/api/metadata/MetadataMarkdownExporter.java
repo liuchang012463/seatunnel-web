@@ -1,5 +1,6 @@
 package org.apache.seatunnel.web.api.metadata;
 
+import org.apache.seatunnel.web.api.metadata.MetadataExportJobService.Progress;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataClient;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataColumn;
 import org.apache.seatunnel.web.api.metadata.client.OpenMetadataPage;
@@ -29,19 +30,12 @@ import java.util.zip.ZipOutputStream;
 @Component
 class MetadataMarkdownExporter {
 
-    static final int WORKERS = 4;
+    static final int WORKERS = 8;
     private static final int PAGE_SIZE = 100;
     private final OpenMetadataClient client;
 
     MetadataMarkdownExporter(OpenMetadataClient client) {
         this.client = client;
-    }
-
-    interface Progress {
-        void discovered(int schemas);
-        void tableWritten();
-        void schemaWritten();
-        void packaging();
     }
 
     void write(String service, Path workDir, Path archive, ExecutorService workers, Progress progress)

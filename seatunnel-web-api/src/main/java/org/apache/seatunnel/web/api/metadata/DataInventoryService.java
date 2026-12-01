@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -183,6 +184,10 @@ public class DataInventoryService {
 
     /** Streams export rows into a bounded writer without retaining all metadata rows. */
     public void streamForExport(DataInventoryFilterDTO request, InventoryExportWriter writer) {
+        streamForExport(request, writer, false);
+    }
+
+    void streamForExport(DataInventoryFilterDTO request, InventoryExportWriter writer, boolean failOnError) {
         InventoryFilter filter = normalize(request);
         SourceCatalog catalog = loadSources(filter);
         for (SourceContext source : catalog.sources()) {
@@ -191,6 +196,7 @@ public class DataInventoryService {
                 continue;
             }
             try {
+                List<OpenMetadataDatabaseSchema> schemas = new ArrayList<>();
                 walkPages(
                         after -> openMetadataClient.listDatabasesPage(
                                 serviceFqn(source), PAGE_SIZE, after),
@@ -202,13 +208,20 @@ public class DataInventoryService {
                                     after -> openMetadataClient.listSchemasPage(
                                             database.fullyQualifiedName(), PAGE_SIZE, after),
                                     schema -> {
-                                        if (!matchesSchema(filter, schema)) {
-                                            return;
+                                        if (matchesSchema(filter, schema)) {
+                                            schemas.add(schema);
                                         }
-                                        streamTables(source, schema, writer);
                                     });
                         });
+                writer.onSchemasReady(schemas.size());
+                for (OpenMetadataDatabaseSchema schema : schemas) {
+                    streamTables(source, schema, writer);
+                    writer.onSchemaWritten();
+                }
             } catch (Exception error) {
+                if (failOnError) {
+                    throw error;
+                }
                 log.warn("Inventory export skipped OpenMetadata source {}", source.source().getId(), error);
             }
         }
@@ -251,8 +264,8 @@ public class DataInventoryService {
                                             return;
                                         }
                                         matchedSchemas[0]++;
-                                        long tableTotal = walkTablesWithProfiles(
-                                                source, database, schema, aggregate);
+                                        long tableTotal = walkTablesWithProfiles(source, schema, true,
+                                                (table, profile) -> aggregate.addTable(source, database, schema, table, profile));
                                         aggregate.tableCount = add(aggregate.tableCount, tableTotal);
                                     });
                             aggregate.schemaCount = add(
@@ -279,32 +292,36 @@ public class DataInventoryService {
      */
     private long walkTablesWithProfiles(
             SourceContext source,
-            OpenMetadataDatabase database,
             OpenMetadataDatabaseSchema schema,
-            AggregateBuilder aggregate) {
+            boolean cachedPage,
+            BiConsumer<OpenMetadataTable, OpenMetadataTableProfile> consumer) {
         String after = null;
         Set<String> seen = new HashSet<>();
         long total = 0L;
         long local = 0L;
         for (int pageNumber = 0; pageNumber < MAX_PAGES; pageNumber++) {
             final String cursor = after;
-            OpenMetadataPage<OpenMetadataTable> page = omReadCache.tables(
+            OpenMetadataPage<OpenMetadataTable> page = cachedPage ? omReadCache.tables(
                     schema.getFullyQualifiedName(), openMetadataClient.cacheScopeKey(), true, PAGE_SIZE, cursor,
                     () -> openMetadataClient.listTablesPage(
-                            schema.getFullyQualifiedName(), true, PAGE_SIZE, cursor));
+                            schema.getFullyQualifiedName(), true, PAGE_SIZE, cursor))
+                    : openMetadataClient.listTablesPage(schema.getFullyQualifiedName(), true, PAGE_SIZE, cursor);
             if (page == null) {
                 break;
             }
             total = Math.max(total, page.total());
             List<OpenMetadataTable> tables = safe(page.data());
-            List<CompletableFuture<OpenMetadataTableProfile>> profiles = new ArrayList<>(tables.size());
-            for (OpenMetadataTable table : tables) {
-                profiles.add(CompletableFuture.supplyAsync(
-                        () -> profile(source, table), PROFILE_EXECUTOR));
-            }
-            for (int index = 0; index < tables.size(); index++) {
-                aggregate.addTable(source, database, schema, tables.get(index), profiles.get(index).join());
-                local++;
+            // Keep the shared profile executor fed without queuing the whole page.
+            // The caller (including the XLSX writer) only consumes rows on its own thread.
+            for (int start = 0; start < tables.size(); start += PROFILE_CONCURRENCY * 4) {
+                List<OpenMetadataTable> batch = tables.subList(start, Math.min(start + PROFILE_CONCURRENCY * 4, tables.size()));
+                List<CompletableFuture<OpenMetadataTableProfile>> profiles = batch.stream()
+                        .map(table -> CompletableFuture.supplyAsync(() -> profile(source, table), PROFILE_EXECUTOR))
+                        .toList();
+                for (int index = 0; index < batch.size(); index++) {
+                    consumer.accept(batch.get(index), profiles.get(index).join());
+                    local++;
+                }
             }
             String next = page.after();
             if (next == null || next.isBlank() || !seen.add(next)) {
@@ -386,14 +403,11 @@ public class DataInventoryService {
         if (schema == null || schema.getFullyQualifiedName() == null) {
             return;
         }
-        walkPages(
-                after -> openMetadataClient.listTablesPage(
-                        schema.getFullyQualifiedName(), true, PAGE_SIZE, after),
-                table -> {
+        walkTablesWithProfiles(source, schema, false,
+                (table, profile) -> {
                     if (table == null) {
                         return;
                     }
-                    OpenMetadataTableProfile profile = profile(source, table);
                     writer.onTable(toTableRow(source, schema, table, profile));
                     Map<String, OpenMetadataColumnProfile> profileByName = profileByName(profile);
                     for (OpenMetadataColumn column : safe(table.getColumns())) {
@@ -833,6 +847,12 @@ public class DataInventoryService {
 
     /** Callback contract used by SXSSF export to keep row data off the heap. */
     public interface InventoryExportWriter {
+        default void onSchemasReady(int schemas) {
+        }
+
+        default void onSchemaWritten() {
+        }
+
         default void onSource(InventoryExportSourceRow row) {
         }
 

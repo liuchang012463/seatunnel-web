@@ -27,6 +27,11 @@ public class DataExplorationExportService {
      * files and closes/disposes them when the write completes.
      */
     public void write(DataInventoryFilterDTO filter, OutputStream outputStream) throws IOException {
+        write(filter, outputStream, null);
+    }
+
+    void write(DataInventoryFilterDTO filter, OutputStream outputStream, MetadataExportJobService.Progress progress)
+            throws IOException {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             workbook.setCompressTempFiles(true);
             SXSSFSheet sourceSheet = workbook.createSheet("数据源清查");
@@ -46,7 +51,21 @@ public class DataExplorationExportService {
             int[] tableRow = {1};
             int[] columnRow = {1};
             int[] featureRow = {1};
-            dataInventoryService.streamForExport(filter, new DataInventoryService.InventoryExportWriter() {
+            var writer = new DataInventoryService.InventoryExportWriter() {
+                @Override
+                public void onSchemasReady(int schemas) {
+                    if (progress != null) {
+                        progress.discovered(schemas);
+                    }
+                }
+
+                @Override
+                public void onSchemaWritten() {
+                    if (progress != null) {
+                        progress.schemaWritten();
+                    }
+                }
+
                 @Override
                 public void onSource(DataInventoryService.InventoryExportSourceRow item) {
                     values(sourceSheet.createRow(sourceRow[0]++), item.unit(), item.businessSystem(), item.dataSource(),
@@ -59,6 +78,9 @@ public class DataExplorationExportService {
                     values(tableSheet.createRow(tableRow[0]++), item.unit(), item.businessSystem(), item.dataSource(),
                             item.database(), item.schema(), item.table(), item.tableType(), item.description(),
                             item.columnCount(), item.rowCount());
+                    if (progress != null) {
+                        progress.tableWritten();
+                    }
                 }
 
                 @Override
@@ -74,7 +96,13 @@ public class DataExplorationExportService {
                             item.uniqueCount(), item.uniqueProportion(), item.min(), item.max(), item.mean(),
                             item.minLength(), item.maxLength(), item.qualityStatus(), item.profileTime());
                 }
-            });
+            };
+            if (progress == null) {
+                dataInventoryService.streamForExport(filter, writer);
+            } else {
+                dataInventoryService.streamForExport(filter, writer, true);
+                progress.packaging();
+            }
             workbook.write(outputStream);
         }
     }

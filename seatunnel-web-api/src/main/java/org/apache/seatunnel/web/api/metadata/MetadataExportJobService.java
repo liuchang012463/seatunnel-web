@@ -2,6 +2,7 @@ package org.apache.seatunnel.web.api.metadata;
 
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.seatunnel.web.spi.bean.dto.DataInventoryFilterDTO;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,39 +27,43 @@ import java.util.concurrent.TimeUnit;
 /** Owns bounded asynchronous exports and their short-lived, local download artifacts. */
 @Slf4j
 @Service
-public class MetadataMarkdownExportService {
+public class MetadataExportJobService {
 
     private static final Duration RETENTION = Duration.ofMinutes(30);
     private static final int MAX_JOBS = 64;
     private final Map<UUID, Job> jobs = new HashMap<>();
     private final ThreadPoolExecutor coordinator = new ThreadPoolExecutor(
             1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8),
-            Thread.ofPlatform().daemon().name("metadata-markdown-job-", 0).factory());
+            Thread.ofPlatform().daemon().name("metadata-export-job-", 0).factory());
     private final ExecutorService workers = Executors.newFixedThreadPool(MetadataMarkdownExporter.WORKERS,
             Thread.ofPlatform().daemon().name("metadata-markdown-schema-", 0).factory());
     private final DataExplorationService exploration;
-    private final MetadataMarkdownExporter exporter;
+    private final MetadataMarkdownExporter markdown;
+    private final DataExplorationExportService xlsx;
 
-    public MetadataMarkdownExportService(DataExplorationService exploration, MetadataMarkdownExporter exporter) {
+    public MetadataExportJobService(DataExplorationService exploration, MetadataMarkdownExporter markdown,
+                                    DataExplorationExportService xlsx) {
         this.exploration = exploration;
-        this.exporter = exporter;
+        this.markdown = markdown;
+        this.xlsx = xlsx;
     }
 
-    public synchronized Snapshot start(int userId, long dataSourceId) {
+    public synchronized Snapshot start(int userId, long dataSourceId, Format format) {
         cleanExpired();
         for (Job job : jobs.values()) {
-            if (job.userId == userId && job.dataSourceId == dataSourceId && !job.snapshot.state().isFinished()) {
+            if (job.userId == userId && job.dataSourceId == dataSourceId && job.format == format
+                    && !job.snapshot.state().isFinished()) {
                 return job.snapshot;
             }
         }
         if (jobs.size() >= MAX_JOBS || coordinator.getQueue().remainingCapacity() == 0 || coordinator.isShutdown()) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "导出任务较多，请稍后重试。");
         }
-        Job job = new Job(userId, dataSourceId);
+        Job job = new Job(userId, dataSourceId, format);
         Snapshot queued = job.snapshot;
         jobs.put(queued.jobId(), job);
         coordinator.execute(() -> run(job));
-        log.info("Queued metadata Markdown export jobId={} dataSourceId={}", queued.jobId(), dataSourceId);
+        log.info("Queued metadata export jobId={} dataSourceId={} format={}", queued.jobId(), dataSourceId, format);
         return queued;
     }
 
@@ -72,7 +77,7 @@ public class MetadataMarkdownExportService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "导出尚未完成，没有可下载的文档。");
         }
         long size = Files.size(job.archive);
-        return new Download(job.filename, size, new InputStreamResource(Files.newInputStream(job.archive)));
+        return new Download(job.filename, job.format, size, new InputStreamResource(Files.newInputStream(job.archive)));
     }
 
     private Job requireOwnedJob(int userId, UUID jobId) {
@@ -87,28 +92,37 @@ public class MetadataMarkdownExportService {
         Path workDir = null;
         try {
             job.update(State.DISCOVERING, 0, null);
-            String service = exploration.markdownExportServiceFqn(job.dataSourceId);
+            String service = exploration.exportServiceFqn(job.dataSourceId);
             workDir = Files.createTempDirectory("seatunnel-metadata-export-");
-            Path archive = workDir.resolve("export.zip");
-            exporter.write(service, workDir, archive, workers, job);
+            Path file = workDir.resolve("export" + job.format.suffix);
+            if (job.format == Format.MARKDOWN) {
+                markdown.write(service, workDir, file, workers, job);
+            } else {
+                var filter = new DataInventoryFilterDTO();
+                filter.setDataSourceId(job.dataSourceId);
+                try (var output = Files.newOutputStream(file)) {
+                    xlsx.write(filter, output, job);
+                }
+            }
             synchronized (this) {
                 if (coordinator.isShutdown()) {
                     return;
                 }
-                job.archive = archive;
-                job.filename = MetadataMarkdownExporter.fileSegment(OpenMetadataFqn.unquote(service)) + ".zip";
+                job.archive = file;
+                job.filename = MetadataMarkdownExporter.fileSegment(OpenMetadataFqn.unquote(service)) + job.format.suffix;
                 job.finishedAt = Instant.now();
                 job.update(State.SUCCEEDED, job.snapshot.totalSchemas(), null);
                 workDir = null; // The completed job now owns the archive until expiry.
             }
-            log.info("Completed metadata Markdown export jobId={} dataSourceId={} schemas={} tables={}",
-                    job.snapshot.jobId(), job.dataSourceId, job.snapshot.completedSchemas(), job.snapshot.exportedTables());
+            log.info("Completed metadata export jobId={} dataSourceId={} format={} schemas={} tables={}",
+                    job.snapshot.jobId(), job.dataSourceId, job.format,
+                    job.snapshot.completedSchemas(), job.snapshot.exportedTables());
         } catch (Exception error) {
             if (error instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            log.warn("Metadata Markdown export failed jobId={} dataSourceId={}",
-                    job.snapshot.jobId(), job.dataSourceId, error);
+            log.warn("Metadata export failed jobId={} dataSourceId={} format={}",
+                    job.snapshot.jobId(), job.dataSourceId, job.format, error);
             synchronized (this) {
                 job.finishedAt = Instant.now();
                 job.update(State.FAILED, job.snapshot.totalSchemas(), "导出失败，请确认数据源元数据已同步后重试。");
@@ -143,7 +157,7 @@ public class MetadataMarkdownExportService {
             }
             return true;
         } catch (IOException error) {
-            log.warn("Could not remove metadata Markdown export temporary files", error);
+            log.warn("Could not remove metadata export temporary files", error);
             return false;
         }
     }
@@ -159,19 +173,45 @@ public class MetadataMarkdownExportService {
     public record Snapshot(UUID jobId, State state, int completedSchemas, int totalSchemas,
                            long exportedTables, String error) {}
 
-    public record Download(String filename, long size, InputStreamResource body) {}
+    public enum Format {
+        MARKDOWN(".zip", "application/zip"),
+        XLSX(".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
-    private static final class Job implements MetadataMarkdownExporter.Progress {
+        private final String suffix;
+        private final String mediaType;
+
+        Format(String suffix, String mediaType) {
+            this.suffix = suffix;
+            this.mediaType = mediaType;
+        }
+
+        public String mediaType() {
+            return mediaType;
+        }
+    }
+
+    public record Download(String filename, Format format, long size, InputStreamResource body) {}
+
+    interface Progress {
+        void discovered(int schemas);
+        void tableWritten();
+        void schemaWritten();
+        void packaging();
+    }
+
+    private static final class Job implements Progress {
         private final int userId;
         private final long dataSourceId;
+        private final Format format;
         private volatile Snapshot snapshot = new Snapshot(UUID.randomUUID(), State.QUEUED, 0, 0, 0, null);
         private Instant finishedAt;
         private Path archive;
         private String filename;
 
-        private Job(int userId, long dataSourceId) {
+        private Job(int userId, long dataSourceId, Format format) {
             this.userId = userId;
             this.dataSourceId = dataSourceId;
+            this.format = format;
         }
 
         private synchronized void update(State state, int totalSchemas, String error) {

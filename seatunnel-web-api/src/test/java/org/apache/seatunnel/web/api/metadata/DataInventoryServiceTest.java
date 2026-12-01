@@ -28,10 +28,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
@@ -45,6 +49,45 @@ class DataInventoryServiceTest {
     @Mock private BusinessSystemDao businessSystemDao;
     @Mock private MetadataBindingDao metadataBindingDao;
     @Mock private OpenMetadataClient openMetadataClient;
+
+    @Test
+    void xlsxRowsKeepTheirOrderWhileEightProfileRequestsOverlap() {
+        var owner = source(42L, org.apache.seatunnel.web.spi.enums.DbType.MYSQL);
+        var other = source(43L, org.apache.seatunnel.web.spi.enums.DbType.MYSQL);
+        String db = "st_ds_42.orders";
+        String schemaFqn = db + ".public";
+        var tables = IntStream.range(0, 8).mapToObj(index -> {
+            var table = table();
+            table.setName("table" + index);
+            table.setFullyQualifiedName(schemaFqn + "." + index);
+            return table;
+        }).toList();
+        when(dataSourceDao.queryAll()).thenReturn(List.of(owner, other));
+        when(metadataBindingDao.queryAll()).thenReturn(List.of(binding(42L), binding(43L)));
+        when(openMetadataClient.listDatabasesPage("st_ds_42", 1000, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(new OpenMetadataDatabase("db", db, "st_ds_42")), 1, null));
+        when(openMetadataClient.listSchemasPage(db, 1000, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(schema(schemaFqn)), 1, null));
+        when(openMetadataClient.listTablesPage(schemaFqn, true, 1000, null))
+                .thenReturn(new OpenMetadataPage<>(tables, tables.size(), null));
+        var arrived = new CountDownLatch(tables.size());
+        when(openMetadataClient.getLatestTableProfile(anyString())).thenAnswer(call -> {
+            arrived.countDown();
+            assertTrue(arrived.await(5, TimeUnit.SECONDS), "the eight profile lookups must overlap");
+            String fqn = call.getArgument(0);
+            var profile = new OpenMetadataTableProfile();
+            profile.setRowCount(Long.parseLong(fqn.substring(fqn.lastIndexOf('.') + 1)));
+            return profile;
+        });
+        var filter = new DataInventoryFilterDTO();
+        filter.setDataSourceId(42L);
+        var rows = service().collectForExport(filter);
+        assertEquals(1, rows.sources().size());
+        assertEquals(tables.stream().map(OpenMetadataTable::getName).toList(),
+                rows.tables().stream().map(DataInventoryService.InventoryExportTableRow::table).toList());
+        assertEquals(List.of(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L),
+                rows.tables().stream().map(DataInventoryService.InventoryExportTableRow::rowCount).toList());
+    }
 
     @Test
     void aggregatesMasterDataAndOpenMetadataPagingProfileMetrics() {
