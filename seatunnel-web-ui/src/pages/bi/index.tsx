@@ -230,11 +230,25 @@ const IngestionSituationPage: React.FC = () => {
   const [inventoryError, setInventoryError] = useState('');
   const [activeSourceTab, setActiveSourceTab] = useState<'overview' | 'breakdown'>('overview');
   const [activeSourceVariant, setActiveSourceVariant] = useState('');
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false,
+  );
   const inventoryRequestId = useRef(0);
   const metricsPath = withLayoutPrefix(`/metrics?${new URLSearchParams({
     timeRange, taskType: selectedTaskType ?? 'ALL',
   })}`);
   const loading = summaryLoading || trend.status === 'loading' || inventoryLoading;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(media.matches);
+    sync();
+    media.addEventListener?.('change', sync);
+    return () => media.removeEventListener?.('change', sync);
+  }, []);
 
   const loadInventory = useCallback(async () => {
     const currentRequestId = ++inventoryRequestId.current;
@@ -527,28 +541,19 @@ const IngestionSituationPage: React.FC = () => {
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
-      <header className="dashboard-toolbar">
-        <Link className="dashboard-exit" to={metricsPath}>
-          <ArrowLeft size={15} /> 运行效率分析
-        </Link>
-        <div className="range-tabs" role="group" aria-label="全局统计时间范围">
-          {TIME_RANGES.map((range) => (
-            <button key={range.value} type="button" className={timeRange === range.value ? 'active' : ''}
-              aria-pressed={timeRange === range.value} onClick={() => setTimeRange(range.value)}>
-              {range.shortLabel}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="dashboard-refresh" onClick={() => void loadDashboard()}
-          aria-label="刷新引接态势" title="刷新" disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
-        </button>
-      </header>
       <main className="dashboard-grid">
         <aside className="rail left-rail">
           <section className={'panel source-panel' + (activeSourceTab === 'breakdown' ? ' is-breakdown' : '')}>
             <div className="panel-heading">
               <h2>数据源接入情况</h2>
+              <Link
+                className="dashboard-exit"
+                to={metricsPath}
+                title="运行效率分析"
+              >
+                <ArrowLeft size={13} />
+                <span>运行效率分析</span>
+              </Link>
             </div>
             <div className="segmented-tabs" role="tablist" aria-label="数据源视图">
               <button
@@ -719,6 +724,19 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel trend-panel">
             <div className="panel-heading compact">
               <h2>数据量与新增趋势</h2>
+              <div className="range-tabs" role="group" aria-label="全局统计时间范围">
+                {TIME_RANGES.map((range) => (
+                  <button
+                    key={range.value}
+                    type="button"
+                    className={timeRange === range.value ? 'active' : ''}
+                    aria-pressed={timeRange === range.value}
+                    onClick={() => setTimeRange(range.value)}
+                  >
+                    {range.shortLabel}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="trend-toolbar">
               <div>
@@ -791,10 +809,8 @@ const IngestionSituationPage: React.FC = () => {
           <MetricsGrid metrics={kpis} />
 
           <section className="panel topology-panel">
-            <div className="topology-heading">
-              <div className="panel-heading compact">
-                <h2>采集引接链路拓扑</h2>
-              </div>
+            <div className="panel-heading compact topology-heading">
+              <h2>采集引接链路拓扑</h2>
               <div className="topology-controls">
                 <span className="control-caption"><Filter size={13} />采集方式</span>
                 <div className="filter-tabs" role="group" aria-label="采集方式筛选">
@@ -810,6 +826,16 @@ const IngestionSituationPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
+                <button
+                  type="button"
+                  className="dashboard-refresh"
+                  onClick={() => void loadDashboard()}
+                  aria-label="刷新引接态势"
+                  title="刷新"
+                  disabled={loading}
+                >
+                  <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
+                </button>
               </div>
             </div>
             <div className="topology-legend">
@@ -854,8 +880,18 @@ const IngestionSituationPage: React.FC = () => {
                   return (
                     <g className="edge-group online" key={'source-edge-' + source.key}>
                       <path d={d} className="edge-hit" />
-                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
-                      <path d={d} className="edge-flow online" />
+                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
+                      <path d={d} className="edge-flow online" vectorEffect="non-scaling-stroke" />
+                      {!prefersReducedMotion && (
+                        <circle r="3" className="edge-particle online" filter="url(#topology-glow)">
+                          <animateMotion
+                            dur="2.8s"
+                            begin={-(index * 0.45) + 's'}
+                            repeatCount="indefinite"
+                            path={d}
+                          />
+                        </circle>
+                      )}
                     </g>
                   );
                 })}
@@ -864,6 +900,7 @@ const IngestionSituationPage: React.FC = () => {
                   const y = taskYs[index];
                   const selected = selectedTaskType === metric.key || hoveredTaskType === metric.key;
                   const d = 'M 510 ' + y + ' C 544 ' + y + ', 545 ' + engineY + ', 568 ' + engineY;
+                  const strokeColor = 'var(--' + metric.tone + ')';
                   return (
                     <g
                       className={'edge-group online' + (selected ? ' hovered' : '')}
@@ -873,15 +910,32 @@ const IngestionSituationPage: React.FC = () => {
                       <path
                         d={d}
                         className="edge-line online"
-                        style={{ stroke: 'var(--' + metric.tone + ')' }}
+                        style={{ stroke: strokeColor }}
                         markerEnd="url(#arrow-online)"
                         filter={selected ? 'url(#topology-glow)' : undefined}
+                        vectorEffect="non-scaling-stroke"
                       />
                       <path
                         d={d}
                         className="edge-flow online"
-                        style={{ stroke: 'var(--' + metric.tone + ')' }}
+                        style={{ stroke: strokeColor }}
+                        vectorEffect="non-scaling-stroke"
                       />
+                      {!prefersReducedMotion && (
+                        <circle
+                          r={selected ? '3.4' : '2.8'}
+                          className="edge-particle online"
+                          style={{ fill: strokeColor }}
+                          filter="url(#topology-glow)"
+                        >
+                          <animateMotion
+                            dur={selected ? '1.3s' : '2.1s'}
+                            begin={-(index * 0.4) + 's'}
+                            repeatCount="indefinite"
+                            path={d}
+                          />
+                        </circle>
+                      )}
                     </g>
                   );
                 })}
@@ -892,8 +946,18 @@ const IngestionSituationPage: React.FC = () => {
                   return (
                     <g className="edge-group online" key={'resource-edge-' + resource.label}>
                       <path d={d} className="edge-hit" />
-                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
-                      <path d={d} className="edge-flow online" />
+                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
+                      <path d={d} className="edge-flow online" vectorEffect="non-scaling-stroke" />
+                      {!prefersReducedMotion && (
+                        <circle r="3" className="edge-particle online" filter="url(#topology-glow)">
+                          <animateMotion
+                            dur="2.4s"
+                            begin={-(index * 0.4) + 's'}
+                            repeatCount="indefinite"
+                            path={d}
+                          />
+                        </circle>
+                      )}
                     </g>
                   );
                 })}
