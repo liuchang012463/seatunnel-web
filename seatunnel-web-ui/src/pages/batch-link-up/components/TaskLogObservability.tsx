@@ -1,15 +1,17 @@
 import {
   CheckCircleOutlined,
+  DownOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   LoadingOutlined,
   PauseOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
+  RightOutlined,
   RobotOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Button, Collapse, Empty, Input, Spin, Tag, Tooltip, message } from "antd";
+import { Button, Empty, Input, Spin, Tag, Tooltip, message } from "antd";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./TaskLogObservability.less";
 
@@ -160,7 +162,9 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   const [diagnosisOutput, setDiagnosisOutput] = useState("");
   const [diagnosisChunkCount, setDiagnosisChunkCount] = useState(0);
   const [diagnosisResult, setDiagnosisResult] = useState<JobLogFaultDiagnosisResult | null>(null);
+  const [sseExpanded, setSseExpanded] = useState(true);
   const diagnosisAbortRef = useRef<AbortController | null>(null);
+  const streamViewportRef = useRef<HTMLDivElement | null>(null);
   const logRequestId = useRef(0);
   const searchRequestId = useRef(0);
   const logViewportRef = useRef<HTMLDivElement | null>(null);
@@ -454,6 +458,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
     const controller = new AbortController();
     diagnosisAbortRef.current = controller;
     setDiagnosisLoading(true);
+    setSseExpanded(true);
     setDiagnosisStatus("正在连接故障定位服务...");
     setDiagnosisOutput("");
     setDiagnosisChunkCount(0);
@@ -469,8 +474,11 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
           setDiagnosisOutput((current) => current + (event.content || ""));
         } else if (event.type === "result" && event.result) {
           setDiagnosisResult(event.result);
+          // 输出结果就绪后默认折叠 SSE 过程区域，避免占用过多版面空间。
+          setSseExpanded(false);
         } else if (event.type === "done") {
           setDiagnosisStatus("故障定位完成");
+          setSseExpanded(false);
         }
       }
     } catch (error: any) {
@@ -482,6 +490,22 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
       setDiagnosisLoading(false);
     }
   }, [canDiagnose, instanceId, jobMode]);
+
+  useEffect(() => {
+    diagnosisAbortRef.current?.abort();
+    setDiagnosisLoading(false);
+    setDiagnosisStatus("");
+    setDiagnosisOutput("");
+    setDiagnosisChunkCount(0);
+    setDiagnosisResult(null);
+    setSseExpanded(true);
+  }, [instanceId]);
+
+  useEffect(() => {
+    if (sseExpanded && streamViewportRef.current) {
+      streamViewportRef.current.scrollTop = streamViewportRef.current.scrollHeight;
+    }
+  }, [diagnosisOutput, diagnosisStatus, sseExpanded]);
 
   useEffect(() => () => diagnosisAbortRef.current?.abort(), []);
 
@@ -789,25 +813,59 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
             </div>
           ) : null}
 
-          {hasStreamActivity && (diagnosisLoading || !diagnosisResult) ? (
-            <div className="st-diagnosis-stream">
-              <div className="st-diagnosis-stream__bar">
+          {hasStreamActivity ? (
+            <div className={`st-diagnosis-stream${sseExpanded ? "" : " st-diagnosis-stream--collapsed"}`}>
+              <button
+                type="button"
+                aria-expanded={sseExpanded}
+                onClick={() => setSseExpanded((current) => !current)}
+                className={`st-diagnosis-stream__bar st-diagnosis-stream__toggle${sseExpanded ? "" : " st-diagnosis-stream__bar--collapsed"}`}
+              >
                 <div className="st-diagnosis-stream__status">
                   {diagnosisLoading ? (
                     <LoadingOutlined className="text-[var(--st-color-accent)]" />
                   ) : (
                     <CheckCircleOutlined className="text-emerald-400" />
                   )}
-                  <span>{diagnosisStatus || (diagnosisLoading ? "正在接收模型输出..." : "模型实时输出完成")}</span>
+                  <span>
+                    {diagnosisLoading
+                      ? diagnosisStatus || "正在接收模型 SSE 输出..."
+                      : sseExpanded
+                        ? diagnosisStatus || "模型 SSE 输出已完成"
+                        : `${diagnosisStatus || "模型 SSE 输出已完成"}（已默认折叠，点击展开查看）`}
+                  </span>
                 </div>
-                <span className="st-diagnosis-stream__meta">
-                  模型实时输出 · SSE 增量事件 · {diagnosisChunkCount} 段
+                <span className="st-diagnosis-stream__meta-group">
+                  <span className="st-diagnosis-stream__meta">
+                    SSE 输出 · {diagnosisChunkCount} 段
+                  </span>
+                  <span className="st-diagnosis-stream__chevron">
+                    {sseExpanded ? (
+                      <>
+                        收起 <DownOutlined />
+                      </>
+                    ) : (
+                      <>
+                        展开 <RightOutlined />
+                      </>
+                    )}
+                  </span>
                 </span>
-              </div>
-              <div aria-live="polite" className="st-diagnosis-stream__viewport">
-                {diagnosisOutput || "正在读取日志并生成诊断，请稍候..."}
-                {diagnosisLoading ? <span className="ml-1 inline-block animate-pulse text-[var(--st-color-accent)]">▍</span> : null}
-              </div>
+              </button>
+              {sseExpanded ? (
+                <div
+                  ref={streamViewportRef}
+                  aria-live="polite"
+                  className="st-diagnosis-stream__viewport"
+                >
+                  {diagnosisOutput || diagnosisStatus || "正在提取错误日志上下文并生成诊断，请稍候..."}
+                  {diagnosisLoading ? (
+                    <span className="ml-1 inline-block animate-pulse text-[var(--st-color-accent)]">
+                      ▍
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -895,23 +953,6 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
                 </div>
               ) : null}
 
-              {!diagnosisLoading && (diagnosisOutput || diagnosisStatus) ? (
-                <Collapse
-                  ghost
-                  className="st-diagnosis-raw-collapse"
-                  items={[
-                    {
-                      key: "raw-stream",
-                      label: `模型原始输出（SSE 增量事件 · ${diagnosisChunkCount} 段）`,
-                      children: (
-                        <div className="st-diagnosis-stream__viewport">
-                          {diagnosisOutput || diagnosisStatus}
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              ) : null}
             </div>
           ) : null}
         </div>

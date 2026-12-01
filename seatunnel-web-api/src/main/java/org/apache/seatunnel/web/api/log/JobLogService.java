@@ -32,8 +32,10 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -67,6 +70,20 @@ public class JobLogService {
     private static final long ENGINE_LOG_RETRY_INTERVAL_MS = 30_000L;
     private static final int MAX_MASKABLE_LOG_LINE_CHARS = 64 * 1024;
     private static final int MAX_SEARCH_LOG_LINE_CHARS = 16 * 1024;
+    private static final int DEFAULT_ERROR_CONTEXT_LINES = 15;
+    private static final int DEFAULT_ERROR_MAX_TOTAL_LINES = 240;
+    private static final int DEFAULT_ERROR_MAX_CHARS = 14_000;
+    private static final int MAX_SINGLE_ERROR_WINDOW_LINES = 80;
+    private static final int ERROR_FALLBACK_TAIL_LINES = 25;
+    private static final Pattern EXPLICIT_ERROR_LEVEL_LINE = Pattern.compile(
+            "^\\s*(?:\\[[^\\]]+]\\s+\\[(?:ERROR|FATAL)]|(?:\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:[^\\s]+\\s+)?(?:\\[(?:ERROR|FATAL)]|(?:ERROR|FATAL)\\b)).*"
+    );
+    private static final Pattern ERROR_KEYWORD_LINE = Pattern.compile(
+            "(?i)(?:\\b(?:exception|error|fatal|failed|failure)\\b|caused by:|stack trace|异常|失败)"
+    );
+    private static final Pattern BENIGN_COUNT_NOISE = Pattern.compile(
+            "(?i)\\b(?:error(?:message|count)?|failed(?:statements)?|failures?)\\s*(?:=|:|：)\\s*(?:0|null|none|false)\\b"
+    );
     // Keep the existing archive cursor key so upgrades continue from the same offset.
     private static final String CONFIGURED_ENDPOINT_CURSOR = "__master_shared_logs__";
     private static final ConcurrentHashMap<Path, ReentrantLock> ENGINE_COLLECTION_LOCKS = new ConcurrentHashMap<>();
@@ -314,6 +331,276 @@ public class JobLogService {
                 entriesByCategory(entries, JobLogParser.CATEGORY_ERROR),
                 structuredEntriesByCategory(entries, JobLogParser.CATEGORY_TIMELINE)
         );
+    }
+
+    /**
+     * Streams the full persisted log and extracts error lines together with ±{@value #DEFAULT_ERROR_CONTEXT_LINES}
+     * surrounding lines, merging overlapping windows and dropping irrelevant INFO noise before LLM diagnosis.
+     */
+    public List<String> extractErrorContext(Long instanceId, JobMode requestedMode) {
+        return extractErrorContext(
+                instanceId,
+                requestedMode,
+                DEFAULT_ERROR_CONTEXT_LINES,
+                DEFAULT_ERROR_MAX_TOTAL_LINES,
+                DEFAULT_ERROR_MAX_CHARS
+        );
+    }
+
+    public List<String> extractErrorContext(Long instanceId,
+                                            JobMode requestedMode,
+                                            int contextLines,
+                                            int maxTotalLines,
+                                            int maxChars) {
+        int safeContext = Math.max(0, Math.min(contextLines, 50));
+        int safeMaxLines = Math.max(10, maxTotalLines);
+        int safeMaxChars = Math.max(512, maxChars);
+
+        JobLogContext context = resolve(instanceId, requestedMode);
+        scheduleEngineLogCollection(context);
+        Path path = resolveLogPath(context);
+        if (path == null || !Files.isRegularFile(path)) {
+            String summary = resolveErrorSummary(instanceId, requestedMode);
+            if (StringUtils.isNotBlank(summary)) {
+                return List.of("L0 [INSTANCE] " + HoconSensitiveMaskUtil.maskSensitiveText(summary));
+            }
+            return List.of();
+        }
+
+        Deque<IndexedLine> preBuffer = new ArrayDeque<>(safeContext + 1);
+        Deque<String> fallbackTail = new ArrayDeque<>(ERROR_FALLBACK_TAIL_LINES);
+        List<ErrorWindow> windows = new ArrayList<>();
+        ErrorWindow activeWindow = null;
+        long lastCapturedLine = 0L;
+        int postRemaining = 0;
+        boolean inEngineSection = false;
+        long lineNumber = 0L;
+
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            String rawLine;
+            while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
+                lineNumber++;
+                if (rawLine.contains(ENGINE_SNAPSHOT_MARKER)) {
+                    inEngineSection = true;
+                    continue;
+                }
+                if (rawLine.contains(ENGINE_SNAPSHOT_END_MARKER)) {
+                    inEngineSection = false;
+                    continue;
+                }
+
+                String source = inEngineSection ? "ENGINE" : "WEB";
+                String formatted = formatContextLine(lineNumber, source, rawLine);
+                if (fallbackTail.size() >= ERROR_FALLBACK_TAIL_LINES) {
+                    fallbackTail.pollFirst();
+                }
+                fallbackTail.addLast(formatted);
+
+                if (isErrorTriggerLine(rawLine)) {
+                    if (activeWindow == null || activeWindow.lines().size() >= MAX_SINGLE_ERROR_WINDOW_LINES) {
+                        if (activeWindow != null) {
+                            windows.add(activeWindow);
+                        }
+                        activeWindow = new ErrorWindow(lineNumber, lineNumber, new ArrayList<>());
+                        for (IndexedLine buffered : preBuffer) {
+                            if (buffered.lineNumber() > lastCapturedLine) {
+                                activeWindow.append(buffered.lineNumber(), buffered.text());
+                                lastCapturedLine = buffered.lineNumber();
+                            }
+                        }
+                    }
+                    if (lineNumber > lastCapturedLine) {
+                        activeWindow.append(lineNumber, formatted);
+                        lastCapturedLine = lineNumber;
+                    }
+                    postRemaining = safeContext;
+                } else if (postRemaining > 0 && activeWindow != null) {
+                    if (lineNumber > lastCapturedLine) {
+                        activeWindow.append(lineNumber, formatted);
+                        lastCapturedLine = lineNumber;
+                    }
+                    postRemaining--;
+                    if (postRemaining == 0 || activeWindow.lines().size() >= MAX_SINGLE_ERROR_WINDOW_LINES) {
+                        windows.add(activeWindow);
+                        activeWindow = null;
+                    }
+                }
+
+                if (safeContext > 0) {
+                    if (preBuffer.size() >= safeContext) {
+                        preBuffer.pollFirst();
+                    }
+                    preBuffer.addLast(new IndexedLine(lineNumber, formatted));
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Extract error context from job log failed, instanceId={}, path={}", instanceId, path, e);
+        }
+
+        if (activeWindow != null) {
+            windows.add(activeWindow);
+        }
+
+        if (windows.isEmpty()) {
+            List<String> tail = enforceCharBudget(new ArrayList<>(fallbackTail), safeMaxChars);
+            if (tail.isEmpty()) {
+                String summary = resolveErrorSummary(instanceId, requestedMode);
+                if (StringUtils.isNotBlank(summary)) {
+                    return List.of("L0 [INSTANCE] " + HoconSensitiveMaskUtil.maskSensitiveText(summary));
+                }
+            }
+            return tail;
+        }
+
+        return flattenWindowsWithBudget(windows, safeMaxLines, safeMaxChars);
+    }
+
+    /** Returns the persisted instance error message when local log files are absent or empty. */
+    public String resolveErrorSummary(Long instanceId, JobMode requestedMode) {
+        if (instanceId == null || instanceId <= 0) {
+            return null;
+        }
+        if (requestedMode == JobMode.BATCH) {
+            JobInstance instance = jobInstanceDao.queryById(instanceId);
+            return instance == null ? null : instance.getErrorMessage();
+        }
+        if (requestedMode == JobMode.STREAMING) {
+            StreamingJobInstance streamingInstance = streamingJobInstanceDao.queryById(instanceId);
+            return streamingInstance == null ? null : streamingInstance.getErrorMessage();
+        }
+        JobInstance batch = jobInstanceDao.queryById(instanceId);
+        if (batch != null && StringUtils.isNotBlank(batch.getErrorMessage())) {
+            return batch.getErrorMessage();
+        }
+        StreamingJobInstance streaming = streamingJobInstanceDao.queryById(instanceId);
+        return streaming == null ? null : streaming.getErrorMessage();
+    }
+
+    private List<String> flattenWindowsWithBudget(List<ErrorWindow> windows, int maxLines, int maxChars) {
+        List<ErrorWindow> keptHead = new ArrayList<>();
+        Deque<ErrorWindow> keptTail = new ArrayDeque<>();
+        int headLineBudget = Math.max(1, maxLines / 3);
+        int usedLines = 0;
+        int splitIndex = 0;
+
+        while (splitIndex < windows.size()) {
+            ErrorWindow window = windows.get(splitIndex);
+            if (!keptHead.isEmpty() && usedLines + window.lines().size() > headLineBudget) {
+                break;
+            }
+            keptHead.add(window);
+            usedLines += window.lines().size();
+            splitIndex++;
+        }
+
+        int tailLineBudget = Math.max(1, maxLines - usedLines);
+        int tailLinesUsed = 0;
+        int tailStartIndex = windows.size();
+        for (int i = windows.size() - 1; i >= splitIndex; i--) {
+            ErrorWindow window = windows.get(i);
+            if (!keptTail.isEmpty() && tailLinesUsed + window.lines().size() > tailLineBudget) {
+                break;
+            }
+            keptTail.addFirst(window);
+            tailLinesUsed += window.lines().size();
+            tailStartIndex = i;
+        }
+
+        List<String> result = new ArrayList<>();
+        long prevEndLine = 0L;
+        for (ErrorWindow window : keptHead) {
+            appendWindow(result, window, prevEndLine);
+            prevEndLine = window.endLine();
+        }
+        int omittedWindows = tailStartIndex - splitIndex;
+        if (omittedWindows > 0) {
+            result.add("... [已省略中间 " + omittedWindows + " 段错误日志窗口，保留首尾关键错误上下文] ...");
+            prevEndLine = keptTail.peekFirst() == null ? prevEndLine : keptTail.peekFirst().startLine() - 1;
+        }
+        for (ErrorWindow window : keptTail) {
+            appendWindow(result, window, prevEndLine);
+            prevEndLine = window.endLine();
+        }
+        return enforceCharBudget(result, maxChars);
+    }
+
+    private void appendWindow(List<String> target, ErrorWindow window, long prevEndLine) {
+        if (prevEndLine > 0L && window.startLine() > prevEndLine + 1L) {
+            target.add("... [省略 L" + (prevEndLine + 1L) + " - L" + (window.startLine() - 1L) + " 正常日志] ...");
+        }
+        target.addAll(window.lines());
+    }
+
+    private List<String> enforceCharBudget(List<String> lines, int maxChars) {
+        List<String> bounded = new ArrayList<>(lines.size());
+        int chars = 0;
+        for (String line : lines) {
+            if (line == null) {
+                continue;
+            }
+            String truncated = line.length() > 800 ? line.substring(0, 800) + "...[line truncated]" : line;
+            if (!bounded.isEmpty() && chars + truncated.length() + 1 > maxChars) {
+                bounded.add("... [错误上下文达到字符上限，剩余片段已截断] ...");
+                break;
+            }
+            bounded.add(truncated);
+            chars += truncated.length() + 1;
+        }
+        return bounded;
+    }
+
+    private String formatContextLine(long lineNumber, String source, String rawLine) {
+        String masked = HoconSensitiveMaskUtil.maskSensitiveText(rawLine);
+        return "L" + lineNumber + " [" + source + "] " + StringUtils.defaultString(masked);
+    }
+
+    private boolean isErrorTriggerLine(String rawLine) {
+        if (StringUtils.isBlank(rawLine)) {
+            return false;
+        }
+        if (EXPLICIT_ERROR_LEVEL_LINE.matcher(rawLine).matches()) {
+            return true;
+        }
+        if (!ERROR_KEYWORD_LINE.matcher(rawLine).find()) {
+            return false;
+        }
+        String withoutBenignNoise = BENIGN_COUNT_NOISE.matcher(rawLine).replaceAll("");
+        return ERROR_KEYWORD_LINE.matcher(withoutBenignNoise).find();
+    }
+
+    private record IndexedLine(long lineNumber, String text) {
+    }
+
+    private static final class ErrorWindow {
+        private long startLine;
+        private long endLine;
+        private final List<String> lines;
+
+        private ErrorWindow(long startLine, long endLine, List<String> lines) {
+            this.startLine = startLine;
+            this.endLine = endLine;
+            this.lines = lines;
+        }
+
+        private void append(long lineNumber, String line) {
+            if (lines.isEmpty()) {
+                startLine = lineNumber;
+            }
+            endLine = lineNumber;
+            lines.add(line);
+        }
+
+        private long startLine() {
+            return startLine;
+        }
+
+        private long endLine() {
+            return endLine;
+        }
+
+        private List<String> lines() {
+            return lines;
+        }
     }
 
     public JobLogReplayResult replay(Long instanceId, JobMode requestedMode) {

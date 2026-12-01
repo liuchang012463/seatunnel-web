@@ -110,10 +110,14 @@
 }
 
 .st-diagnosis-stream {
-  padding: 14px 16px;
+  padding: 12px 14px;
   border: 1px solid var(--st-color-line, #124769);
   border-radius: 10px;
   background: var(--st-color-bg-control, #00122c);
+
+  &--collapsed {
+    padding: 8px 14px;
+  }
 }
 
 .st-diagnosis-stream__bar {
@@ -123,6 +127,25 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 10px;
+
+  &--collapsed {
+    margin-bottom: 0;
+  }
+}
+
+.st-diagnosis-stream__toggle {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--st-color-accent, #00c4e5);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
 }
 
 .st-diagnosis-stream__status {
@@ -134,6 +157,12 @@
   font-weight: 500;
 }
 
+.st-diagnosis-stream__meta-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .st-diagnosis-stream__meta {
   padding: 2px 10px;
   border: 1px solid var(--st-color-line, #124769);
@@ -141,6 +170,15 @@
   background: rgba(18, 71, 105, 0.25);
   color: var(--st-color-text-muted, #8b9fb5);
   font-size: 14px;
+}
+
+.st-diagnosis-stream__chevron {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--st-color-accent, #00c4e5);
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 .st-diagnosis-stream__viewport {
@@ -354,19 +392,4 @@
   color: var(--st-color-text-primary, #e1eaf3);
   font-size: 14px;
   font-weight: 600;
-}
-
-.st-diagnosis-raw-collapse {
-  border: 1px solid var(--st-color-line, #124769);
-  border-radius: 8px;
-  background: var(--st-color-bg-control, #00122c);
-
-  .ant-collapse-header {
-    color: var(--st-color-text-secondary, #c4d1de) !important;
-    font-size: 14px !important;
-  }
-
-  .ant-collapse-content-box {
-    padding-top: 0 !important;
-  }
 }

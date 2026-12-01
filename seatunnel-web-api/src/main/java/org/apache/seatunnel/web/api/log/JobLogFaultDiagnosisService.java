@@ -37,6 +37,7 @@ public class JobLogFaultDiagnosisService {
     private static final String DATA_SOURCE = "DATA_SOURCE";
     private static final String SYSTEM_COMPONENT = "SYSTEM_COMPONENT";
     private static final int MAX_EVIDENCE_LINES = 80;
+    private static final int MAX_RUNTIME_CONFIG_CHARS = 6_000;
     private static final int MAX_MODEL_LOG_CHARS = 12000;
     private static final int MAX_PROMPT_CHARS = 24_000;
     private static final int STREAM_TEXT_CHUNK_CODE_POINTS = 32;
@@ -64,11 +65,12 @@ public class JobLogFaultDiagnosisService {
 
     public JobLogFaultDiagnosisResult diagnose(Long instanceId, JobMode requestedMode) {
         JobLogContext context = resolveFailedContext(instanceId, requestedMode);
-        JobLogAnalysisResult analysis = jobLogService.analyze(instanceId, requestedMode);
-        List<String> evidence = evidence(analysis);
+        List<String> errorContextLogs = safeErrorContext(instanceId, requestedMode);
+        JobLogAnalysisResult analysis = analyzeOrFallback(instanceId, requestedMode, errorContextLogs);
+        List<String> evidence = evidence(analysis, errorContextLogs);
         String maskedRuntimeConfig = truncate(
                 HoconSensitiveMaskUtil.maskSensitiveInfo(context.runtimeConfig()),
-                MAX_PROMPT_CHARS
+                MAX_RUNTIME_CONFIG_CHARS
         );
 
         ChatClient chatClient = chatClientProvider.getIfAvailable();
@@ -78,6 +80,7 @@ public class JobLogFaultDiagnosisService {
                         chatClient,
                         context,
                         analysis,
+                        errorContextLogs,
                         evidence,
                         maskedRuntimeConfig
                 );
@@ -98,15 +101,16 @@ public class JobLogFaultDiagnosisService {
      * fallback as the non-streaming endpoint.
      */
     public Flux<JobLogDiagnosisStreamEvent> streamDiagnose(Long instanceId, JobMode requestedMode) {
+        JobLogContext context = resolveFailedContext(instanceId, requestedMode);
         return Flux.concat(
-                Flux.just(JobLogDiagnosisStreamEvent.status("正在读取失败任务的日志、数据快照和执行流程...")),
+                Flux.just(JobLogDiagnosisStreamEvent.status("正在读取失败任务的错误上下文与执行流程...")),
                 Flux.defer(() -> {
-            JobLogContext context = resolveFailedContext(instanceId, requestedMode);
-            JobLogAnalysisResult analysis = jobLogService.analyze(instanceId, requestedMode);
-            List<String> evidence = evidence(analysis);
+            List<String> errorContextLogs = safeErrorContext(instanceId, requestedMode);
+            JobLogAnalysisResult analysis = analyzeOrFallback(instanceId, requestedMode, errorContextLogs);
+            List<String> evidence = evidence(analysis, errorContextLogs);
             String maskedRuntimeConfig = truncate(
                     HoconSensitiveMaskUtil.maskSensitiveInfo(context.runtimeConfig()),
-                    MAX_PROMPT_CHARS
+                    MAX_RUNTIME_CONFIG_CHARS
             );
             ChatClient chatClient = chatClientProvider.getIfAvailable();
 
@@ -116,7 +120,7 @@ public class JobLogFaultDiagnosisService {
 
             String modelPrompt;
             try {
-                modelPrompt = prompt(context, analysis, evidence, maskedRuntimeConfig);
+                modelPrompt = prompt(context, analysis, errorContextLogs, evidence, maskedRuntimeConfig);
                 log.info(
                         "Task-log diagnosis model request, instanceId={}, jobMode={}, systemPrompt={}, userPrompt={}",
                         instanceId,
@@ -181,7 +185,47 @@ public class JobLogFaultDiagnosisService {
                 log.warn("AI task-log diagnosis stream failed or timed out, instanceId={}", instanceId, error);
                 return fallbackStream(instanceId, requestedMode, evidence, "RULE_FALLBACK");
             });
+                }).onErrorResume(error -> {
+                    log.warn("Task-log diagnosis SSE preparation failed, instanceId={}", instanceId, error);
+                    List<String> fallbackContext = safeErrorContext(instanceId, requestedMode);
+                    List<String> fallbackEvidence = evidence(null, fallbackContext);
+                    return fallbackStream(instanceId, requestedMode, fallbackEvidence, "RULE_FALLBACK");
                 }).subscribeOn(Schedulers.boundedElastic())
+        );
+    }
+
+    private JobLogAnalysisResult analyzeOrFallback(Long instanceId,
+                                                   JobMode requestedMode,
+                                                   List<String> errorContextLogs) {
+        try {
+            JobLogAnalysisResult result = jobLogService.analyze(instanceId, requestedMode);
+            if (result != null) {
+                return result;
+            }
+        } catch (ServiceException e) {
+            log.warn("Structured job log analysis unavailable, falling back to instance error context, instanceId={}, reason={}",
+                    instanceId, e.getMessage());
+        }
+        List<JobLogEntry> fallbackErrors = new ArrayList<>();
+        if (errorContextLogs != null && !errorContextLogs.isEmpty()) {
+            long seq = 0L;
+            for (String line : errorContextLogs) {
+                if (StringUtils.isNotBlank(line)) {
+                    fallbackErrors.add(new JobLogEntry(++seq, 0L, null, "ERROR", "INSTANCE", "ERROR", "ERROR", line, line, null));
+                }
+            }
+        }
+        return new JobLogAnalysisResult(
+                instanceId,
+                requestedMode.name(),
+                fallbackErrors.size(),
+                fallbackErrors.size(),
+                0,
+                List.of(),
+                List.of(),
+                List.of(),
+                fallbackErrors,
+                List.of()
         );
     }
 
@@ -233,11 +277,12 @@ public class JobLogFaultDiagnosisService {
     private JobLogFaultDiagnosisResult callModel(ChatClient chatClient,
                                                  JobLogContext context,
                                                  JobLogAnalysisResult analysis,
+                                                 List<String> errorContextLogs,
                                                  List<String> evidence,
                                                  String maskedRuntimeConfig) throws JsonProcessingException {
         String response = chatClient.prompt()
                 .system(MODEL_SYSTEM_PROMPT)
-                .user(logModelRequest(context, analysis, evidence, maskedRuntimeConfig))
+                .user(logModelRequest(context, analysis, errorContextLogs, evidence, maskedRuntimeConfig))
                 .call()
                 .content();
 
@@ -257,9 +302,10 @@ public class JobLogFaultDiagnosisService {
 
     private String logModelRequest(JobLogContext context,
                                    JobLogAnalysisResult analysis,
+                                   List<String> errorContextLogs,
                                    List<String> evidence,
                                    String maskedRuntimeConfig) throws JsonProcessingException {
-        String modelPrompt = prompt(context, analysis, evidence, maskedRuntimeConfig);
+        String modelPrompt = prompt(context, analysis, errorContextLogs, evidence, maskedRuntimeConfig);
         log.info(
                 "Task-log diagnosis model request, instanceId={}, jobMode={}, systemPrompt={}, userPrompt={}",
                 context.instanceId(),
@@ -271,7 +317,7 @@ public class JobLogFaultDiagnosisService {
     }
 
     private String safeModelLog(String value) {
-        return truncate(HoconSensitiveMaskUtil.maskSensitiveInfo(StringUtils.defaultString(value)), MAX_MODEL_LOG_CHARS);
+        return truncate(HoconSensitiveMaskUtil.maskSensitiveText(StringUtils.defaultString(value)), MAX_MODEL_LOG_CHARS);
     }
 
     private JobLogFaultDiagnosisResult parseModelResult(String response,
@@ -303,6 +349,7 @@ public class JobLogFaultDiagnosisService {
 
     private String prompt(JobLogContext context,
                           JobLogAnalysisResult analysis,
+                          List<String> errorContextLogs,
                           List<String> evidence,
                           String maskedRuntimeConfig) throws JsonProcessingException {
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -317,7 +364,12 @@ public class JobLogFaultDiagnosisService {
                 "dataSnapshotCount", analysis.dataSnapshots().size(),
                 "executionFlowCount", analysis.executionFlow().size()
         ));
-        payload.put("evidence", evidence);
+        payload.put("errorContextLogs", errorContextLogs);
+        if (errorContextLogs.isEmpty()) {
+            payload.put("evidence", evidence);
+        } else {
+            payload.put("evidenceSummary", evidence.stream().limit(25).toList());
+        }
         payload.put("runtimeConfig", maskedRuntimeConfig);
         return truncate(objectMapper.writeValueAsString(payload), MAX_PROMPT_CHARS);
     }
@@ -371,15 +423,33 @@ public class JobLogFaultDiagnosisService {
         );
     }
 
-    private List<String> evidence(JobLogAnalysisResult analysis) {
+    private List<String> safeErrorContext(Long instanceId, JobMode requestedMode) {
+        try {
+            List<String> extracted = jobLogService.extractErrorContext(instanceId, requestedMode);
+            return extracted == null ? List.of() : extracted;
+        } catch (Exception e) {
+            log.debug("Extract bounded error context failed, instanceId={}", instanceId, e);
+            return List.of();
+        }
+    }
+
+    private List<String> evidence(JobLogAnalysisResult analysis, List<String> errorContextLogs) {
         List<String> evidence = new ArrayList<>();
-        evidence.addAll(analysis.errors().stream()
-                .map(entry -> "L" + entry.lineNumber() + " [" + entry.source() + "] " + entry.raw())
-                .toList());
-        evidence.addAll(analysis.executionFlow().stream().map(this::structuredEvidence).toList());
-        evidence.addAll(analysis.dataSnapshots().stream().map(this::structuredEvidence).toList());
-        if (evidence.isEmpty()) {
-            evidence.addAll(analysis.timeline().stream().map(this::structuredEvidence).toList());
+        if (errorContextLogs != null && !errorContextLogs.isEmpty()) {
+            errorContextLogs.stream()
+                    .filter(line -> line != null && !line.startsWith("... ["))
+                    .forEach(evidence::add);
+        }
+        if (analysis != null) {
+            analysis.errors().stream()
+                    .map(entry -> "L" + entry.lineNumber() + " [" + entry.source() + "] " + entry.raw())
+                    .filter(line -> !evidence.contains(line))
+                    .forEach(evidence::add);
+            evidence.addAll(analysis.executionFlow().stream().map(this::structuredEvidence).toList());
+            evidence.addAll(analysis.dataSnapshots().stream().map(this::structuredEvidence).toList());
+            if (evidence.isEmpty()) {
+                evidence.addAll(analysis.timeline().stream().map(this::structuredEvidence).toList());
+            }
         }
         return evidence.stream()
                 .filter(StringUtils::isNotBlank)

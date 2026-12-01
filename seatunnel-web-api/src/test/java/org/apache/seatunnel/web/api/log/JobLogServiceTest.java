@@ -671,6 +671,42 @@ class JobLogServiceTest {
         throw new AssertionError("Engine log collection lock was not released");
     }
 
+    @Test
+    void extractErrorContextCapturesSurroundingLinesAndOmitsUnrelatedNoise() throws Exception {
+        Path logPath = tempDir.resolve("job-huge.log");
+        StringBuilder content = new StringBuilder();
+        for (int i = 1; i <= 40; i++) {
+            content.append("[2026-12-01 10:00:00] [INFO] heartbeat noise line ").append(i).append('\n');
+        }
+        content.append("[2026-12-01 10:00:01] [INFO] statement summary total=10 failed=0\n");
+        content.append("[2026-12-01 10:00:02] [INFO] step before error A\n");
+        content.append("[2026-12-01 10:00:03] [ERROR] Connection refused jdbc password=topsecret\n");
+        content.append("Caused by: java.net.ConnectException: Connection refused\n");
+        content.append("[2026-12-01 10:00:04] [INFO] cleanup after error A\n");
+        for (int i = 1; i <= 40; i++) {
+            content.append("[2026-12-01 10:01:00] [INFO] trailing irrelevant line ").append(i).append('\n');
+        }
+        Files.writeString(logPath, content.toString(), StandardCharsets.UTF_8);
+
+        JobInstance instance = JobInstance.builder()
+                .id(88L)
+                .jobDefinitionId(880L)
+                .jobStatus(JobStatus.FAILED)
+                .logPath(logPath.toString())
+                .build();
+        when(jobInstanceDao.queryById(88L)).thenReturn(instance);
+
+        var extracted = jobLogService.extractErrorContext(88L, JobMode.BATCH, 2, 100, 10_000);
+        String joined = String.join("\n", extracted);
+
+        assertTrue(joined.contains("step before error A"));
+        assertTrue(joined.contains("[ERROR] Connection refused"));
+        assertTrue(joined.contains("cleanup after error A"));
+        org.junit.jupiter.api.Assertions.assertFalse(joined.contains("topsecret"));
+        org.junit.jupiter.api.Assertions.assertFalse(joined.contains("heartbeat noise line 1\n"));
+        org.junit.jupiter.api.Assertions.assertFalse(joined.contains("trailing irrelevant line 40"));
+    }
+
     private String sha256(String value) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
         return HexFormat.of().formatHex(digest);
