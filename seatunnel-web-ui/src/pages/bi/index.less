@@ -223,16 +223,11 @@
 .bi-dashboard .data-label { display: block; color: var(--text-sub); font-size: 14px; letter-spacing: 0.02em; }
 
 /* 通用页签与按钮 */
-.bi-dashboard .segmented-tabs button, .bi-dashboard .filter-tabs button, .bi-dashboard .range-tabs button {
+.bi-dashboard .range-tabs button {
   border: 0;
-  color: var(--text-sub);
   background: transparent;
   cursor: pointer;
-  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
 }
-.bi-dashboard .segmented-tabs { display: grid; flex: 0 0 auto; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 14px 4px; padding: 3px; border: 1px solid rgba(43, 76, 114, 0.4); background: var(--input-bg); }
-.bi-dashboard .segmented-tabs button { padding: 4px; color: var(--text-main); font-size: 14px; }
-.bi-dashboard .segmented-tabs button.active { color: var(--text); background: var(--primary); box-shadow: 0 0 10px rgba(43, 76, 114, 0.5); }
 
 .bi-dashboard .source-overview {
   flex: 1 1 0%;
@@ -254,7 +249,6 @@
 .bi-dashboard .source-breakdown::-webkit-scrollbar { width: 5px; }
 .bi-dashboard .source-breakdown::-webkit-scrollbar-thumb { background: rgba(43, 76, 114, 0.7); border-radius: 3px; }
 .bi-dashboard .source-breakdown::-webkit-scrollbar-track { background: transparent; }
-.bi-dashboard .source-panel > .segmented-tabs,
 .bi-dashboard .source-panel > .panel-foot {
   flex-shrink: 0;
 }
@@ -439,11 +433,6 @@
 .bi-dashboard .topology-heading { gap: 8px; padding-right: 10px; }
 .bi-dashboard .topology-heading h2 { flex: 0 0 auto; white-space: nowrap; }
 .bi-dashboard .topology-controls { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; }
-.bi-dashboard .control-caption { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; color: var(--text-sub); font-size: 14px; white-space: nowrap; }
-.bi-dashboard .filter-tabs { display: flex; gap: 2px; padding: 2px; border: 1px solid rgba(43, 76, 114, 0.45); background: var(--input-bg); }
-.bi-dashboard .filter-tabs button { min-width: 40px; padding: 4px 8px; color: var(--text-sub); font-size: 14px; white-space: nowrap; }
-.bi-dashboard .filter-tabs button:hover { color: var(--text); background: var(--primary-deep); }
-.bi-dashboard .filter-tabs button.active { color: var(--text); background: var(--primary); box-shadow: 0 0 10px rgba(43, 76, 114, 0.45); }
 .bi-dashboard .topology-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; padding: 7px 14px; color: var(--text-sub); font-size: 14px; }
 .bi-dashboard .topology-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .bi-dashboard .legend-help { margin-left: auto; color: var(--text-sub); }
@@ -466,7 +455,8 @@
 .bi-dashboard .edge-flow { fill: none; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 10 22; stroke-opacity: 0.92; pointer-events: none; filter: drop-shadow(0 0 4px rgba(113, 228, 255, 0.9)); animation: edge-flow 1.8s linear infinite; }
 .bi-dashboard .edge-flow.online { stroke: color-mix(in srgb, var(--cyan) 55%, #ffffff); }
 .bi-dashboard .edge-flow.offline { stroke: var(--amber); }
-.bi-dashboard .edge-particle { fill: #e6fbff; stroke: none; pointer-events: none; opacity: 0.95; }
+/* The moving dot follows the visible SVG curve, independent of the dash phase. */
+.bi-dashboard .edge-particle { fill: #e6fbff; stroke: currentColor; stroke-width: 1; pointer-events: none; color: var(--cyan); filter: drop-shadow(0 0 4px currentColor); }
 .bi-dashboard .edge-group.offline { opacity: 0.55; }
 .bi-dashboard .edge-group.hovered .edge-line, .bi-dashboard .edge-group:focus-visible .edge-line { stroke-width: 4; stroke-opacity: 0.85; filter: url(#topology-glow); }
 .bi-dashboard .edge-group.hovered .edge-flow, .bi-dashboard .edge-group:focus-visible .edge-flow { stroke-width: 3.4; animation-duration: 1.1s; }
@@ -646,8 +636,7 @@
 .bi-dashboard .live-task-list { flex: 0 1 auto; min-height: 0; margin: 0 10px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(43, 76, 114, 0.7) transparent; }
 .bi-dashboard .live-task-list::-webkit-scrollbar { width: 5px; }
 .bi-dashboard .live-task-list::-webkit-scrollbar-thumb { background: rgba(43, 76, 114, 0.7); }
-.bi-dashboard .live-task { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 2px 5px 2px 7px; color: var(--text); text-align: left; border: 0; border-bottom: 1px solid rgba(43, 76, 114, 0.2); background: transparent; cursor: pointer; }
-.bi-dashboard .live-task:hover { background: rgba(173, 90, 24, 0.24); }
+.bi-dashboard .live-task { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; gap: 4px; width: 100%; min-height: 26px; padding: 2px 5px 2px 7px; color: var(--text); text-align: left; border: 0; border-bottom: 1px solid rgba(43, 76, 114, 0.2); background: transparent; }
 .bi-dashboard .live-task-name { min-width: 0; overflow: hidden; color: var(--text-sub); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .bi-dashboard .live-task-rate { color: var(--text-main); font: 400 16px var(--font-num); white-space: nowrap; }
 .bi-dashboard .live-task-state { font: 400 14px var(--font-num); white-space: nowrap; }
@@ -727,8 +716,6 @@
   .bi-dashboard .trend-panel .panel-heading h2 { font-size: 13px; letter-spacing: 0; }
   .bi-dashboard .source-panel .dashboard-exit { padding: 0 5px; font-size: 12px; }
   .bi-dashboard .trend-panel .range-tabs button { padding: 3px 4px; font-size: 12px; }
-  .bi-dashboard .topology-heading .control-caption { display: none; }
-  .bi-dashboard .topology-heading .filter-tabs button { min-width: 34px; padding: 3px 6px; }
 }
 
 @media (max-width: 1280px) {
@@ -743,6 +730,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bi-dashboard .edge-particle { display: none; }
+  .bi-dashboard .edge-flow { animation: none !important; }
   .bi-dashboard *, .bi-dashboard *::before, .bi-dashboard *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
@@ -906,4 +895,16 @@
   .bi-dashboard .trend-legend { padding-top: 3px; gap: 8px; }
   .bi-dashboard .chart-x-labels > span:nth-child(even):not(:last-child) { display: none; }
   .bi-dashboard .live-task { min-height: 25px; }
+}
+
+/* Local selectors stay inside the existing title row at all desktop widths. */
+.bi-dashboard .panel-heading-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
+.bi-dashboard .header-filter { flex: 0 0 auto; min-width: 0; height: 26px; padding: 0 3px; font-size: 14px; color: var(--text); background: var(--input-bg); border: 1px solid var(--line); cursor: pointer; }
+.bi-dashboard .header-filter:focus-visible { outline: 2px solid var(--text-main); outline-offset: 1px; }
+.bi-dashboard .inspect-panel h2::after, .bi-dashboard .live-panel h2::after { display: none; }
+.bi-dashboard .inspect-panel h2, .bi-dashboard .live-panel h2, .bi-dashboard .topology-heading h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.bi-dashboard .topology-controls { flex: 0 0 auto; }
+@media (max-width: 1600px) {
+  .bi-dashboard .inspect-link span { display: none; }
+  .bi-dashboard .topology-heading h2::after { display: none; }
 }

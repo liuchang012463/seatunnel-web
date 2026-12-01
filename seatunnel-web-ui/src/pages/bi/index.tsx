@@ -3,7 +3,7 @@ import { withLayoutPrefix } from '@/utils/iframeLayout';
 import MetricsGrid from './MetricsGrid';
 import { integerFormat, numberFormat, asNumber, toRecords, toBytes, chartRecordsToRaw, chartBytesToRaw, formatRecords, formatBytes, formatTime } from './metricFormat';
 import { Alert, Button, Spin } from 'antd';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Activity,
@@ -19,7 +19,6 @@ import {
   Database,
   Eye,
   FileText,
-  Filter,
   Layers3,
   List,
   Network,
@@ -72,6 +71,24 @@ type RangePanel<T> = {
 
 const emptyCharts: TaskTypeChart[] = [];
 
+function usePanelPolling(load: () => Promise<void>) {
+  useEffect(() => {
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        await load();
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 20_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+}
+
 function useRangePanel<T>(range: TimeRange, fetchPanel: (range: TimeRange) => Promise<T>) {
   const requestId = useRef(0);
   const [snapshot, setSnapshot] = useState<RangePanel<T>>();
@@ -89,6 +106,7 @@ function useRangePanel<T>(range: TimeRange, fetchPanel: (range: TimeRange) => Pr
     }
   }, [fetchPanel, range]);
 
+  usePanelPolling(load);
   useEffect(() => () => { requestId.current += 1; }, [load]);
   const state: RangePanel<T> = snapshot?.range === range ? snapshot : { range, status: 'loading' };
   return { state, load };
@@ -101,11 +119,17 @@ const TASK_TYPES: TaskTypeMeta[] = [
   { key: 'FILE_TRANSFER', label: '文件同步', detail: '文件传输', tone: 'blue', icon: <Archive size={17} /> },
 ];
 
-const fetchTaskSummaries = (range: TimeRange) =>
-  Promise.all(TASK_TYPES.map(async (taskType) => ({
-    ...taskType,
-    summary: await fetchSummaryData(range, taskType.key),
-  })));
+// Each card owns its filters. Deduplicate only requests for the same range already in flight.
+const summaryRequests = new Map<TimeRange, Promise<TaskTypeMetric[]>>();
+const fetchTaskSummaries = (range: TimeRange) => {
+  const pending = summaryRequests.get(range);
+  if (pending) return pending;
+  const request = Promise.all(TASK_TYPES.map(async (taskType) => ({
+    ...taskType, summary: await fetchSummaryData(range, taskType.key),
+  }))).finally(() => summaryRequests.delete(range));
+  summaryRequests.set(range, request);
+  return request;
+};
 
 const fetchTaskTrends = (range: TimeRange) =>
   Promise.all(TASK_TYPES.map(async ({ key }) => {
@@ -121,6 +145,41 @@ const TIME_RANGES: { value: TimeRange; label: string; shortLabel: string }[] = [
   { value: 'D7', label: '近一周', shortLabel: '一周' },
   { value: 'D30', label: '近一个月', shortLabel: '一个月' },
 ];
+
+const labelForRange = (range: TimeRange) => TIME_RANGES.find(({ value }) => range === value)?.label;
+
+function RangeSelect({ label, range, onChange }: {
+  label: string;
+  range: TimeRange;
+  onChange: (range: TimeRange) => void;
+}) {
+  return (
+    <select className="header-filter" aria-label={label} value={range}
+      onChange={(event) => onChange(event.target.value as TimeRange)}>
+      {TIME_RANGES.map(({ value, shortLabel }) => <option key={value} value={value}>{shortLabel}</option>)}
+    </select>
+  );
+}
+
+function TopologyFlow({ path, delay, duration, color }: {
+  path: string;
+  delay: number;
+  duration: number;
+  color?: string;
+}) {
+  const id = 'topology-edge-' + useId();
+  return (
+    <>
+      <path id={id} d={path} className="edge-flow online" style={{ stroke: color }}
+        vectorEffect="non-scaling-stroke" />
+      <circle r="4" className="edge-particle" style={{ color }}>
+        <animateMotion dur={duration + 's'} begin={-delay + 's'} repeatCount="indefinite" calcMode="paced">
+          <mpath href={'#' + id} />
+        </animateMotion>
+      </circle>
+    </>
+  );
+}
 
 /** 趋势图 X 轴刻度文案：一天显示时刻，一周/一个月显示月-日 */
 const formatTrendTickLabel = (date: string, range: TimeRange) => {
@@ -211,12 +270,31 @@ const getTrendPath = (values: number[], maxValue: number) => {
     .join(' ');
 };
 
+function sumMetrics(metrics?: TaskTypeMetric[]) {
+  return (metrics ?? []).reduce((result, { summary }) => {
+    result.tasks += asNumber(summary.totalTasks);
+    result.records += toRecords(summary);
+    result.bytes += toBytes(summary);
+    result.success += asNumber(summary.successTasks);
+    result.failed += asNumber(summary.failedTasks);
+    result.running += asNumber(summary.runningTasks);
+    result.stopped += asNumber(summary.stoppedTasks);
+    return result;
+  }, { tasks: 0, records: 0, bytes: 0, success: 0, failed: 0, running: 0, stopped: 0 });
+}
+
 const IngestionSituationPage: React.FC = () => {
-  const [timeRange, setTimeRange] = useState<TimeRange>('H24');
+  const [trendRange, setTrendRange] = useState<TimeRange>('H24');
+  const [topologyRange, setTopologyRange] = useState<TimeRange>('H24');
+  const [executionRange, setExecutionRange] = useState<TimeRange>('H24');
+  const [typeRange, setTypeRange] = useState<TimeRange>('H24');
   const [selectedTaskType, setSelectedTaskType] = useState<TaskType | null>(null);
   const [hoveredTaskType, setHoveredTaskType] = useState<TaskType | null>(null);
-  const { state: summary, load: loadSummary } = useRangePanel<TaskTypeMetric[]>(timeRange, fetchTaskSummaries);
-  const { state: trend, load: loadTrend } = useRangePanel<TaskTypeChart[]>(timeRange, fetchTaskTrends);
+  const { state: summary, load: loadSummary } = useRangePanel(topologyRange, fetchTaskSummaries);
+  const { state: trend, load: loadTrend } = useRangePanel(trendRange, fetchTaskTrends);
+  const { state: trendSummary, load: loadTrendSummary } = useRangePanel(trendRange, fetchTaskSummaries);
+  const { state: executions, load: loadExecutions } = useRangePanel(executionRange, fetchTaskSummaries);
+  const { state: taskTypes, load: loadTaskTypes } = useRangePanel(typeRange, fetchTaskSummaries);
   const taskMetrics = summary.data ?? null;
   const chartMetrics = trend.data ?? emptyCharts;
   const summaryLoading = summary.status === 'loading';
@@ -230,25 +308,9 @@ const IngestionSituationPage: React.FC = () => {
   const [inventoryError, setInventoryError] = useState('');
   const [activeSourceTab, setActiveSourceTab] = useState<'overview' | 'breakdown'>('overview');
   const [activeSourceVariant, setActiveSourceVariant] = useState('');
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false,
-  );
   const inventoryRequestId = useRef(0);
-  const metricsPath = withLayoutPrefix(`/metrics?${new URLSearchParams({
-    timeRange, taskType: selectedTaskType ?? 'ALL',
-  })}`);
-  const loading = summaryLoading || trend.status === 'loading' || inventoryLoading;
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setPrefersReducedMotion(media.matches);
-    sync();
-    media.addEventListener?.('change', sync);
-    return () => media.removeEventListener?.('change', sync);
-  }, []);
+  const metricsPath = withLayoutPrefix(`/metrics?${new URLSearchParams({ timeRange: executionRange, taskType: 'ALL' })}`);
+  const topologyLoading = summaryLoading || inventoryLoading;
 
   const loadInventory = useCallback(async () => {
     const currentRequestId = ++inventoryRequestId.current;
@@ -278,61 +340,19 @@ const IngestionSituationPage: React.FC = () => {
     }
   }, []);
 
-  const loadDashboard = useCallback(
-    () => Promise.all([loadSummary(), loadTrend(), loadInventory()]),
-    [loadInventory, loadSummary, loadTrend],
-  );
-
-  useEffect(() => {
-    let pending = false;
-    const refresh = async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        await loadDashboard();
-      } finally {
-        pending = false;
-      }
-    };
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 20_000);
-    return () => {
-      clearInterval(timer);
-      inventoryRequestId.current += 1;
-    };
-  }, [loadDashboard]);
+  usePanelPolling(loadInventory);
+  useEffect(() => () => { inventoryRequestId.current += 1; }, [loadInventory]);
 
   const visibleMetrics = useMemo(
     () => taskMetrics?.filter((item) => !selectedTaskType || item.key === selectedTaskType) || [],
     [selectedTaskType, taskMetrics],
   );
 
-  const visibleCharts = useMemo(
-    () => chartMetrics.filter((item) => !selectedTaskType || item.key === selectedTaskType),
-    [chartMetrics, selectedTaskType],
-  );
-
-  const totals = useMemo(
-    () =>
-      visibleMetrics.reduce(
-        (result, metric) => {
-          result.tasks += asNumber(metric.summary.totalTasks);
-          result.records += toRecords(metric.summary);
-          result.bytes += toBytes(metric.summary);
-          result.success += asNumber(metric.summary.successTasks);
-          result.failed += asNumber(metric.summary.failedTasks);
-          result.running += asNumber(metric.summary.runningTasks);
-          result.stopped += asNumber(metric.summary.stoppedTasks);
-          return result;
-        },
-        { tasks: 0, records: 0, bytes: 0, success: 0, failed: 0, running: 0, stopped: 0 },
-      ),
-    [visibleMetrics],
-  );
-
+  const totals = sumMetrics(executions.data);
+  const trendTotals = sumMetrics(trendSummary.data);
   const trendPoints = useMemo(() => {
     const pointsByDate = new Map<string, TrendPoint>();
-    visibleCharts.forEach(({ charts }) => {
+    chartMetrics.forEach(({ charts }) => {
       (charts.recordsTrend || []).forEach((point) => {
         const date = String(point.date || '');
         if (!date) return;
@@ -349,7 +369,7 @@ const IngestionSituationPage: React.FC = () => {
       });
     });
     return Array.from(pointsByDate.values()).sort((left, right) => left.date.localeCompare(right.date));
-  }, [visibleCharts]);
+  }, [chartMetrics]);
 
   const cumulativeBytes = useMemo(() => {
     let total = 0;
@@ -362,9 +382,8 @@ const IngestionSituationPage: React.FC = () => {
   const successRate = endedTaskSuccessRate(totals.success, totals.failed);
   const recordsDisplay = formatRecords(totals.records);
   const bytesDisplay = formatBytes(totals.bytes);
-  const selectedLabel = selectedTaskType
-    ? TASK_TYPES.find((item) => item.key === selectedTaskType)?.label || '任务'
-    : '全部任务类型';
+  const trendRecords = formatRecords(trendTotals.records);
+  const trendBytes = formatBytes(trendTotals.bytes);
   const maxTrendValue = Math.max(1, ...cumulativeBytes);
   const cumulativePath = getTrendPath(cumulativeBytes, maxTrendValue);
   const addedPath = getTrendPath(
@@ -388,10 +407,10 @@ const IngestionSituationPage: React.FC = () => {
   const tickCount = Math.min(5, trendPoints.length);
   const trendLabels =
     tickCount <= 1
-      ? trendPoints.map((point) => formatTrendTickLabel(point.date, timeRange))
+      ? trendPoints.map((point) => formatTrendTickLabel(point.date, trendRange))
       : Array.from({ length: tickCount }, (_, index) => {
           const pointIndex = Math.round((index / (tickCount - 1)) * (trendPoints.length - 1));
-          return formatTrendTickLabel(trendPoints[pointIndex].date, timeRange);
+          return formatTrendTickLabel(trendPoints[pointIndex].date, trendRange);
         });
   const trendScaleLabels = [1, 0.75, 0.5, 0.25, 0].map((share) =>
     formatBytes(maxTrendValue * share),
@@ -530,11 +549,7 @@ const IngestionSituationPage: React.FC = () => {
   const engineInX = 555;
   const engineY = 278;
 
-  const rangeLabel = TIME_RANGES.find((range) => range.value === timeRange)?.label || '所选范围';
-  const taskFilterOptions = [
-    { key: null as TaskType | null, label: '全部' },
-    ...TASK_TYPES.map((item) => ({ key: item.key, label: item.label })),
-  ];
+  const topologyRangeLabel = labelForRange(topologyRange);
 
   return (
     <div className="bi-dashboard">
@@ -546,42 +561,20 @@ const IngestionSituationPage: React.FC = () => {
           <section className={'panel source-panel' + (activeSourceTab === 'breakdown' ? ' is-breakdown' : '')}>
             <div className="panel-heading">
               <h2>数据源接入情况</h2>
-              <Link
-                className="dashboard-exit"
-                to={metricsPath}
-                title="运行效率分析"
-              >
-                <ArrowLeft size={13} />
-                <span>运行效率分析</span>
-              </Link>
-            </div>
-            <div className="segmented-tabs" role="tablist" aria-label="数据源视图">
-              <button
-                id="source-overview-tab"
-                type="button"
-                className={activeSourceTab === 'overview' ? 'active' : ''}
-                role="tab"
-                aria-controls="source-overview-panel"
-                aria-selected={activeSourceTab === 'overview'}
-                onClick={() => setActiveSourceTab('overview')}
-              >
-                接入总览
-              </button>
-              <button
-                id="source-breakdown-tab"
-                type="button"
-                className={activeSourceTab === 'breakdown' ? 'active' : ''}
-                role="tab"
-                aria-controls="source-breakdown-panel"
-                aria-selected={activeSourceTab === 'breakdown'}
-                onClick={() => setActiveSourceTab('breakdown')}
-              >
-                分类统计
-              </button>
+              <div className="panel-heading-controls">
+                <select className="header-filter" aria-label="数据源视图"
+                  value={activeSourceTab} onChange={(event) => setActiveSourceTab(event.target.value as 'overview' | 'breakdown')}>
+                  <option value="overview">接入总览</option>
+                  <option value="breakdown">分类统计</option>
+                </select>
+                <Link className="dashboard-exit" to={withLayoutPrefix("/metrics?timeRange=H24&taskType=ALL")} aria-label="运行效率分析" title="运行效率分析">
+                  <ArrowLeft size={13} />
+                </Link>
+              </div>
             </div>
 
             {activeSourceTab === 'overview' ? (
-              <div id="source-overview-panel" className="source-overview" role="tabpanel" aria-labelledby="source-overview-tab">
+              <div id="source-overview-panel" className="source-overview">
                 <div className="source-total-row">
                   <div>
                     <span className="data-label">已登记数据源</span>
@@ -625,7 +618,7 @@ const IngestionSituationPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div id="source-breakdown-panel" className="source-breakdown" role="tabpanel" aria-labelledby="source-breakdown-tab">
+              <div id="source-breakdown-panel" className="source-breakdown">
                 <div className="breakdown-switcher" role="group" aria-label="数据源分类">
                   {sourceRows.map((source, index) => (
                     <button
@@ -724,14 +717,14 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel trend-panel">
             <div className="panel-heading compact">
               <h2>数据量与新增趋势</h2>
-              <div className="range-tabs" role="group" aria-label="全局统计时间范围">
+              <div className="range-tabs" role="group" aria-label="数据量趋势时间范围">
                 {TIME_RANGES.map((range) => (
                   <button
                     key={range.value}
                     type="button"
-                    className={timeRange === range.value ? 'active' : ''}
-                    aria-pressed={timeRange === range.value}
-                    onClick={() => setTimeRange(range.value)}
+                    className={trendRange === range.value ? 'active' : ''}
+                    aria-pressed={trendRange === range.value}
+                    onClick={() => setTrendRange(range.value)}
                   >
                     {range.shortLabel}
                   </button>
@@ -740,10 +733,12 @@ const IngestionSituationPage: React.FC = () => {
             </div>
             <div className="trend-toolbar">
               <div>
-                <span className="data-label">{rangeLabel}数据量</span>
-                <strong>{taskMetrics ? bytesDisplay.value + ' ' + bytesDisplay.unit : '—'}</strong>
+                <span className="data-label">{labelForRange(trendRange)}数据量</span>
+                <strong>{trendSummary.data ? trendBytes.value + ' ' + trendBytes.unit : '—'}</strong>
                 <span className="trend-records">
-                  {taskMetrics ? recordsDisplay.value + ' ' + recordsDisplay.unit : summaryFailed ? '汇总指标未加载' : '等待指标加载'}
+                  {trendSummary.data ? trendRecords.value + ' ' + trendRecords.unit
+                    : trendSummary.status === 'error'
+                      ? <button type="button" onClick={() => void loadTrendSummary()}>重试汇总</button> : '等待指标加载'}
                 </span>
               </div>
             </div>
@@ -812,29 +807,21 @@ const IngestionSituationPage: React.FC = () => {
             <div className="panel-heading compact topology-heading">
               <h2>采集引接链路拓扑</h2>
               <div className="topology-controls">
-                <span className="control-caption"><Filter size={13} />采集方式</span>
-                <div className="filter-tabs" role="group" aria-label="采集方式筛选">
-                  {taskFilterOptions.map((filter) => (
-                    <button
-                      key={filter.key || 'ALL'}
-                      type="button"
-                      className={selectedTaskType === filter.key ? 'active' : ''}
-                      aria-pressed={selectedTaskType === filter.key}
-                      onClick={() => setSelectedTaskType(filter.key)}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
+                <select className="header-filter" aria-label="采集方式筛选" value={selectedTaskType ?? ''}
+                  onChange={(event) => setSelectedTaskType((event.target.value || null) as TaskType | null)}>
+                  <option value="">全部采集方式</option>
+                  {TASK_TYPES.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                </select>
+                <RangeSelect label="拓扑执行汇总时间范围" range={topologyRange} onChange={setTopologyRange} />
                 <button
                   type="button"
                   className="dashboard-refresh"
-                  onClick={() => void loadDashboard()}
-                  aria-label="刷新引接态势"
+                  onClick={() => void loadSummary()}
+                  aria-label="刷新采集拓扑"
                   title="刷新"
-                  disabled={loading}
+                  disabled={topologyLoading}
                 >
-                  <RefreshCw size={14} className={loading ? 'is-spinning' : ''} />
+                  <RefreshCw size={14} className={topologyLoading ? 'is-spinning' : ''} />
                 </button>
               </div>
             </div>
@@ -881,17 +868,7 @@ const IngestionSituationPage: React.FC = () => {
                     <g className="edge-group online" key={'source-edge-' + source.key}>
                       <path d={d} className="edge-hit" />
                       <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
-                      <path d={d} className="edge-flow online" vectorEffect="non-scaling-stroke" />
-                      {!prefersReducedMotion && (
-                        <circle r="3" className="edge-particle online" filter="url(#topology-glow)">
-                          <animateMotion
-                            dur="2.8s"
-                            begin={-(index * 0.45) + 's'}
-                            repeatCount="indefinite"
-                            path={d}
-                          />
-                        </circle>
-                      )}
+                      <TopologyFlow path={d} delay={index * 0.27} duration={2.4} />
                     </g>
                   );
                 })}
@@ -915,27 +892,7 @@ const IngestionSituationPage: React.FC = () => {
                         filter={selected ? 'url(#topology-glow)' : undefined}
                         vectorEffect="non-scaling-stroke"
                       />
-                      <path
-                        d={d}
-                        className="edge-flow online"
-                        style={{ stroke: strokeColor }}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                      {!prefersReducedMotion && (
-                        <circle
-                          r={selected ? '3.4' : '2.8'}
-                          className="edge-particle online"
-                          style={{ fill: strokeColor }}
-                          filter="url(#topology-glow)"
-                        >
-                          <animateMotion
-                            dur={selected ? '1.3s' : '2.1s'}
-                            begin={-(index * 0.4) + 's'}
-                            repeatCount="indefinite"
-                            path={d}
-                          />
-                        </circle>
-                      )}
+                      <TopologyFlow path={d} delay={index * 0.27} duration={1.5} color={strokeColor} />
                     </g>
                   );
                 })}
@@ -947,17 +904,7 @@ const IngestionSituationPage: React.FC = () => {
                     <g className="edge-group online" key={'resource-edge-' + resource.label}>
                       <path d={d} className="edge-hit" />
                       <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
-                      <path d={d} className="edge-flow online" vectorEffect="non-scaling-stroke" />
-                      {!prefersReducedMotion && (
-                        <circle r="3" className="edge-particle online" filter="url(#topology-glow)">
-                          <animateMotion
-                            dur="2.4s"
-                            begin={-(index * 0.4) + 's'}
-                            repeatCount="indefinite"
-                            path={d}
-                          />
-                        </circle>
-                      )}
+                      <TopologyFlow path={d} delay={index * 0.27} duration={2.1} />
                     </g>
                   );
                 })}
@@ -1057,7 +1004,7 @@ const IngestionSituationPage: React.FC = () => {
                 return (
                   <div className={'topology-detail ' + metric.tone}>
                     <div className="detail-topline">
-                      <span><span className="status-dot online" />采集方式汇总 · {rangeLabel}</span>
+                      <span><span className="status-dot online" />采集方式汇总 · {topologyRangeLabel}</span>
                     </div>
                     <div className="detail-title"><strong>{metric.label}</strong><span>{metric.detail}</span></div>
                     <p className="detail-route">
@@ -1082,7 +1029,7 @@ const IngestionSituationPage: React.FC = () => {
                       </div>
                     </div>
                     <div className="detail-foot">
-                      <span><Clock3 size={12} />{rangeLabel}</span>
+                      <span><Clock3 size={12} />{topologyRangeLabel}</span>
                       <span>已结束 <b>{integerFormat.format(finishedCount)}</b> 项</span>
                     </div>
                   </div>
@@ -1124,14 +1071,23 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel inspect-panel">
             <div className="panel-heading compact">
               <h2>任务执行统计</h2>
-              <Link className="inspect-link" to={metricsPath}>运行效率分析 <ArrowRight size={14} /></Link>
+              <div className="panel-heading-controls">
+                <RangeSelect label="任务执行统计时间范围" range={executionRange} onChange={setExecutionRange} />
+                <Link className="inspect-link" to={metricsPath} aria-label="运行效率分析" title="运行效率分析">
+                  <span>运行效率分析</span><ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
             <div className="inspect-body">
+              {executions.status === 'error' && (
+                <Alert type="error" showIcon message="任务执行统计暂不可用"
+                  action={<Button size="small" onClick={() => void loadExecutions()}>重试</Button>} />
+              )}
               <div className="inspect-summary">
                 <div>
-                  <span className="data-label">{rangeLabel}任务</span>
-                  <strong>{taskMetrics ? integerFormat.format(totals.tasks) : '—'}</strong>
-                  <small>运行中 <b>{taskMetrics ? integerFormat.format(totals.running) : '—'}</b></small>
+                  <span className="data-label">{labelForRange(executionRange)}任务</span>
+                  <strong>{executions.data ? integerFormat.format(totals.tasks) : '—'}</strong>
+                  <small>运行中 <b>{executions.data ? integerFormat.format(totals.running) : '—'}</b></small>
                 </div>
                 <div className="quality-badge">
                   <span>已结束任务成功率</span>
@@ -1142,22 +1098,22 @@ const IngestionSituationPage: React.FC = () => {
               <div className="inspect-metrics">
                 <div>
                   <span>引接条数</span>
-                  <b>{taskMetrics ? `${recordsDisplay.value} ${recordsDisplay.unit}` : '—'}</b>
+                  <b>{executions.data ? `${recordsDisplay.value} ${recordsDisplay.unit}` : '—'}</b>
                 </div>
                 <div>
                   <span>引接数据量</span>
-                  <b>{taskMetrics ? `${bytesDisplay.value} ${bytesDisplay.unit}` : '—'}</b>
+                  <b>{executions.data ? `${bytesDisplay.value} ${bytesDisplay.unit}` : '—'}</b>
                 </div>
               </div>
               <div className="inspect-chart">
                 {statusItems.map((item) => {
-                  const value = taskMetrics ? item.value : 0
+                  const value = executions.data ? item.value : 0
                   const headRoom = Math.max(maxStatus - value, 0)
                   return (
                     <div className="inspect-bar-col" key={item.label} title={item.label} aria-label={item.label}>
                       <div className="inspect-bar-track">
                         <i className="inspect-bar-space" style={{ flex: headRoom || 0.0001 }} aria-hidden />
-                        <div className="inspect-bar-value">{taskMetrics ? integerFormat.format(item.value) : '—'}</div>
+                        <div className="inspect-bar-value">{executions.data ? integerFormat.format(item.value) : '—'}</div>
                         <span
                           className={item.tone}
                           style={{ flex: Math.max(value, 0.12) }}
@@ -1174,29 +1130,32 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel live-panel">
             <div className="panel-heading compact">
               <h2>引接任务类型</h2>
-              <span className="live-counter"><span className="live-dot" />{visibleMetrics.length} 类</span>
+              <div className="panel-heading-controls">
+                <span className="live-counter"><span className="live-dot" />{taskTypes.data?.length ?? '—'} 类</span>
+                <RangeSelect label="引接任务类型时间范围" range={typeRange} onChange={setTypeRange} />
+              </div>
             </div>
             <div className="live-task-list">
-              {visibleMetrics.map((metric) => {
+              {taskTypes.data?.map((metric) => {
                 const running = asNumber(metric.summary.runningTasks);
                 const failed = asNumber(metric.summary.failedTasks);
                 const tone = running > 0 ? 'green' : failed > 0 ? 'red' : 'muted';
                 const state = running > 0 ? integerFormat.format(running) + ' 项运行中' : failed > 0 ? integerFormat.format(failed) + ' 项失败' : '暂无运行中';
                 return (
-                  <button
-                    key={metric.key}
-                    type="button"
-                    className="live-task"
-                    onClick={() => setSelectedTaskType(selectedTaskType === metric.key ? null : metric.key)}
-                  >
+                  <div key={metric.key} className="live-task">
                     <span className={'task-status ' + tone} />
                     <span className="live-task-name">{metric.label}</span>
                     <span className="live-task-rate">{integerFormat.format(metric.summary.totalTasks)} 项</span>
                     <b className={'live-task-state ' + tone}>{state}</b>
-                  </button>
+                  </div>
                 );
               })}
-              {visibleMetrics.length === 0 && <div className="live-empty">{taskMetrics ? '当前筛选没有任务' : summaryFailed ? '任务汇总暂不可用' : '等待任务指标'}</div>}
+              {taskTypes.status === 'error' ? (
+                <Alert type="error" showIcon message="任务类型统计暂不可用"
+                  action={<Button size="small" onClick={() => void loadTaskTypes()}>重试</Button>} />
+              ) : !taskTypes.data?.length && <div className="live-empty">
+                {taskTypes.data ? '当前范围没有任务' : '等待任务指标'}
+              </div>}
             </div>
           </section>
 

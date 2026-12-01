@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const taskTypes = ["BATCH", "STREAM", "FILE_TRANSFER", "FILE_INGEST"];
 const summary = {
   totalTasks: 15, successTasks: 3, failedTasks: 1, runningTasks: 8, stoppedTasks: 3,
   totalRecords: 260, totalRecordsUnit: "条", totalBytes: 100, totalBytesUnit: "B",
@@ -34,7 +33,7 @@ async function mockMetrics(page: Page, mixedScales = false) {
     } : {};
     calls.add([endpoint, url.searchParams.get("timeRange"), type].join(":"));
     return route.fulfill({
-      json: { code: 0, data: endpoint === "summary" ? summary : mixedScales ? large : {
+      json: { code: 0, data: endpoint === "summary" ? { ...summary, totalTasks: summary.totalTasks * (url.searchParams.get("timeRange") === "D30" ? 3 : 1) } : mixedScales ? large : {
         recordsTrend: [{ date, value: 100, unit: "条" }],
         bytesTrend: [{ date, value: 50, unit: "B" }],
         recordsSpeedTrend: [{ date, value: 10 }],
@@ -134,13 +133,54 @@ for (const viewport of dashboardViewports) {
       await expect(detail.getByText("75%", { exact: true })).toBeVisible();
       await expect(detail.locator(".detail-route")).toHaveText("已结束成功率 = 成功 / (成功 + 失败)，不含运行中与手动停止");
 
-      await dashboard.getByRole("group", { name: "全局统计时间范围" }).getByRole("button", { name: "一周" }).click();
-      await expect.poll(() => [...calls].filter((key) => key.startsWith("summary:D7:")).length).toBe(4);
-      const links = dashboard.getByRole("link", { name: /运行效率分析/ });
-      await expect(links).toHaveCount(2);
-      for (const link of await links.all()) {
-        await expect(link).toHaveAttribute("href", "/metrics?timeRange=D7&taskType=ALL");
+      const topologyRange = dashboard.getByRole("combobox", { name: "拓扑执行汇总时间范围" });
+      const executionRange = dashboard.getByRole("combobox", { name: "任务执行统计时间范围" });
+      const taskTypeRange = dashboard.getByRole("combobox", { name: "引接任务类型时间范围" });
+      const trendRange = dashboard.getByRole("group", { name: "数据量趋势时间范围" });
+      const taskCount = dashboard.locator(".inspect-summary strong");
+      const liveCounts = dashboard.locator(".live-task-rate");
+      await expect(taskCount).toHaveText("60");
+      await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
+      await trendRange.getByRole("button", { name: "一个月" }).click();
+      await expect.poll(() => [...calls].filter((key) => key.startsWith("summary:D30:")).length).toBe(4);
+      await expect(dashboard.locator(".trend-toolbar .data-label")).toHaveText("近一个月数据量");
+      for (const selector of [topologyRange, executionRange, taskTypeRange]) {
+        await expect(selector).toHaveValue("H24");
+        await expect(selector.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' panel-heading ')]")).toHaveCount(1);
       }
+      await expect(taskCount).toHaveText("60");
+      await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
+      await dashboard.locator(".task-node").filter({ hasText: "批量同步" }).hover();
+      await expect(detail.locator(".detail-topline")).toContainText("近一天");
+
+      await topologyRange.selectOption("D7");
+      await dashboard.locator(".task-node").filter({ hasText: "批量同步" }).hover();
+      await expect(detail.locator(".detail-topline")).toContainText("近一周");
+      await dashboard.getByRole("combobox", { name: "采集方式筛选" }).selectOption("STREAM");
+      await expect(dashboard.locator(".task-node")).toHaveCount(1);
+      await expect(liveCounts).toHaveCount(4);
+      await expect(taskCount).toHaveText("60");
+
+      await executionRange.selectOption("D30");
+      await expect(taskCount).toHaveText("180");
+      await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
+      await taskTypeRange.selectOption("D30");
+      await expect(liveCounts).toHaveText(Array(4).fill("45 项"));
+      await expect(topologyRange).toHaveValue("D7");
+      await expect(dashboard.locator(".inspect-link")).toHaveAttribute("href", "/metrics?timeRange=D30&taskType=ALL");
+      await expect(dashboard.locator(".dashboard-exit")).toHaveAttribute("href", "/metrics?timeRange=H24&taskType=ALL");
+
+      // Measure SVG motion instead of just checking that an animation tag exists.
+      const movingDots = dashboard.locator(".edge-particle");
+      expect(await movingDots.count()).toBeGreaterThan(6);
+      const before = await movingDots.evaluateAll((dots) => dots.map((dot) => {
+        const m = (dot as SVGGraphicsElement).getCTM();
+        return [m?.e, m?.f];
+      }));
+      await expect.poll(() => movingDots.evaluateAll((dots, initial) => dots.every((dot, index) => {
+        const m = (dot as SVGGraphicsElement).getCTM();
+        return Boolean(m && [m.e, m.f].some((v, axis) => Math.abs(v - (initial[index]?.[axis] ?? 0)) > 1));
+      }), before)).toBe(true);
       await expect(dashboard.getByRole("link", { name: "查看", exact: true })).toHaveAttribute("href", "/data-exploration/results");
 
       const filtered = page.waitForRequest((request) => request.url().endsWith("/api/v1/data-source/page")
@@ -162,15 +202,14 @@ test("both dashboard links apply the metric scope before the first request and o
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/bi");
   const dashboard = page.locator(".bi-dashboard");
-  await dashboard.getByRole("button", { name: "一周", exact: true }).click();
-  await dashboard.locator(".filter-tabs").getByRole("button", { name: "实时同步", exact: true }).click();
+  await dashboard.getByRole("combobox", { name: "任务执行统计时间范围" }).selectOption("D7");
+  await dashboard.getByRole("combobox", { name: "采集方式筛选" }).selectOption("STREAM");
   const linkedSummary = page.waitForRequest((request) => request.url().includes("/api/v1/job/metrics/summary?")
     && request.frame().url().includes("/metrics?"));
   await dashboard.locator(".inspect-link").click();
   const firstParams = new URL((await linkedSummary).url()).searchParams;
   expect(firstParams.get("timeRange")).toBe("D7");
-  expect(firstParams.get("taskType")).toBe("STREAM");
-  await expect(page).toHaveURL(/metrics\?timeRange=D7&taskType=STREAM$/);
+  await expect(page).toHaveURL(/metrics\?timeRange=D7&taskType=ALL$/);
 
   calls.clear();
   await page.reload();
