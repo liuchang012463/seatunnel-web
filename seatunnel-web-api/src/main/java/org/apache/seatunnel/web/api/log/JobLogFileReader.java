@@ -16,118 +16,84 @@ public final class JobLogFileReader {
     }
 
     public Page read(Path path, Long afterCursor, Long beforeCursor) throws IOException {
+        if (path == null || !Files.isRegularFile(path)) {
+            return read(0L, (offset, length) -> new byte[0], afterCursor, beforeCursor);
+        }
+        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
+            return read(file.length(), (offset, length) -> {
+                byte[] bytes = new byte[length];
+                file.seek(offset);
+                file.readFully(bytes);
+                return bytes;
+            }, afterCursor, beforeCursor);
+        }
+    }
+
+    Page read(long size, ByteRange source, Long afterCursor, Long beforeCursor) throws IOException {
         if (afterCursor != null && beforeCursor != null) {
             throw new IllegalArgumentException("afterCursor and beforeCursor cannot both be set");
         }
-        if (path == null || !Files.isRegularFile(path)) {
-            return new Page("", 0L, 0L, false, false);
+        Long requested = afterCursor != null ? afterCursor : beforeCursor;
+        long cursor = requested == null ? size : clamp(requested, size);
+        boolean forward = afterCursor != null;
+        long start = forward ? cursor : Math.max(0L, cursor - MAX_PAGE_BYTES);
+        long end = forward ? Math.min(size, cursor + MAX_PAGE_BYTES) : cursor;
+        if (start == end) {
+            return new Page("", start, end, start > 0, end < size);
         }
 
-        try (RandomAccessFile file = new RandomAccessFile(path.toFile(), "r")) {
-            long fileLength = file.length();
-            if (fileLength == 0L) {
-                return new Page("", 0L, 0L, false, false);
-            }
-
-            long end;
-            long start;
-            if (afterCursor != null) {
-                start = clamp(afterCursor, fileLength);
-                end = boundedEnd(file, start, fileLength);
-            } else if (beforeCursor != null) {
-                end = clamp(beforeCursor, fileLength);
-                start = boundedStart(file, end);
-            } else {
-                end = fileLength;
-                start = tailStart(file, fileLength);
-            }
-
-            start = alignUtf8Start(file, start, end);
-            end = alignUtf8End(file, start, end);
-
-            if (end < start) {
-                end = start;
-            }
-            String content = readRange(file, start, end);
-            return new Page(content, start, end, start > 0L, end < fileLength);
+        // A single bounded read serves line and UTF-8 alignment for files and database chunks alike.
+        long base = !forward && start > 0 ? start - 1 : start;
+        int length = (int) (end - base);
+        byte[] bytes = source.read(base, length);
+        if (bytes.length != length) {
+            throw new IOException("Incomplete job log page");
         }
-    }
-
-    private long tailStart(RandomAccessFile file, long fileLength) throws IOException {
-        long lowerBound = Math.max(0L, fileLength - MAX_PAGE_BYTES);
-        long start = lowerBound;
+        int head = (int) (start - base);
+        int tail = bytes.length;
         int lines = 0;
-        for (long position = fileLength - 1; position >= lowerBound; position--) {
-            if (byteAt(file, position) == '\n' && ++lines >= MAX_PAGE_LINES) {
-                start = position + 1;
-                break;
+        if (forward) {
+            for (int i = head; i < tail; i++) {
+                if (bytes[i] == '\n' && ++lines == MAX_PAGE_LINES) {
+                    tail = i + 1;
+                    break;
+                }
+            }
+        } else {
+            for (int i = tail - 1; i >= head; i--) {
+                if (bytes[i] == '\n' && ++lines == MAX_PAGE_LINES) {
+                    head = i + 1;
+                    break;
+                }
+            }
+            if (head > 0 && head < tail && bytes[head - 1] != '\n') {
+                for (int i = head; i < tail; i++) {
+                    if (bytes[i] == '\n') {
+                        head = i + 1;
+                        break;
+                    }
+                }
             }
         }
-        return alignStart(file, start, fileLength, lowerBound);
-    }
-
-    private long boundedStart(RandomAccessFile file, long end) throws IOException {
-        long lowerBound = Math.max(0L, end - MAX_PAGE_BYTES);
-        long start = lowerBound;
-        int lines = 0;
-        for (long position = end - 1; position >= lowerBound; position--) {
-            if (byteAt(file, position) == '\n' && ++lines >= MAX_PAGE_LINES) {
-                start = position + 1;
-                break;
+        while (head < tail && isUtf8Continuation(bytes[head])) {
+            head++;
+        }
+        if (tail > head) {
+            int sequenceStart = tail - 1;
+            while (sequenceStart > head && isUtf8Continuation(bytes[sequenceStart])) {
+                sequenceStart--;
+            }
+            if (utf8Length(Byte.toUnsignedInt(bytes[sequenceStart])) > tail - sequenceStart) {
+                tail = sequenceStart;
             }
         }
-        return alignStart(file, start, end, lowerBound);
+        return new Page(new String(bytes, head, tail - head, StandardCharsets.UTF_8),
+                base + head, base + tail, base + head > 0L, base + tail < size);
     }
 
-    private long alignStart(RandomAccessFile file, long start, long end, long lowerBound) throws IOException {
-        if (start <= 0L || start >= end || byteAt(file, start - 1) == '\n') {
-            return start;
-        }
-
-        long original = start;
-        file.seek(start);
-        while (file.getFilePointer() < end) {
-            if (file.read() == '\n') {
-                return file.getFilePointer();
-            }
-        }
-        // A single line can be larger than the page budget. Keep its bounded tail
-        // instead of returning an empty page after dropping the only line.
-        return lowerBound > 0L ? alignUtf8Start(file, lowerBound, end) : original;
-    }
-
-    private long boundedEnd(RandomAccessFile file, long start, long fileLength) throws IOException {
-        long end = Math.min(fileLength, start + MAX_PAGE_BYTES);
-        int lines = 0;
-        file.seek(start);
-        while (file.getFilePointer() < end) {
-            if (file.read() == '\n' && ++lines >= MAX_PAGE_LINES) {
-                return file.getFilePointer();
-            }
-        }
-        return end;
-    }
-
-    private long alignUtf8Start(RandomAccessFile file, long start, long end) throws IOException {
-        while (start < end && isUtf8Continuation(byteAt(file, start))) {
-            start++;
-        }
-        return start;
-    }
-
-    private long alignUtf8End(RandomAccessFile file, long start, long end) throws IOException {
-        if (end <= start) {
-            return end;
-        }
-
-        long sequenceStart = end - 1L;
-        while (sequenceStart > start && isUtf8Continuation(byteAt(file, sequenceStart))) {
-            sequenceStart--;
-        }
-        int firstByte = Byte.toUnsignedInt(byteAt(file, sequenceStart));
-        int expectedBytes = utf8Length(firstByte);
-        long actualBytes = end - sequenceStart;
-        return expectedBytes > actualBytes ? sequenceStart : end;
+    @FunctionalInterface
+    interface ByteRange {
+        byte[] read(long offset, int length) throws IOException;
     }
 
     private boolean isUtf8Continuation(byte value) {
@@ -135,9 +101,6 @@ public final class JobLogFileReader {
     }
 
     private int utf8Length(int firstByte) {
-        if ((firstByte & 0x80) == 0) {
-            return 1;
-        }
         if ((firstByte & 0xE0) == 0xC0) {
             return 2;
         }
@@ -148,19 +111,6 @@ public final class JobLogFileReader {
             return 4;
         }
         return 1;
-    }
-
-    private String readRange(RandomAccessFile file, long start, long end) throws IOException {
-        int length = Math.toIntExact(Math.min(MAX_PAGE_BYTES, Math.max(0L, end - start)));
-        byte[] bytes = new byte[length];
-        file.seek(start);
-        file.readFully(bytes);
-        return new String(bytes, StandardCharsets.UTF_8);
-    }
-
-    private byte byteAt(RandomAccessFile file, long position) throws IOException {
-        file.seek(position);
-        return file.readByte();
     }
 
     private long clamp(Long cursor, long fileLength) {

@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.seatunnel.web.api.log.JobLogService;
 import org.apache.seatunnel.web.api.metadata.openlineage.OpenLineageJobLineageService;
 import org.apache.seatunnel.web.api.utils.HoconSensitiveMaskUtil;
+import org.apache.seatunnel.web.common.enums.JobMode;
 import org.apache.seatunnel.web.common.enums.JobSubmitStage;
 import org.apache.seatunnel.web.common.exception.JobSubmitException;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
@@ -46,6 +48,7 @@ public class BatchJobSubmitter {
     );
 
     private final JobConfigFileService configFileService;
+    private final JobLogService jobLogService;
     private final SeaTunnelRestClient restClient;
     private final EngineDriverJarPublisher driverJarPublisher;
     private final JobMetricsMonitor batchMetricsMonitor;
@@ -60,8 +63,10 @@ public class BatchJobSubmitter {
                              JobMetricsMonitor batchMetricsMonitor,
                              JobResultWatcher batchJobResultWatcher,
                              JobResultHandler batchJobResultHandler,
-                             Optional<OpenLineageJobLineageService> openLineageJobLineageService) {
+                             Optional<OpenLineageJobLineageService> openLineageJobLineageService,
+                             JobLogService jobLogService) {
         this.configFileService = configFileService;
+        this.jobLogService = jobLogService;
         this.restClient = restClient;
         this.driverJarPublisher = driverJarPublisher;
         this.batchMetricsMonitor = batchMetricsMonitor;
@@ -77,9 +82,7 @@ public class BatchJobSubmitter {
         Long jobDefinitionId = instance.getJobDefinitionId();
         Long clientId = instance.getClientId();
 
-        String logPath = instance.getLogPath();
-
-        JobFileLogger jobLogger = new JobFileLogger(logPath);
+        JobExecutionLogger jobLogger = jobLogService.createLogger(instanceId, JobMode.BATCH, instance.getLogPath());
         jobLogger.info("=== Batch Job Submit Start (REST API) ===");
         jobLogger.info("Batch instanceId: " + instanceId);
         jobLogger.info("Batch definitionId: " + jobDefinitionId);
@@ -177,8 +180,6 @@ public class BatchJobSubmitter {
             }
 
             handleCoreFailure(jobLogger, instanceId, e);
-        } finally {
-            jobLogger.close();
         }
     }
 
@@ -209,7 +210,7 @@ public class BatchJobSubmitter {
     }
 
     private void registerPostSubmitWatchers(JobRuntimeContext ctx,
-                                            JobFileLogger jobLogger) {
+                                            JobExecutionLogger jobLogger) {
         boolean metricsRegistered = false;
         boolean watcherRegistered = false;
 
@@ -266,7 +267,7 @@ public class BatchJobSubmitter {
         return ctx;
     }
 
-    private void handleCoreFailure(JobFileLogger jobLogger,
+    private void handleCoreFailure(JobExecutionLogger jobLogger,
                                    Long instanceId,
                                    Exception e) {
         jobLogger.error("Batch job submit failed before engine accepted the job", e);
@@ -282,7 +283,7 @@ public class BatchJobSubmitter {
                 : new JobSubmitException(JobSubmitStage.SUBMIT, "Submit batch job failed", e);
     }
 
-    private void handleSubmitRequestFailure(JobFileLogger jobLogger,
+    private void handleSubmitRequestFailure(JobExecutionLogger jobLogger,
                                             Long instanceId,
                                             Long clientId,
                                             Exception e) {
@@ -319,7 +320,7 @@ public class BatchJobSubmitter {
      * The actual cause is logged by ExceptionHandlingFilter in the node log,
      * because no per-job log exists until submission succeeds.
      */
-    private void appendEngineServerErrorLog(JobFileLogger jobLogger,
+    private void appendEngineServerErrorLog(JobExecutionLogger jobLogger,
                                             Long instanceId,
                                             Long clientId,
                                             Throwable error) {
@@ -478,7 +479,7 @@ public class BatchJobSubmitter {
         return true;
     }
 
-    private void handlePostSubmitFailure(JobFileLogger jobLogger,
+    private void handlePostSubmitFailure(JobExecutionLogger jobLogger,
                                          Long instanceId,
                                          String engineId,
                                          Exception e) {

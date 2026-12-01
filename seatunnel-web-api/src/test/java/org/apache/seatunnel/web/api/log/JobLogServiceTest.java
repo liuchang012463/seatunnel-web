@@ -7,6 +7,9 @@ import org.apache.seatunnel.web.dao.repository.JobInstanceDao;
 import org.apache.seatunnel.web.dao.repository.StreamingJobInstanceDao;
 import org.apache.seatunnel.web.engine.client.rest.SeaTunnelRestClient;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.h2.jdbcx.JdbcDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -16,15 +19,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +65,28 @@ class JobLogServiceTest {
     @TempDir
     Path tempDir;
 
+    private SharedJobLogStore store;
+
+    @BeforeEach
+    void useSharedArchive() {
+        JdbcDataSource database = new JdbcDataSource();
+        database.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        org.springframework.jdbc.datasource.init.ResourceDatabasePopulator schema =
+                new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                        new org.springframework.core.io.ClassPathResource(
+                                "db/migration/h2/V1_0_66__create_job_log_archive.sql"));
+        schema.execute(database);
+        store = new SharedJobLogStore(database, "", "", "", "h2");
+        ReflectionTestUtils.setField(jobLogService, "logStore", store);
+    }
+
+    private String archived(long id) throws Exception {
+        SharedJobLogStore.Key key = new SharedJobLogStore.Key(JobMode.BATCH, id);
+        try (var input = store.open(key, store.size(key))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     @Test
     void persistsEngineSnapshotOnceByContentHashAndReturnsCompleteDocument() throws Exception {
         Path logPath = tempDir.resolve("job-1.log");
@@ -91,9 +115,9 @@ class JobLogServiceTest {
         jobLogService.persistEngineLog(1L, JobMode.BATCH);
         jobLogService.persistEngineLog(1L, JobMode.BATCH);
         assertTrue(fetched.await(2, TimeUnit.SECONDS));
-        awaitCollectionLockReleased(logPath);
+        awaitCollectionFinished(1L);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(1L);
         assertTrue(stored.contains("submit"));
         assertTrue(stored.contains("engine failure: connection refused"));
         assertEquals(1, count(stored, "=== SEA TUNNEL ENGINE LOG SNAPSHOT"));
@@ -127,7 +151,7 @@ class JobLogServiceTest {
         jobLogService.persistEngineLog(7L, JobMode.BATCH);
         jobLogService.persistEngineLog(7L, JobMode.BATCH);
         assertTrue(firstFetchCompleted.await(2, TimeUnit.SECONDS));
-        awaitCollectionLockReleased(logPath);
+        awaitCollectionFinished(7L);
         verify(seaTunnelRestClient, times(1)).writeMasterJobLogFile(eq(2L), eq("engine-7"), any(OutputStream.class));
 
         instance.setJobStatus(JobStatus.FINISHED);
@@ -135,7 +159,7 @@ class JobLogServiceTest {
         jobLogService.persistFinalEngineLog(7L, JobMode.BATCH);
         jobLogService.persistFinalEngineLog(7L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(7L);
         assertEquals(1, stored.lines().filter(line -> line.contains("first line")).count());
         assertTrue(stored.contains("second line"));
         assertTrue(stored.contains("delta=true fromBytes="));
@@ -183,12 +207,12 @@ class JobLogServiceTest {
         } finally {
             releaseRemoteRead.countDown();
             requestThread.join(1_000L);
-            awaitCollectionLockReleased(logPath);
+            awaitCollectionFinished(10L);
         }
     }
 
     @Test
-    void doesNotDuplicateACompletedAppendWhenCursorSidecarWasNotUpdated() throws Exception {
+    void importsACompletedLegacyFrameWithoutDuplicatingIt() throws Exception {
         Path logPath = tempDir.resolve("job-11.log");
         Files.writeString(logPath, "web start\n", StandardCharsets.UTF_8);
         JobInstance instance = JobInstance.builder()
@@ -208,7 +232,7 @@ class JobLogServiceTest {
                     return (long) bytes.length;
                 });
 
-        jobLogService.persistFinalEngineLog(11L, JobMode.BATCH);
+        writeLegacyNodeArchive(logPath, "engine-11", engineLog.get());
         engineLog.set("first line\nsecond line\n");
         String updatedSnapshot = engineLog.get();
         String hash = sha256(updatedSnapshot);
@@ -225,15 +249,15 @@ class JobLogServiceTest {
 
         jobLogService.persistFinalEngineLog(11L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(11L);
         assertEquals(lengthAfterInterruptedAppend, Files.size(logPath));
         assertEquals(1, count(stored, "second line"));
         assertEquals(1, count(stored, "sha256=" + hash));
-        assertTrue(Files.exists(logPath.resolveSibling("job-11.log.engine-state.lock")));
+        assertEquals(Files.readString(logPath), stored);
     }
 
     @Test
-    void truncatesAnIncompleteEngineFrameBeforeAppendingTheUpdatedSnapshot() throws Exception {
+    void importsOnlyCompleteLegacyFramesBeforeAppendingTheUpdatedSnapshot() throws Exception {
         Path logPath = tempDir.resolve("job-12.log");
         Files.writeString(logPath, "web start\n", StandardCharsets.UTF_8);
         JobInstance instance = JobInstance.builder()
@@ -253,7 +277,7 @@ class JobLogServiceTest {
                     return (long) bytes.length;
                 });
 
-        jobLogService.persistFinalEngineLog(12L, JobMode.BATCH);
+        writeLegacyNodeArchive(logPath, "engine-12", engineLog.get());
         Files.writeString(logPath, "web event after Engine output\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
 
         engineLog.set("first line\nsecond line\n");
@@ -267,14 +291,14 @@ class JobLogServiceTest {
 
         jobLogService.persistFinalEngineLog(12L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(12L);
         assertTrue(stored.startsWith("web start\n"));
         assertTrue(stored.contains("web event after Engine output"));
         assertEquals(1, count(stored, "first line"));
         assertEquals(1, count(stored, "second line"));
         assertEquals(1, count(stored, "sha256=" + hash));
         assertEquals(2, count(stored, "=== END SEA TUNNEL ENGINE LOG SNAPSHOT ==="));
-        verify(seaTunnelRestClient, times(2)).writeMasterJobLogFile(eq(2L), eq("engine-12"), any(OutputStream.class));
+        verify(seaTunnelRestClient, times(1)).writeMasterJobLogFile(eq(2L), eq("engine-12"), any(OutputStream.class));
     }
 
     @Test
@@ -320,7 +344,7 @@ class JobLogServiceTest {
         } finally {
             releaseRemoteRead.countDown();
             requestThread.join(1_000L);
-            awaitCollectionLockReleased(logPath);
+            awaitCollectionFinished(13L);
         }
     }
 
@@ -373,6 +397,10 @@ class JobLogServiceTest {
         when(jobInstanceDao.queryById(6L)).thenReturn(instance);
 
         JobLogTailResult tail = jobLogService.tail(6L, JobMode.BATCH, null, null);
+        // A backend without the original local file can still page, search and download.
+        Files.delete(logPath);
+        assertEquals(content, jobLogService.tail(6L, JobMode.BATCH, null, null).content());
+        assertEquals(1, jobLogService.search(6L, JobMode.BATCH, "second", null, null, null, 1, 10).total());
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         jobLogService.writeFullContent(6L, JobMode.BATCH, output);
 
@@ -493,9 +521,9 @@ class JobLogServiceTest {
                 });
 
         jobLogService.persistEngineLog(20L, JobMode.BATCH);
-        awaitCollectionLockReleased(logPath);
+        awaitCollectionFinished(20L);
         jobLogService.persistEngineLog(20L, JobMode.BATCH);
-        awaitCollectionLockReleased(logPath);
+        awaitCollectionFinished(20L);
         verify(seaTunnelRestClient, times(1)).writeMasterJobLogFile(
                 eq(2L), eq("engine-20"), any(OutputStream.class));
 
@@ -503,19 +531,15 @@ class JobLogServiceTest {
         sharedLog.set("shared line one\nshared line two\n");
         jobLogService.persistFinalEngineLog(20L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(20L);
         assertEquals(1, count(stored, "shared line one"));
         assertEquals(1, count(stored, "shared line two"));
         assertTrue(stored.contains("node=__master_shared_logs__"));
         assertTrue(stored.contains("delta=true fromBytes="));
-        assertTrue(Files.readString(logPath.resolveSibling("job-20.log.engine-state"), StandardCharsets.UTF_8)
-                .contains("terminalCollected=false"));
 
         // A second read of the unchanged terminal file confirms the stable snapshot, then the
         // collected terminal stops contacting Engine at all.
         jobLogService.persistFinalEngineLog(20L, JobMode.BATCH);
-        assertTrue(Files.readString(logPath.resolveSibling("job-20.log.engine-state"), StandardCharsets.UTF_8)
-                .contains("terminalCollected=true"));
         jobLogService.persistFinalEngineLog(20L, JobMode.BATCH);
 
         verify(seaTunnelRestClient, times(3)).writeMasterJobLogFile(
@@ -547,7 +571,7 @@ class JobLogServiceTest {
                 });
         jobLogService.persistFinalEngineLog(21L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(21L);
         assertEquals(1, count(stored, "first line"));
         assertEquals(1, count(stored, "second line"));
         assertTrue(stored.contains("delta=true fromBytes=11"));
@@ -578,7 +602,7 @@ class JobLogServiceTest {
                 });
         jobLogService.persistFinalEngineLog(22L, JobMode.BATCH);
 
-        String stored = Files.readString(logPath, StandardCharsets.UTF_8);
+        String stored = archived(22L);
         assertEquals(1, count(stored, "old node content"));
         assertEquals(1, count(stored, "different shared content"));
         assertTrue(stored.contains("node=__master_shared_logs__"));
@@ -612,14 +636,14 @@ class JobLogServiceTest {
                 });
 
         jobLogService.persistFinalEngineLog(23L, JobMode.BATCH);
-        String firstFetch = Files.readString(logPath, StandardCharsets.UTF_8);
+        String firstFetch = archived(23L);
         assertEquals(1, count(firstFetch, "first line"));
 
         jobLogService.persistFinalEngineLog(23L, JobMode.BATCH);
-        assertEquals(firstFetch, Files.readString(logPath, StandardCharsets.UTF_8));
+        assertEquals(firstFetch, archived(23L));
 
         jobLogService.persistFinalEngineLog(23L, JobMode.BATCH);
-        String recovered = Files.readString(logPath, StandardCharsets.UTF_8);
+        String recovered = archived(23L);
         assertEquals(1, count(recovered, "first line"));
         assertEquals(1, count(recovered, "second line"));
         assertTrue(recovered.contains("delta=true fromBytes=11"));
@@ -651,24 +675,14 @@ class JobLogServiceTest {
         return value.lines().filter(line -> line.contains(target)).count();
     }
 
-    private void awaitCollectionLockReleased(Path logPath) throws Exception {
-        Path lockPath = logPath.resolveSibling(logPath.getFileName() + ".engine-state.lock");
+    private void awaitCollectionFinished(long id) throws Exception {
+        Set<?> queued = (Set<?>) ReflectionTestUtils.getField(JobLogService.class, "SCHEDULED_ENGINE_COLLECTIONS");
+        SharedJobLogStore.Key key = new SharedJobLogStore.Key(JobMode.BATCH, id);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            if (Files.exists(lockPath)) {
-                try (FileChannel channel = FileChannel.open(
-                        lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                     FileLock lock = channel.tryLock()) {
-                    if (lock != null) {
-                        return;
-                    }
-                } catch (OverlappingFileLockException ignored) {
-                    // The background collector still owns the process-local lock.
-                }
-            }
+        while (queued.contains(key) && System.nanoTime() < deadline) {
             Thread.sleep(10L);
         }
-        throw new AssertionError("Engine log collection lock was not released");
+        assertTrue(!queued.contains(key), "Engine log collection still running");
     }
 
     @Test

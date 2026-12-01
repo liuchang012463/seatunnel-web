@@ -2,10 +2,12 @@ package org.apache.seatunnel.web.api.metrics.streaming;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.seatunnel.web.api.log.JobLogService;
 import org.apache.seatunnel.web.api.metadata.openlineage.OpenLineageJobLineageService;
 import org.apache.seatunnel.web.api.metrics.JobConfigFileService;
-import org.apache.seatunnel.web.api.metrics.JobFileLogger;
+import org.apache.seatunnel.web.api.metrics.JobExecutionLogger;
 import org.apache.seatunnel.web.api.metrics.JobRuntimeContext;
+import org.apache.seatunnel.web.common.enums.JobMode;
 import org.apache.seatunnel.web.common.enums.JobSubmitStage;
 import org.apache.seatunnel.web.common.exception.JobSubmitException;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
@@ -30,6 +32,7 @@ public class StreamingJobSubmitter {
     private static final String JOB_TYPE_STREAMING = "STREAMING";
 
     private final JobConfigFileService configFileService;
+    private final JobLogService jobLogService;
     private final SeaTunnelRestClient restClient;
     private final EngineDriverJarPublisher driverJarPublisher;
     private final StreamingJobMetricsMonitor streamingJobMetricsMonitor;
@@ -44,8 +47,10 @@ public class StreamingJobSubmitter {
                                  StreamingJobMetricsMonitor streamingJobMetricsMonitor,
                                  StreamingJobResultWatcher streamingJobResultWatcher,
                                  StreamingJobResultHandler streamingJobResultHandler,
-                                 Optional<OpenLineageJobLineageService> openLineageJobLineageService) {
+                                 Optional<OpenLineageJobLineageService> openLineageJobLineageService,
+                                 JobLogService jobLogService) {
         this.configFileService = configFileService;
+        this.jobLogService = jobLogService;
         this.restClient = restClient;
         this.driverJarPublisher = driverJarPublisher;
         this.streamingJobMetricsMonitor = streamingJobMetricsMonitor;
@@ -70,9 +75,7 @@ public class StreamingJobSubmitter {
         Long jobDefinitionId = instance.getJobDefinitionId();
         Long clientId = instance.getClientId();
 
-        String logPath = instance.getLogPath();
-
-        JobFileLogger jobLogger = new JobFileLogger(logPath);
+        JobExecutionLogger jobLogger = jobLogService.createLogger(instanceId, JobMode.STREAMING, instance.getLogPath());
         jobLogger.info("=== Streaming Job Submit Start (REST API) ===");
         jobLogger.info("Streaming instanceId: " + instanceId);
         jobLogger.info("Streaming definitionId: " + jobDefinitionId);
@@ -170,8 +173,6 @@ public class StreamingJobSubmitter {
             }
 
             handleCoreFailure(jobLogger, instanceId, e);
-        } finally {
-            jobLogger.close();
         }
     }
 
@@ -211,7 +212,7 @@ public class StreamingJobSubmitter {
     }
 
     private void registerPostSubmitWatchers(JobRuntimeContext ctx,
-                                            JobFileLogger jobLogger) {
+                                            JobExecutionLogger jobLogger) {
         boolean metricsRegistered = false;
         boolean watcherRegistered = false;
 
@@ -265,7 +266,7 @@ public class StreamingJobSubmitter {
         return ctx;
     }
 
-    private void handleCoreFailure(JobFileLogger jobLogger,
+    private void handleCoreFailure(JobExecutionLogger jobLogger,
                                    Long instanceId,
                                    Exception e) {
         jobLogger.error("Streaming job submit failed before engine accepted the job", e);
@@ -281,7 +282,7 @@ public class StreamingJobSubmitter {
                 : new JobSubmitException(JobSubmitStage.SUBMIT, "Submit streaming job failed", e);
     }
 
-    private void handleSubmitRequestFailure(JobFileLogger jobLogger,
+    private void handleSubmitRequestFailure(JobExecutionLogger jobLogger,
                                             Long instanceId,
                                             Exception e) {
         if (isSubmitOutcomeAmbiguous(e)) {
@@ -339,7 +340,7 @@ public class StreamingJobSubmitter {
         return true;
     }
 
-    private void cancelUnexpectedEngineJob(Long clientId, String engineId, JobFileLogger jobLogger) {
+    private void cancelUnexpectedEngineJob(Long clientId, String engineId, JobExecutionLogger jobLogger) {
         try {
             restClient.stopJob(clientId, engineId, false);
             jobLogger.warn("Stopped an Engine job after its submit response conflicted with local state: " + engineId);
@@ -349,7 +350,7 @@ public class StreamingJobSubmitter {
         }
     }
 
-    private void handlePostSubmitFailure(JobFileLogger jobLogger,
+    private void handlePostSubmitFailure(JobExecutionLogger jobLogger,
                                          Long instanceId,
                                          String engineId,
                                          Exception e) {

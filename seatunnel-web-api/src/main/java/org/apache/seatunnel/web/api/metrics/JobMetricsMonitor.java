@@ -46,7 +46,7 @@ public class JobMetricsMonitor {
 
     private final Map<Long, JobRuntimeContext> monitoringJobs = new ConcurrentHashMap<>();
 
-    private final Map<Long, JobFileLogger> loggers = new ConcurrentHashMap<>();
+    private final Map<Long, JobExecutionLogger> loggers = new ConcurrentHashMap<>();
 
     private final Map<Long, MonitorState> monitorStates = new ConcurrentHashMap<>();
 
@@ -112,9 +112,9 @@ public class JobMetricsMonitor {
 
         try {
             String logPath = instanceService.selectById(instanceId).getLogPath();
-            loggers.put(instanceId, new JobFileLogger(logPath));
+            loggers.put(instanceId, jobLogService.createLogger(instanceId, JobMode.BATCH, logPath));
         } catch (Exception e) {
-            log.warn("Failed to create job file logger, instanceId={}", instanceId, e);
+            log.warn("Failed to create job execution logger, instanceId={}", instanceId, e);
         }
 
         log.info("Metrics monitor registered, instanceId={}, engineId={}",
@@ -178,7 +178,7 @@ public class JobMetricsMonitor {
                 applyAverageQpsFromRuntime(instanceId, parsed);
                 attachContext(instanceId, context, parsed);
 
-                JobFileLogger logger = getOrCreateLogger(instanceId);
+                JobExecutionLogger logger = getOrCreateLogger(instanceId);
                 if (logger != null) {
                     logger.info("Final Metrics Snapshot:");
                     logger.info(formatMetrics(parsed));
@@ -227,23 +227,19 @@ public class JobMetricsMonitor {
         }
     }
 
-    private JobFileLogger getOrCreateLogger(Long instanceId) {
-        JobFileLogger logger = loggers.get(instanceId);
+    private JobExecutionLogger getOrCreateLogger(Long instanceId) {
+        JobExecutionLogger logger = loggers.get(instanceId);
         if (logger != null) {
             return logger;
         }
 
         try {
             String logPath = instanceService.selectById(instanceId).getLogPath();
-            if (logPath == null || logPath.trim().isEmpty()) {
-                return null;
-            }
-
-            JobFileLogger newLogger = new JobFileLogger(logPath);
+            JobExecutionLogger newLogger = jobLogService.createLogger(instanceId, JobMode.BATCH, logPath);
             loggers.put(instanceId, newLogger);
             return newLogger;
         } catch (Exception e) {
-            log.warn("Failed to create job file logger when finalizing, instanceId={}", instanceId, e);
+            log.warn("Failed to create job execution logger when finalizing, instanceId={}", instanceId, e);
             return null;
         }
     }
@@ -350,7 +346,7 @@ public class JobMetricsMonitor {
         log.warn("Metrics monitor stopped because max monitor time exceeded, instanceId={}, engineId={}, costMs={}, maxMonitorMs={}",
                 instanceId, context.getEngineId(), costMs, maxMonitorMs);
 
-        JobFileLogger logger = loggers.get(instanceId);
+        JobExecutionLogger logger = loggers.get(instanceId);
         if (logger != null) {
             logger.warn("Metrics monitor stopped because max monitor time exceeded, costMs="
                     + costMs + ", maxMonitorMs=" + maxMonitorMs);
@@ -363,7 +359,7 @@ public class JobMetricsMonitor {
     private void writeMetricsLogIfNecessary(Long instanceId,
                                             ParsedJobMetrics parsed,
                                             MonitorState state) {
-        JobFileLogger logger = loggers.get(instanceId);
+        JobExecutionLogger logger = loggers.get(instanceId);
         if (logger == null) {
             return;
         }
@@ -429,7 +425,7 @@ public class JobMetricsMonitor {
 
         log.warn(message);
 
-        JobFileLogger logger = loggers.get(instanceId);
+        JobExecutionLogger logger = loggers.get(instanceId);
         if (logger != null) {
             logger.warn(message);
         }
@@ -598,14 +594,7 @@ public class JobMetricsMonitor {
         monitoringJobs.remove(instanceId);
         monitorStates.remove(instanceId);
 
-        JobFileLogger logger = loggers.remove(instanceId);
-        if (logger != null) {
-            try {
-                logger.close();
-            } catch (Exception e) {
-                log.warn("Failed to close job file logger, instanceId={}", instanceId, e);
-            }
-        }
+        loggers.remove(instanceId);
 
         log.info("Metrics monitor cleaned, instanceId={}", instanceId);
     }

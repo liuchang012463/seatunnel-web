@@ -273,6 +273,14 @@ View logs:
 docker compose   --env-file .env.without-mysql   -f compose.without-mysql.yaml   logs -f seatunnel-web-api
 ```
 
+### Shared execution-log archive
+
+Execution logs are stored in the application database by default. To keep them in a separate PostgreSQL database without moving the application off MySQL, configure the same `SEATUNNEL_JOB_LOG_POSTGRES_URL` (for example, `jdbc:postgresql://db.example:5432/seatunnel_job_log`), `SEATUNNEL_JOB_LOG_POSTGRES_USERNAME`, and `SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD` on every backend. Create the PostgreSQL database first and allow the configured account to run the archive's Flyway migrations.
+
+The archive stores masked log text in ordered UTF-8 byte chunks (PostgreSQL `BYTEA`, up to 32 KiB per chunk). History paging, search, and download use the same document. This applies to Engine-backed executions. Offline imports already store their logs separately.
+
+Keep the old log volume during an upgrade. When the original backend reads or collects a historical run with no archive, it imports its local log without modifying the file. Open the runs you want to keep on that backend before distributing traffic to new replicas. Logs already archived in another database are not copied automatically if you change the archive destination.
+
 ### Option C: Build the Distribution Package from Source
 
 Requirements:

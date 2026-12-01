@@ -4,6 +4,10 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.web.common.enums.JobMode;
+import org.apache.seatunnel.web.api.metrics.JobExecutionLogger;
+import org.apache.seatunnel.web.api.log.SharedJobLogStore.Key;
+import org.apache.seatunnel.web.api.log.SharedJobLogStore.Claim;
+import org.apache.seatunnel.web.api.log.SharedJobLogStore.EngineCursor;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
 import org.apache.seatunnel.web.dao.entity.JobInstance;
 import org.apache.seatunnel.web.dao.entity.StreamingJobInstance;
@@ -15,20 +19,20 @@ import org.springframework.stereotype.Service;
 import org.apache.seatunnel.web.common.utils.NonNullFunctions;
 import org.apache.seatunnel.web.api.utils.HoconSensitiveMaskUtil;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.SequenceInputStream;
+import java.io.UncheckedIOException;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -36,7 +40,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.HexFormat;
@@ -53,13 +56,8 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.ReentrantLock;
 
-/**
- * Owns the complete task-log document.  The document is kept on the Web node
- * at the instance log path, while Engine output is fetched through the
- * configured SeaTunnel client and appended as a de-duplicated snapshot.
- */
+/** Archives the Web and Engine log document in a database shared by every backend. */
 @Service
 @Slf4j
 public class JobLogService {
@@ -86,8 +84,7 @@ public class JobLogService {
     );
     // Keep the existing archive cursor key so upgrades continue from the same offset.
     private static final String CONFIGURED_ENDPOINT_CURSOR = "__master_shared_logs__";
-    private static final ConcurrentHashMap<Path, ReentrantLock> ENGINE_COLLECTION_LOCKS = new ConcurrentHashMap<>();
-    private static final Set<Path> SCHEDULED_ENGINE_COLLECTIONS = ConcurrentHashMap.newKeySet();
+    private static final Set<Key> SCHEDULED_ENGINE_COLLECTIONS = ConcurrentHashMap.newKeySet();
     private static final ThreadPoolExecutor ENGINE_LOG_EXECUTOR = createEngineLogExecutor();
 
     @Resource
@@ -101,6 +98,9 @@ public class JobLogService {
 
     @Resource
     private JobLogParser jobLogParser;
+
+    @Resource
+    private SharedJobLogStore logStore;
 
     private final JobLogFileReader jobLogFileReader = new JobLogFileReader();
 
@@ -123,24 +123,36 @@ public class JobLogService {
     public String getFullContent(Long instanceId, JobMode requestedMode) {
         JobLogContext context = resolve(instanceId, requestedMode);
         collectEngineLog(context);
-        String localContent = readLocalContent(context);
+        String retainedContent = readRetainedTail(context);
 
-        if (StringUtils.isBlank(localContent)) {
+        if (StringUtils.isBlank(retainedContent)) {
             throw new ServiceException(Status.BATCH_JOB_INSTANCE_LOG_NOT_EXIST);
         }
 
-        return localContent;
+        return retainedContent;
     }
 
     /** Writes a complete persisted log directly to the response stream without buffering it in memory. */
     public void writeFullContent(Long instanceId, JobMode requestedMode, OutputStream output) throws IOException {
         JobLogContext context = resolve(instanceId, requestedMode);
         collectEngineLog(context);
-        Path path = resolveLogPath(context);
-        if (path == null || !Files.isRegularFile(path) || Files.size(path) == 0L) {
+        LogDocument document = document(context);
+        if (document.size() == 0L) {
             throw new ServiceException(Status.BATCH_JOB_INSTANCE_LOG_NOT_EXIST);
         }
-        Files.copy(path, output);
+        try (InputStream input = document.open()) {
+            input.transferTo(output);
+        }
+    }
+
+    public JobExecutionLogger createLogger(Long instanceId, JobMode mode, String legacyPath) {
+        Key key = new Key(mode, instanceId);
+        return new JobExecutionLogger(mode + ":" + instanceId, entry -> {
+            importLegacyIfPresent(key, legacyPath);
+            try (InputStream input = bytes(entry + System.lineSeparator())) {
+                logStore.append(key, input);
+            }
+        });
     }
 
     /**
@@ -156,8 +168,8 @@ public class JobLogService {
         if (context == null || !context.hasEngineLogReference()) {
             return;
         }
-        Path path = resolveLogPath(context);
-        if (path == null || !SCHEDULED_ENGINE_COLLECTIONS.add(path)) {
+        Key key = key(context);
+        if (!SCHEDULED_ENGINE_COLLECTIONS.add(key)) {
             return;
         }
         try {
@@ -165,11 +177,11 @@ public class JobLogService {
                 try {
                     collectEngineLog(context);
                 } finally {
-                    SCHEDULED_ENGINE_COLLECTIONS.remove(path);
+                    SCHEDULED_ENGINE_COLLECTIONS.remove(key);
                 }
             });
         } catch (RejectedExecutionException e) {
-            SCHEDULED_ENGINE_COLLECTIONS.remove(path);
+            SCHEDULED_ENGINE_COLLECTIONS.remove(key);
             log.warn("Engine log refresh queue is full, instanceId={}, jobMode={}",
                     context.instanceId(), context.jobMode());
         }
@@ -187,25 +199,17 @@ public class JobLogService {
                                  Long afterCursor,
                                  Long beforeCursor) {
         JobLogContext context = resolve(instanceId, requestedMode);
-        // Return the locally retained page immediately; remote node reads run off-request.
+        // Read the committed archive immediately; fetching more Engine logs runs off-request.
         scheduleEngineLogCollection(context);
-        Path path = resolveLogPath(context);
         try {
-            JobLogFileReader.Page page = jobLogFileReader.read(path, afterCursor, beforeCursor);
-            return new JobLogTailResult(
-                    instanceId,
-                    requestedMode.name(),
-                    availability(context, path),
-                    page.content(),
-                    page.startCursor(),
-                    page.endCursor(),
-                    page.hasOlder(),
-                    page.hasNewer()
-            );
-        } catch (Exception e) {
-            log.warn("Read bounded job log page failed, instanceId={}, jobMode={}", instanceId, requestedMode, e);
-            return new JobLogTailResult(
-                    instanceId, requestedMode.name(), availability(context, path), "", 0L, 0L, false, false);
+            LogDocument document = document(context);
+            JobLogFileReader.Page page = document.page(afterCursor, beforeCursor);
+            JobLogAvailability availability = document.size() > 0L ? JobLogAvailability.RETAINED
+                    : context.hasEngineLogReference() ? JobLogAvailability.PENDING : JobLogAvailability.UNAVAILABLE;
+            return new JobLogTailResult(instanceId, context.jobMode().name(), availability, page.content(),
+                    page.startCursor(), page.endCursor(), page.hasOlder(), page.hasNewer());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Read job log page failed, instanceId=" + instanceId, e);
         }
     }
 
@@ -229,52 +233,49 @@ public class JobLogService {
         List<JobLogEntry> pageEntries = new ArrayList<>(safePageSize);
         long totalMatches = 0L;
 
-        Path path = resolveLogPath(context);
-        if (path != null && Files.isRegularFile(path)) {
-            boolean inEngineSection = false;
-            long lineNumber = 0L;
-            long sequence = 0L;
-            try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-                String rawLine;
-                while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
-                    lineNumber++;
-                    if (rawLine.contains(ENGINE_SNAPSHOT_MARKER)) {
-                        inEngineSection = true;
-                        continue;
-                    }
-                    if (rawLine.contains(ENGINE_SNAPSHOT_END_MARKER)) {
-                        inEngineSection = false;
-                        continue;
-                    }
-
-                    List<JobLogEntry> parsed = jobLogParser.parse(rawLine);
-                    for (JobLogEntry item : parsed) {
-                        sequence++;
-                        String entrySource = inEngineSection ? "ENGINE" : item.source();
-                        JobLogEntry entry = new JobLogEntry(
-                                sequence,
-                                lineNumber,
-                                item.timestamp(),
-                                item.level(),
-                                entrySource,
-                                item.category(),
-                                item.eventType(),
-                                item.message(),
-                                rawLine,
-                                item.elapsedMs()
-                        );
-                        if (!matches(entry, normalizedKeyword, normalizedLevel, normalizedSource, normalizedCategory)) {
-                            continue;
-                        }
-                        if (totalMatches >= firstMatch && pageEntries.size() < safePageSize) {
-                            pageEntries.add(entry);
-                        }
-                        totalMatches++;
-                    }
+        boolean inEngineSection = false;
+        long lineNumber = 0L;
+        long sequence = 0L;
+        try (BufferedReader reader = document(context).reader()) {
+            String rawLine;
+            while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
+                lineNumber++;
+                if (rawLine.contains(ENGINE_SNAPSHOT_MARKER)) {
+                    inEngineSection = true;
+                    continue;
                 }
-            } catch (IOException e) {
-                log.warn("Stream job log search failed, instanceId={}, path={}", instanceId, path, e);
+                if (rawLine.contains(ENGINE_SNAPSHOT_END_MARKER)) {
+                    inEngineSection = false;
+                    continue;
+                }
+
+                List<JobLogEntry> parsed = jobLogParser.parse(rawLine);
+                for (JobLogEntry item : parsed) {
+                    sequence++;
+                    String entrySource = inEngineSection ? "ENGINE" : item.source();
+                    JobLogEntry entry = new JobLogEntry(
+                            sequence,
+                            lineNumber,
+                            item.timestamp(),
+                            item.level(),
+                            entrySource,
+                            item.category(),
+                            item.eventType(),
+                            item.message(),
+                            rawLine,
+                            item.elapsedMs()
+                    );
+                    if (!matches(entry, normalizedKeyword, normalizedLevel, normalizedSource, normalizedCategory)) {
+                        continue;
+                    }
+                    if (totalMatches >= firstMatch && pageEntries.size() < safePageSize) {
+                        pageEntries.add(entry);
+                    }
+                    totalMatches++;
+                }
             }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Search job log failed, instanceId=" + instanceId, e);
         }
         long nextMatch = firstMatch + pageEntries.size();
 
@@ -358,15 +359,6 @@ public class JobLogService {
 
         JobLogContext context = resolve(instanceId, requestedMode);
         scheduleEngineLogCollection(context);
-        Path path = resolveLogPath(context);
-        if (path == null || !Files.isRegularFile(path)) {
-            String summary = resolveErrorSummary(instanceId, requestedMode);
-            if (StringUtils.isNotBlank(summary)) {
-                return List.of("L0 [INSTANCE] " + HoconSensitiveMaskUtil.maskSensitiveText(summary));
-            }
-            return List.of();
-        }
-
         Deque<IndexedLine> preBuffer = new ArrayDeque<>(safeContext + 1);
         Deque<String> fallbackTail = new ArrayDeque<>(ERROR_FALLBACK_TAIL_LINES);
         List<ErrorWindow> windows = new ArrayList<>();
@@ -376,7 +368,7 @@ public class JobLogService {
         boolean inEngineSection = false;
         long lineNumber = 0L;
 
-        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+        try (BufferedReader reader = document(context).reader()) {
             String rawLine;
             while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
                 lineNumber++;
@@ -434,7 +426,7 @@ public class JobLogService {
                 }
             }
         } catch (IOException e) {
-            log.warn("Extract error context from job log failed, instanceId={}, path={}", instanceId, path, e);
+            log.warn("Extract error context from job log failed, instanceId={}", instanceId, e);
         }
 
         if (activeWindow != null) {
@@ -455,7 +447,7 @@ public class JobLogService {
         return flattenWindowsWithBudget(windows, safeMaxLines, safeMaxChars);
     }
 
-    /** Returns the persisted instance error message when local log files are absent or empty. */
+    /** Returns the persisted instance error message when its archived log is absent or empty. */
     public String resolveErrorSummary(Long instanceId, JobMode requestedMode) {
         if (instanceId == null || instanceId <= 0) {
             return null;
@@ -625,11 +617,11 @@ public class JobLogService {
     private List<JobLogEntry> parseEntries(Long instanceId, JobMode requestedMode) {
         JobLogContext context = resolve(instanceId, requestedMode);
         scheduleEngineLogCollection(context);
-        String localContent = readLocalContent(context);
-        if (StringUtils.isBlank(localContent)) {
+        String retainedContent = readRetainedTail(context);
+        if (StringUtils.isBlank(retainedContent)) {
             throw new ServiceException(Status.BATCH_JOB_INSTANCE_LOG_NOT_EXIST);
         }
-        return jobLogParser.parse(localContent);
+        return jobLogParser.parse(retainedContent);
     }
 
     private int countByLevel(List<JobLogEntry> entries, String level) {
@@ -818,17 +810,70 @@ public class JobLogService {
         throw new ServiceException(Status.BATCH_JOB_INSTANCE_NOT_EXIST);
     }
 
-    private String readLocalContent(JobLogContext context) {
-        Path path = resolveLogPath(context);
-        if (path == null) {
-            return "";
+    private String readRetainedTail(JobLogContext context) {
+        try {
+            return document(context).page(null, null).content();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Read retained job log failed, instanceId=" + context.instanceId(), e);
+        }
+    }
+
+    private Key key(JobLogContext context) {
+        return new Key(context.jobMode(), context.instanceId());
+    }
+
+    private LogDocument document(JobLogContext context) throws IOException {
+        Key key = key(context);
+        long size = logStore.size(key);
+        if (size == 0 && importLegacyIfPresent(key, context.logPath())) {
+            size = logStore.size(key);
+        }
+        return new LogDocument(key, size);
+    }
+
+    private record LegacyArchive(long size, EngineCursor cursor) {}
+
+    private boolean importLegacyIfPresent(Key key, String storedPath) throws IOException {
+        Path path = resolveLogPath(storedPath);
+        if (path == null || !Files.isRegularFile(path) || logStore.size(key) > 0) {
+            return false;
+        }
+        LegacyArchive archive = inspectLegacyArchive(path);
+        try (InputStream input = Files.newInputStream(path)) {
+            if (logStore.importLegacy(key, input, archive.size(), archive.cursor())) {
+                log.info("Imported historical job log, instanceId={}, jobMode={}, bytes={}",
+                        key.instanceId(), key.mode(), archive.size());
+                return true;
+            }
+        }
+        // Another request may have finished importing the same file.
+        return logStore.size(key) > 0;
+    }
+
+    private final class LogDocument {
+        private final Key key;
+        private final long size;
+
+        LogDocument(Key key, long size) {
+            this.key = key;
+            this.size = size;
         }
 
-        try {
-            return jobLogFileReader.read(path, null, null).content();
-        } catch (Exception e) {
-            log.warn("Read bounded local job log tail failed, instanceId={}, path={}", context.instanceId(), path, e);
-            return "";
+        long size() {
+            return size;
+        }
+
+        JobLogFileReader.Page page(Long after, Long before) throws IOException {
+            return jobLogFileReader.read(size, (offset, length) -> logStore.readRange(key, offset, length),
+                    after, before);
+        }
+
+        InputStream open() {
+            return logStore.open(key, size);
+        }
+
+        BufferedReader reader() {
+            return new BufferedReader(new InputStreamReader(open(), StandardCharsets.UTF_8));
         }
     }
 
@@ -841,25 +886,14 @@ public class JobLogService {
                 && (category.isEmpty() || category.equals(entry.category()));
     }
 
-    private JobLogAvailability availability(JobLogContext context, Path path) {
-        try {
-            if (path != null && Files.isRegularFile(path) && Files.size(path) > 0L) {
-                return JobLogAvailability.RETAINED;
-            }
-        } catch (IOException e) {
-            log.debug("Could not inspect local job log state, instanceId={}", context.instanceId(), e);
-        }
-        return context.hasEngineLogReference() ? JobLogAvailability.PENDING : JobLogAvailability.UNAVAILABLE;
-    }
-
-    private Path resolveLogPath(JobLogContext context) {
-        if (context == null || StringUtils.isBlank(context.logPath())) {
+    private Path resolveLogPath(String storedPath) {
+        if (StringUtils.isBlank(storedPath)) {
             return null;
         }
         try {
-            return JobLogPathResolver.resolveStoredPath(context.logPath());
-        } catch (Exception e) {
-            log.warn("Resolve local job log path failed, instanceId={}", context.instanceId(), e);
+            return JobLogPathResolver.resolveStoredPath(storedPath);
+        } catch (RuntimeException e) {
+            log.warn("Resolve historical job log path failed", e);
             return null;
         }
     }
@@ -872,124 +906,75 @@ public class JobLogService {
         if (context == null || !context.hasEngineLogReference()) {
             return;
         }
-        Path path = resolveLogPath(context);
-        if (path == null) {
-            return;
-        }
-
-        ReentrantLock lock = ENGINE_COLLECTION_LOCKS.computeIfAbsent(path, ignored -> new ReentrantLock());
-        lock.lock();
+        Key key = key(context);
+        Claim claim = null;
+        Path staged = null;
         try {
-            Path statePath = snapshotStatePath(path);
-            Files.createDirectories(statePath.getParent());
-            Path lockPath = statePath.resolveSibling(statePath.getFileName() + ".lock");
-            try (FileChannel channel = FileChannel.open(
-                    lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 FileLock ignored = channel.lock()) {
-                collectEngineLogLocked(context, path, forceTerminal);
+            importLegacyIfPresent(key, context.logPath());
+            claim = logStore.claimEngine(key, forceTerminal, context.isTerminal(), ENGINE_LOG_RETRY_INTERVAL_MS);
+            if (claim == null) {
+                return;
             }
+            // No database row lock or connection is held during the remote request.
+            staged = stageConfiguredEndpointLog(context);
+            if (staged == null) {
+                logStore.finishEngine(key, claim, null, claim.cursor());
+                return;
+            }
+            publishEngineSnapshot(context, key, claim, staged);
+            log.debug("Persisted Engine log snapshot, instanceId={}, jobMode={}, bytes={}",
+                    context.instanceId(), context.jobMode(), Files.size(staged));
         } catch (Exception e) {
             log.warn("Persist SeaTunnel Engine log failed, instanceId={}, jobMode={}",
                     context.instanceId(), context.jobMode(), e);
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    private void collectEngineLogLocked(
-            JobLogContext context, Path path, boolean forceTerminal) throws IOException {
-        long now = System.currentTimeMillis();
-        EngineSnapshotState state = readSnapshotState(path);
-        if (context.isTerminal() && state.terminalCollected()) {
-            return;
-        }
-        if (!forceTerminal
-                && state.lastAttemptAt() > 0L
-                && now - state.lastAttemptAt() < ENGINE_LOG_RETRY_INTERVAL_MS) {
-            return;
-        }
-        // The configured Engine REST endpoint serves the job log file for Web.
-        // Node addresses advertised by the Engine may be internal to its cluster.
-        Path staged = null;
-        try {
-            staged = stageConfiguredEndpointLog(context, path);
-            if (staged == null) {
-                log.debug("Configured Engine job log is empty, clientId={}, instanceId={}, engineJobId={}",
-                        context.clientId(), context.instanceId(), context.engineJobId());
+            if (claim != null) {
+                try {
+                    logStore.finishEngine(key, claim, null, claim.cursor());
+                } catch (IOException releaseError) {
+                    log.warn("Engine log collection claim expires automatically, instanceId={}, jobMode={}",
+                            context.instanceId(), context.jobMode(), releaseError);
+                }
             }
-        } catch (Exception e) {
-            log.warn("Fetch job log through configured Engine REST endpoint failed, "
-                            + "clientId={}, instanceId={}, engineJobId={}",
-                    context.clientId(), context.instanceId(), context.engineJobId(), e);
-        }
-
-        if (staged == null) {
-            // Record the attempt for retry throttling while preserving the archive and cursor.
-            writeSnapshotState(path, new EngineSnapshotState(
-                    now,
-                    state.lastTerminalAttemptAt(),
-                    state.terminalCollected(),
-                    state.masterFallback(),
-                    state.nodeSnapshots()));
-            return;
-        }
-
-        try {
-            Map<String, EngineNodeSnapshotState> nodeSnapshots = new LinkedHashMap<>(state.nodeSnapshots());
-            EngineNodeSnapshotState previous = nodeSnapshots.get(CONFIGURED_ENDPOINT_CURSOR);
-            if (previous == null) {
-                previous = findMatchingNodeCursor(nodeSnapshots, staged);
-            }
-            EngineNodeSnapshotState next = appendEngineSnapshot(
-                    context, path, staged, CONFIGURED_ENDPOINT_CURSOR, previous);
-            nodeSnapshots.put(CONFIGURED_ENDPOINT_CURSOR, next);
-            writeSnapshotState(path, new EngineSnapshotState(
-                    now,
-                    next.terminalCollected() ? now : state.lastTerminalAttemptAt(),
-                    next.terminalCollected(),
-                    true,
-                    nodeSnapshots));
-            log.debug("Collected job log through configured Engine REST endpoint, "
-                            + "clientId={}, instanceId={}, engineJobId={}, bytes={}, terminalCollected={}",
-                    context.clientId(), context.instanceId(), context.engineJobId(),
-                    next.snapshotBytes(), next.terminalCollected());
         } finally {
             deleteStagedLog(staged);
         }
     }
 
-    /**
-     * Picks the furthest legacy per-node cursor whose archived prefix still matches the shared
-     * file. Only a verified prefix may reuse an old offset; a mismatch makes the next append
-     * start from the beginning of the shared file.
-     */
-    private EngineNodeSnapshotState findMatchingNodeCursor(
-            Map<String, EngineNodeSnapshotState> nodeSnapshots, Path sharedLog) throws IOException {
-        long currentBytes = Files.size(sharedLog);
-        EngineNodeSnapshotState matched = null;
-        for (Map.Entry<String, EngineNodeSnapshotState> entry : nodeSnapshots.entrySet()) {
-            if (CONFIGURED_ENDPOINT_CURSOR.equals(entry.getKey())) {
-                continue;
-            }
-            EngineNodeSnapshotState candidate = entry.getValue();
-            if (candidate.snapshotBytes() <= 0L
-                    || candidate.snapshotBytes() > currentBytes
-                    || StringUtils.isBlank(candidate.snapshotHash())
-                    || (matched != null && matched.snapshotBytes() >= candidate.snapshotBytes())) {
-                continue;
-            }
-            if (sha256Prefix(sharedLog, candidate.snapshotBytes()).equals(candidate.snapshotHash())) {
-                matched = candidate;
+    private void publishEngineSnapshot(JobLogContext context, Key key, Claim claim, Path staged) throws IOException {
+        long size = Files.size(staged);
+        String hash = sha256(staged);
+        EngineCursor previous = claim.cursor();
+        boolean same = size == previous.bytes() && hash.equals(previous.hash());
+        EngineCursor next = new EngineCursor(size, hash, same && context.isTerminal());
+        if (same) {
+            logStore.finishEngine(key, claim, null, next);
+            return;
+        }
+        long start = previous.bytes() > 0 && previous.bytes() < size
+                && sha256Prefix(staged, previous.bytes()).equals(previous.hash()) ? previous.bytes() : 0;
+        String header = System.lineSeparator() + ENGINE_SNAPSHOT_MARKER + " sha256=" + hash
+                + " node=" + CONFIGURED_ENDPOINT_CURSOR
+                + (start > 0 ? " delta=true fromBytes=" + start : "")
+                + " engineJobId=" + context.engineJobId() + " ===" + System.lineSeparator();
+        String footer = System.lineSeparator() + ENGINE_SNAPSHOT_END_MARKER + System.lineSeparator();
+        try (InputStream file = Files.newInputStream(staged)) {
+            file.skipNBytes(start);
+            try (InputStream frame = new SequenceInputStream(bytes(header), new SequenceInputStream(file, bytes(footer)))) {
+                logStore.finishEngine(key, claim, frame, next);
             }
         }
-        return matched;
     }
 
-    private Path stageConfiguredEndpointLog(JobLogContext context, Path logPath) throws IOException {
-        Path raw = createStagingFile(logPath, ".raw");
-        Path masked = createStagingFile(logPath, ".masked");
+    private ByteArrayInputStream bytes(String text) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Path stageConfiguredEndpointLog(JobLogContext context) throws IOException {
+        Path raw = Files.createTempFile("seatunnel-engine-log-", ".raw");
+        Path masked = null;
         boolean keepMasked = false;
         try {
+            masked = Files.createTempFile("seatunnel-engine-log-", ".masked");
             try (OutputStream output = Files.newOutputStream(
                     raw, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
                 seaTunnelRestClient.writeMasterJobLogFile(context.clientId(), context.engineJobId(), output);
@@ -1009,14 +994,6 @@ public class JobLogService {
                 deleteStagedLog(masked);
             }
         }
-    }
-
-    private Path createStagingFile(Path logPath, String suffix) throws IOException {
-        Path parent = logPath.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        return Files.createTempFile(parent, ".seatunnel-engine-log-", suffix);
     }
 
     /** Masks one bounded line at a time; an oversized line is dropped to avoid leaking a credential. */
@@ -1058,153 +1035,76 @@ public class JobLogService {
         }
     }
 
-    private EngineNodeSnapshotState appendEngineSnapshot(
-            JobLogContext context,
-            Path logPath,
-            Path engineLogPath,
-            String node,
-            EngineNodeSnapshotState previous) throws IOException {
-        long currentBytes = Files.size(engineLogPath);
-        if (currentBytes == 0L) {
-            return previous;
-        }
-        String hash = sha256(engineLogPath);
-        if (previous != null && previous.snapshotBytes() == currentBytes && hash.equals(previous.snapshotHash())) {
-            return new EngineNodeSnapshotState(
-                    currentBytes, hash, previous.terminalCollected() || context.isTerminal());
-        }
-        repairIncompleteEngineSnapshotTail(logPath);
-        SnapshotPresence archivedSnapshot = findCompletedSnapshot(logPath, hash, node);
-        if (archivedSnapshot.sameNode() || archivedSnapshot.sharedContent()) {
-            return new EngineNodeSnapshotState(
-                    currentBytes,
-                    hash,
-                    context.isTerminal() || (previous != null && previous.terminalCollected()));
-        }
-
-        long deltaStart = 0L;
-        boolean appendDelta = previous != null
-                && previous.snapshotBytes() > 0L
-                && previous.snapshotBytes() <= currentBytes
-                && StringUtils.isNotBlank(previous.snapshotHash())
-                && sha256Prefix(engineLogPath, previous.snapshotBytes()).equals(previous.snapshotHash());
-        if (appendDelta) {
-            deltaStart = previous.snapshotBytes();
-        }
-        if (deltaStart < currentBytes) {
-            String safeNode = node.replaceAll("[^A-Za-z0-9._:-]", "_");
-            String header = System.lineSeparator()
-                    + ENGINE_SNAPSHOT_MARKER
-                    + " sha256=" + hash
-                    + " node=" + safeNode
-                    + (appendDelta ? " delta=true fromBytes=" + deltaStart : "")
-                    + " engineJobId=" + context.engineJobId()
-                    + " ==="
-                    + System.lineSeparator();
-            try (OutputStream output = Files.newOutputStream(
-                    logPath, StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.WRITE)) {
-                output.write(header.getBytes(StandardCharsets.UTF_8));
-                copyRange(engineLogPath, deltaStart, output);
-                output.write((System.lineSeparator()
-                        + ENGINE_SNAPSHOT_END_MARKER
-                        + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
-            }
-        }
-
-        boolean stableTerminalSnapshot = context.isTerminal()
-                && previous != null
-                && hash.equals(previous.snapshotHash());
-        return new EngineNodeSnapshotState(
-                currentBytes,
-                hash,
-                stableTerminalSnapshot || (previous != null && previous.terminalCollected())
-        );
-    }
-
-    /**
-     * Removes a frame suffix left open by a process exit before its END marker.
-     * This runs under the collection FileLock and only when the Engine cursor has
-     * advanced, so ordinary tail reads do not rescan an unchanged log.
-     */
-    private void repairIncompleteEngineSnapshotTail(Path logPath) throws IOException {
-        if (!Files.isRegularFile(logPath)) {
-            return;
-        }
-
-        long corruptTailStart = -1L;
-        long openFrameStart = -1L;
-        long lineStart = 0L;
-        byte[] line = new byte[4 * 1024];
-        int lineLength = 0;
-        boolean oversizedLine = false;
-        try (RandomAccessFile file = new RandomAccessFile(logPath.toFile(), "rw")) {
+    /** Recover the last complete legacy frame without modifying the source file. */
+    private LegacyArchive inspectLegacyArchive(Path path) throws IOException {
+        long openAt = -1L;
+        long bodyAt = -1L;
+        long deltaFrom = 0L;
+        long end = Files.size(path);
+        String hash = "";
+        EngineCursor cursor = EngineCursor.EMPTY;
+        try (InputStream file = new BufferedInputStream(Files.newInputStream(path))) {
+            long position = 0L;
+            long lineStart = 0L;
+            byte[] head = new byte[1024];
+            int length = 0;
             int current;
-            while ((current = file.read()) != -1) {
-                if (current == '\n') {
-                    if (!oversizedLine) {
-                        int contentLength = lineLength;
-                        if (contentLength > 0 && line[contentLength - 1] == '\r') {
-                            contentLength--;
-                        }
-                        String text = new String(line, 0, contentLength, StandardCharsets.UTF_8);
-                        if (isEngineSnapshotHeaderLine(text)) {
-                            if (openFrameStart >= 0 && corruptTailStart < 0) {
-                                corruptTailStart = openFrameStart;
-                            }
-                            openFrameStart = lineStart;
-                        } else if (ENGINE_SNAPSHOT_END_MARKER.equals(text)) {
-                            openFrameStart = -1L;
-                        }
+            while (position < end && (current = file.read()) != -1) {
+                position++;
+                if (current != '\n') {
+                    if (length < head.length) {
+                        head[length++] = (byte) current;
                     }
-                    lineStart = file.getFilePointer();
-                    lineLength = 0;
-                    oversizedLine = false;
-                } else if (!oversizedLine) {
-                    if (lineLength < line.length) {
-                        line[lineLength++] = (byte) current;
-                    } else {
-                        oversizedLine = true;
+                    continue;
+                }
+                String line = new String(head, 0, length, StandardCharsets.UTF_8).stripTrailing();
+                if (line.startsWith(ENGINE_SNAPSHOT_MARKER + " sha256=") && line.endsWith(" ===")) {
+                    if (openAt >= 0) {
+                        end = openAt;
+                        break;
                     }
-                }
-            }
-
-            if (!oversizedLine && lineLength > 0) {
-                int contentLength = lineLength;
-                if (contentLength > 0 && line[contentLength - 1] == '\r') {
-                    contentLength--;
-                }
-                String text = new String(line, 0, contentLength, StandardCharsets.UTF_8);
-                if (isEngineSnapshotHeaderLine(text)) {
-                    if (openFrameStart >= 0 && corruptTailStart < 0) {
-                        corruptTailStart = openFrameStart;
+                    openAt = lineStart;
+                    bodyAt = position;
+                    hash = StringUtils.substringBetween(line, "sha256=", " ");
+                    String from = StringUtils.substringBetween(line, " fromBytes=", " ");
+                    deltaFrom = from != null && from.matches("[0-9]{1,18}") ? Long.parseLong(from) : 0;
+                } else if (openAt >= 0 && ENGINE_SNAPSHOT_END_MARKER.equals(line)) {
+                    // The archive adds one platform newline before END, not part of the Engine payload.
+                    long payload = Math.max(0, lineStart - bodyAt - System.lineSeparator().length());
+                    if (hash != null && hash.matches("[a-f0-9]{64}")) {
+                        cursor = new EngineCursor(deltaFrom + payload, hash, false);
                     }
-                    openFrameStart = lineStart;
-                } else if (ENGINE_SNAPSHOT_END_MARKER.equals(text)) {
-                    openFrameStart = -1L;
+                    openAt = -1L;
                 }
+                lineStart = position;
+                length = 0;
             }
-
-            if (corruptTailStart < 0) {
-                corruptTailStart = openFrameStart;
-            }
-            if (corruptTailStart >= 0 && corruptTailStart < file.length()) {
-                long removedBytes = file.length() - corruptTailStart;
-                file.setLength(corruptTailStart);
-                log.warn("Removed incomplete Engine log snapshot tail, path={}, offset={}, bytes={}",
-                        logPath, corruptTailStart, removedBytes);
+            if (openAt >= 0) {
+                end = openAt;
             }
         }
-    }
 
-    private boolean isEngineSnapshotHeaderLine(String line) {
-        return line.startsWith(ENGINE_SNAPSHOT_MARKER + " sha256=") && line.endsWith(" ===");
-    }
-
-    private void copyRange(Path source, long start, OutputStream output) throws IOException {
-        try (InputStream input = Files.newInputStream(source)) {
-            input.skipNBytes(start);
-            input.transferTo(output);
+        Path statePath = path.resolveSibling(path.getFileName() + ".engine-state");
+        if (Files.isRegularFile(statePath)) {
+            Properties properties = new Properties();
+            try (InputStream input = Files.newInputStream(statePath)) {
+                properties.load(input);
+                // Only reuse terminal state if the sidecar agrees with the last complete frame.
+                boolean terminal = Boolean.parseBoolean(properties.getProperty("terminalCollected"));
+                if (terminal && cursor.bytes() > 0) {
+                    for (String name : properties.stringPropertyNames()) {
+                        if (name.startsWith("node.") && name.endsWith(".hash")
+                                && cursor.hash().equals(properties.getProperty(name))) {
+                            cursor = new EngineCursor(cursor.bytes(), cursor.hash(), true);
+                            break;
+                        }
+                    }
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                log.warn("Cannot read legacy Engine cursor, path={}", statePath, e);
+            }
         }
+        return new LegacyArchive(end, cursor);
     }
 
     private String sha256(Path source) throws IOException {
@@ -1244,37 +1144,6 @@ public class JobLogService {
         }
     }
 
-    private SnapshotPresence findCompletedSnapshot(Path path, String hash, String node) throws IOException {
-        if (!Files.isRegularFile(path)) {
-            return new SnapshotPresence(false, false);
-        }
-        String hashHeaderPrefix = ENGINE_SNAPSHOT_MARKER + " sha256=" + hash + " ";
-        String nodeHeaderPrefix = hashHeaderPrefix
-                + "node=" + node.replaceAll("[^A-Za-z0-9._:-]", "_") + " ";
-        boolean currentSnapshotHasHash = false;
-        boolean currentSnapshotHasNode = false;
-        boolean sharedContent = false;
-        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            String line;
-            while ((line = readBoundedLine(reader, 4 * 1024)) != null) {
-                if (line.startsWith(ENGINE_SNAPSHOT_MARKER)) {
-                    currentSnapshotHasHash = line.startsWith(hashHeaderPrefix);
-                    currentSnapshotHasNode = line.startsWith(nodeHeaderPrefix);
-                } else if (line.equals(ENGINE_SNAPSHOT_END_MARKER)) {
-                    if (currentSnapshotHasHash) {
-                        sharedContent = true;
-                    }
-                    if (currentSnapshotHasNode) {
-                        return new SnapshotPresence(true, true);
-                    }
-                    currentSnapshotHasHash = false;
-                    currentSnapshotHasNode = false;
-                }
-            }
-        }
-        return new SnapshotPresence(false, sharedContent);
-    }
-
     private void deleteStagedLog(Path path) {
         if (path == null) {
             return;
@@ -1286,103 +1155,4 @@ public class JobLogService {
         }
     }
 
-    private EngineSnapshotState readSnapshotState(Path logPath) {
-        Path statePath = snapshotStatePath(logPath);
-        if (!Files.isRegularFile(statePath)) {
-            return EngineSnapshotState.empty();
-        }
-        Properties properties = new Properties();
-        try (InputStream input = Files.newInputStream(statePath)) {
-            properties.load(input);
-            if (!"2".equals(properties.getProperty("formatVersion"))) {
-                return EngineSnapshotState.empty();
-            }
-            Map<String, EngineNodeSnapshotState> nodeSnapshots = new LinkedHashMap<>();
-            for (String key : properties.stringPropertyNames()) {
-                if (!key.startsWith("node.") || !key.endsWith(".name")) {
-                    continue;
-                }
-                String hash = key.substring("node.".length(), key.length() - ".name".length());
-                String node = properties.getProperty(key);
-                String prefix = "node." + hash + ".";
-                if (StringUtils.isBlank(node)) {
-                    continue;
-                }
-                nodeSnapshots.put(node, new EngineNodeSnapshotState(
-                        Long.parseLong(properties.getProperty(prefix + "bytes", "0")),
-                        properties.getProperty(prefix + "hash", ""),
-                        Boolean.parseBoolean(properties.getProperty(prefix + "terminalCollected", "false"))
-                ));
-            }
-            return new EngineSnapshotState(
-                    Long.parseLong(properties.getProperty("lastAttemptAt", "0")),
-                    Long.parseLong(properties.getProperty("lastTerminalAttemptAt", "0")),
-                    Boolean.parseBoolean(properties.getProperty("terminalCollected", "false")),
-                    Boolean.parseBoolean(properties.getProperty("masterFallback", "false")),
-                    nodeSnapshots
-            );
-        } catch (Exception e) {
-            log.warn("Read Engine log collection state failed, path={}", statePath, e);
-            return EngineSnapshotState.empty();
-        }
-    }
-
-    private void writeSnapshotState(Path logPath, EngineSnapshotState state) throws IOException {
-        Path statePath = snapshotStatePath(logPath);
-        Path parent = statePath.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Properties properties = new Properties();
-        properties.setProperty("formatVersion", "2");
-        properties.setProperty("terminalCollected", Boolean.toString(state.terminalCollected()));
-        properties.setProperty("lastAttemptAt", Long.toString(state.lastAttemptAt()));
-        properties.setProperty("lastTerminalAttemptAt", Long.toString(state.lastTerminalAttemptAt()));
-        properties.setProperty("masterFallback", Boolean.toString(state.masterFallback()));
-        for (Map.Entry<String, EngineNodeSnapshotState> entry : state.nodeSnapshots().entrySet()) {
-            String prefix = "node." + sha256(entry.getKey()) + ".";
-            properties.setProperty(prefix + "name", entry.getKey());
-            properties.setProperty(prefix + "bytes", Long.toString(entry.getValue().snapshotBytes()));
-            properties.setProperty(prefix + "hash", entry.getValue().snapshotHash());
-            properties.setProperty(prefix + "terminalCollected", Boolean.toString(entry.getValue().terminalCollected()));
-        }
-        Path temporary = statePath.resolveSibling(statePath.getFileName() + ".tmp");
-        try (OutputStream output = Files.newOutputStream(
-                temporary,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE)) {
-            properties.store(output, "SeaTunnel Web Engine log collection cursor");
-        }
-        try {
-            Files.move(temporary, statePath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-            Files.move(temporary, statePath, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private Path snapshotStatePath(Path logPath) {
-        return logPath.resolveSibling(logPath.getFileName() + ".engine-state");
-    }
-
-    private record EngineSnapshotState(
-            long lastAttemptAt,
-            long lastTerminalAttemptAt,
-            boolean terminalCollected,
-            boolean masterFallback,
-            Map<String, EngineNodeSnapshotState> nodeSnapshots) {
-        private static EngineSnapshotState empty() {
-            return new EngineSnapshotState(0L, 0L, false, false, Map.of());
-        }
-    }
-
-    private record EngineNodeSnapshotState(long snapshotBytes, String snapshotHash, boolean terminalCollected) {
-    }
-
-    private record SnapshotPresence(boolean sameNode, boolean sharedContent) {
-    }
-
-    private String sha256(String value) {
-        return HexFormat.of().formatHex(newSha256().digest(value.getBytes(StandardCharsets.UTF_8)));
-    }
 }

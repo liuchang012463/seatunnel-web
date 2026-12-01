@@ -33,6 +33,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env.without-mysql.bind}
 
       SPRING_FLYWAY_ENABLED: "true"
+      SEATUNNEL_JOB_LOG_POSTGRES_URL: ${SEATUNNEL_JOB_LOG_POSTGRES_URL:-}
+      SEATUNNEL_JOB_LOG_POSTGRES_USERNAME: ${SEATUNNEL_JOB_LOG_POSTGRES_USERNAME:-}
+      SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD: ${SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD:-}
 
       # OpenMetadata read cache and data-inventory aggregates. This compose file keeps
       # MySQL on the host, so it expects Redis there too; the cache degrades to a direct

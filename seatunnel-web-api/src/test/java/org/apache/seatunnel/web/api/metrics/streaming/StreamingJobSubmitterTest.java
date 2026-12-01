@@ -14,6 +14,9 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import org.apache.seatunnel.web.api.log.JobLogService;
+import org.apache.seatunnel.web.api.metrics.JobExecutionLogger;
+import org.apache.seatunnel.web.common.enums.JobMode;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -130,6 +133,9 @@ class StreamingJobSubmitterTest {
         when(configFileService.writeConfig(eq(301L), anyString())).thenReturn(tempDir.resolve("job.conf").toString());
         EngineDriverJarPublisher driverPublisher = mock(EngineDriverJarPublisher.class);
         when(driverPublisher.publish(eq(2L), anyString())).thenReturn("source {}");
+        JobLogService jobLogService = mock(JobLogService.class);
+        when(jobLogService.createLogger(eq(301L), eq(JobMode.STREAMING), anyString()))
+                .thenReturn(new JobExecutionLogger("STREAMING:301", entry -> {}));
         return new StreamingJobSubmitter(
                 configFileService,
                 restClient,
@@ -137,7 +143,7 @@ class StreamingJobSubmitterTest {
                 mock(StreamingJobMetricsMonitor.class),
                 mock(StreamingJobResultWatcher.class),
                 resultHandler,
-                Optional.empty());
+                Optional.empty(), jobLogService);
     }
 
     private JobInstanceVO instance() {

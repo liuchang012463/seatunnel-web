@@ -5,7 +5,7 @@ import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seatunnel.web.api.log.JobLogService;
-import org.apache.seatunnel.web.api.metrics.JobFileLogger;
+import org.apache.seatunnel.web.api.metrics.JobExecutionLogger;
 import org.apache.seatunnel.web.api.metrics.JobRuntimeContext;
 import org.apache.seatunnel.web.api.metrics.streaming.model.StreamingParsedJobMetrics;
 import org.apache.seatunnel.web.api.service.StreamingJobInstanceService;
@@ -31,7 +31,7 @@ public class StreamingJobMetricsMonitor {
 
     private final Map<Long, MonitorState> monitorStates = new ConcurrentHashMap<>();
 
-    private final Map<Long, JobFileLogger> loggers = new ConcurrentHashMap<>();
+    private final Map<Long, JobExecutionLogger> loggers = new ConcurrentHashMap<>();
 
     @Value("${seatunnel.streaming.metrics.max-empty-times:30}")
     private int maxEmptyTimes;
@@ -110,8 +110,8 @@ public class StreamingJobMetricsMonitor {
 
         try {
             JobInstanceVO instance = streamingJobInstanceService.selectById(instanceId);
-            if (instance != null && instance.getLogPath() != null) {
-                loggers.put(instanceId, new JobFileLogger(instance.getLogPath()));
+            if (instance != null) {
+                loggers.put(instanceId, jobLogService.createLogger(instanceId, JobMode.STREAMING, instance.getLogPath()));
             }
         } catch (Exception e) {
             log.warn("Create streaming metrics logger failed, instanceId={}", instanceId, e);
@@ -177,14 +177,7 @@ public class StreamingJobMetricsMonitor {
         monitoringJobs.remove(instanceId);
         monitorStates.remove(instanceId);
 
-        JobFileLogger logger = loggers.remove(instanceId);
-        if (logger != null) {
-            try {
-                logger.close();
-            } catch (Exception e) {
-                log.warn("Close streaming metrics logger failed, instanceId={}", instanceId, e);
-            }
-        }
+        loggers.remove(instanceId);
 
         log.info("Streaming metrics monitor cleaned, instanceId={}", instanceId);
     }
@@ -214,7 +207,7 @@ public class StreamingJobMetricsMonitor {
                         parsed
                 );
 
-                JobFileLogger logger = loggers.get(instanceId);
+                JobExecutionLogger logger = loggers.get(instanceId);
                 if (logger != null) {
                     logger.info("Final Streaming Metrics Snapshot: " + parsed);
                 }
@@ -271,7 +264,7 @@ public class StreamingJobMetricsMonitor {
     private void writeLogIfNecessary(Long instanceId,
                                      StreamingParsedJobMetrics parsed,
                                      MonitorState state) {
-        JobFileLogger logger = loggers.get(instanceId);
+        JobExecutionLogger logger = loggers.get(instanceId);
         if (logger == null) {
             return;
         }
