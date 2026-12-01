@@ -16,15 +16,15 @@ const iconMap: Record<
   // color here so the downloaded path remains visible on the dark card.
   kafka: { slug: "apachekafka", color: "#e8edf2" },
   kafka_source: { slug: "apachekafka", color: "#e8edf2" },
-  ftp: { slug: "filezilla", color: "#bf0000" },
-  ftpfile: { slug: "filezilla", color: "#bf0000" },
-  sftp: { slug: "filezilla", color: "#bf0000" },
-  sftpfile: { slug: "filezilla", color: "#bf0000" },
+  ftp: { slug: "filezilla", color: "#ff7a59" },
+  ftpfile: { slug: "filezilla", color: "#ff7a59" },
+  sftp: { slug: "filezilla", color: "#ff7a59" },
+  sftpfile: { slug: "filezilla", color: "#ff7a59" },
   s3: { slug: "amazonaws", color: "#ff9900" },
   s3file: { slug: "amazonaws", color: "#ff9900" },
-  minio: { slug: "minio", color: "#c72e49" },
+  minio: { slug: "minio", color: "#ff5c7c" },
   http: { slug: "httpie", color: "#73dc8c" },
-  h2: { icon: Database, color: "#2563eb" },
+  h2: { icon: Database, color: "#60a5fa" },
 };
 
 const ConnectorIcon = ({ dbType, width, height }: ConnectorIconProps) => {

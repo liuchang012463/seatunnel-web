@@ -83,17 +83,17 @@ export default function CustomWorkflow({
     UNPUBLISHED: {
       text: "配置未保存",
       tooltip: "当前配置尚未保存到任务定义",
-      className: "border-amber-200 bg-amber-50 text-amber-600",
+      className: "st-workflow-save-status st-workflow-save-status--unsaved",
     },
     SYNCED: {
       text: "配置已保存",
       tooltip: "当前配置已保存到数据库",
-      className: "border-emerald-200 bg-emerald-50 text-emerald-600",
+      className: "st-workflow-save-status st-workflow-save-status--saved",
     },
     DIRTY: {
       text: "有未保存的修改",
       tooltip: "当前页面内容已变更，请先保存配置",
-      className: "border-blue-200 bg-blue-50 text-blue-600",
+      className: "st-workflow-save-status st-workflow-save-status--changed",
     },
   }[jobState.editorSyncState];
 

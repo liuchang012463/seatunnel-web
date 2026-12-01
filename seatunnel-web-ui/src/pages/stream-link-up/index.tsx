@@ -30,6 +30,7 @@ import { isRunningLikeStatus } from '@/pages/common/utils/jobStatus';
 import useTaskListAutoRefresh, {
   TASK_LIST_REQUEST_TIMEOUT,
 } from '@/pages/common/hooks/useTaskListAutoRefresh';
+import '@/pages/batch-link-up/components/SyncTaskList/index.less';
 import './index.less';
 import { withTimeout } from '@/utils/withTimeout';
 
@@ -1025,115 +1026,115 @@ const RealtimeSyncPage: React.FC = () => {
 
   return (
     <>
-      <div className="task-list-page-shell">
       <div className="batch-link-up-page stream-link-page sync-task-list">
-        <div className="operate-bar task-search-wrap">
-          <div className="left">
-            <SearchToolbar
-              initialValues={searchValues}
-              onSearch={handleSearch}
-              onReset={handleReset}
-              createAction={(
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  loading={creating}
-                  onClick={() => void handleCreate()}
-                  className="task-search-create"
-                >
-                  创建任务
-                </Button>
-              )}
-            />
-          </div>
-        </div>
-        <Divider style={{ margin: "16px 0" }} />
-
-        {listError ? (
-          <Alert
-            type="error"
-            showIcon
-            className="stream-link-list-error"
-            message="实时任务列表加载失败"
-            description={listError}
-            action={<Button type="link" onClick={() => void loadData()}>重试</Button>}
-          />
-        ) : null}
-
-        <div className="stream-link-task-table task-table-shell">
-          <RealtimeTaskTable
-            loading={loading}
-            dataSource={dataSource}
-            selectedRowKeys={selectedRowKeys}
-            onSelectedRowKeysChange={setSelectedRowKeys}
-            sort={sort}
-            onSortChange={handleSortChange}
-            onView={handleView}
-            onDetail={handleDetail}
-            onEdit={handleEdit}
-            onRun={handleRun}
-            onStopWithSavepoint={handleStopWithSavepoint}
-            onResumeFromSavepoint={handleResumeFromSavepoint}
-            onStop={handleStop}
-            onOnline={handleOnline}
-            onOffline={handleOffline}
-            onDelete={handleDelete}
-            onLog={handleLog}
-            onCheckpoint={handleCheckpoint}
-            emptyText={(
-              <TaskListEmpty
-                filters={searchValues}
-                error={listError}
-                onClear={() => handleSearch({})}
-                description={(
-                  <div className="stream-link-empty-state">
-                    <div>暂无实时同步任务</div>
-                    <span>创建后，实时任务会在这里显示运行状态和最近一次执行结果。</span>
-                    <Button type="link" onClick={() => void handleCreate()}>创建实时任务</Button>
-                  </div>
+        <div className="config-manage-page">
+          <div className="operate-bar task-search-wrap">
+            <div className="left">
+              <SearchToolbar
+                initialValues={searchValues}
+                onSearch={handleSearch}
+                onReset={handleReset}
+                createAction={(
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    loading={creating}
+                    onClick={() => void handleCreate()}
+                    className="task-search-create"
+                  >
+                    创建任务
+                  </Button>
                 )}
-              />
-            )}
-          />
-
-          <div className="task-list-footer">
-            <BottomActionBar
-              selectedCount={selectedRowKeys.length}
-              disabled={!hasSelected}
-              onCreate={openBatchCreate}
-              onOnline={handleBatchOnline}
-              onOffline={handleBatchOffline}
-              onStart={handleBatchStart}
-              onTerminate={handleBatchTerminate}
-              onPause={handleBatchPause}
-              onResume={handleBatchResume}
-              onDelete={handleBatchDelete}
-              onlineDisabled={batchActionState.onlineDisabled}
-              offlineDisabled={batchActionState.offlineDisabled}
-              startDisabled={batchActionState.startDisabled}
-              terminateDisabled={batchActionState.terminateDisabled}
-              pauseDisabled={batchActionState.pauseDisabled}
-              resumeDisabled={batchActionState.resumeDisabled}
-              onlineTooltip={batchActionState.onlineTooltip}
-              offlineTooltip={batchActionState.offlineTooltip}
-              startTooltip={batchActionState.startTooltip}
-              terminateTooltip={batchActionState.terminateTooltip}
-              pauseTooltip={batchActionState.pauseTooltip}
-              resumeTooltip={batchActionState.resumeTooltip}
-              deleteDisabled={batchActionState.deleteDisabled}
-              deleteTooltip={batchActionState.deleteTooltip}
-            />
-            <div className="stream-link-pagination task-pagination">
-              <CustomPagination
-                total={pagination.total}
-                current={pagination.current}
-                pageSize={pagination.pageSize}
-                onChange={handlePaginationChange}
               />
             </div>
           </div>
+          <Divider style={{ margin: "16px 0" }} />
+
+          {listError ? (
+            <Alert
+              type="error"
+              showIcon
+              className="stream-link-list-error"
+              message="实时任务列表加载失败"
+              description={listError}
+              action={<Button type="link" onClick={() => void loadData()}>重试</Button>}
+            />
+          ) : null}
+
+          <div className="task-table-shell">
+            <RealtimeTaskTable
+              loading={loading}
+              dataSource={dataSource}
+              selectedRowKeys={selectedRowKeys}
+              onSelectedRowKeysChange={setSelectedRowKeys}
+              sort={sort}
+              onSortChange={handleSortChange}
+              onView={handleView}
+              onDetail={handleDetail}
+              onEdit={handleEdit}
+              onRun={handleRun}
+              onStopWithSavepoint={handleStopWithSavepoint}
+              onResumeFromSavepoint={handleResumeFromSavepoint}
+              onStop={handleStop}
+              onOnline={handleOnline}
+              onOffline={handleOffline}
+              onDelete={handleDelete}
+              onLog={handleLog}
+              onCheckpoint={handleCheckpoint}
+              emptyText={(
+                <TaskListEmpty
+                  filters={searchValues}
+                  error={listError}
+                  onClear={() => handleSearch({})}
+                  description={(
+                    <div className="stream-link-empty-state">
+                      <div>暂无实时同步任务</div>
+                      <span>创建后，实时任务会在这里显示运行状态和最近一次执行结果。</span>
+                      <Button type="link" onClick={() => void handleCreate()}>创建实时任务</Button>
+                    </div>
+                  )}
+                />
+              )}
+            />
+
+            <div className="task-list-footer">
+              <BottomActionBar
+                selectedCount={selectedRowKeys.length}
+                disabled={!hasSelected}
+                onCreate={openBatchCreate}
+                onOnline={handleBatchOnline}
+                onOffline={handleBatchOffline}
+                onStart={handleBatchStart}
+                onTerminate={handleBatchTerminate}
+                onPause={handleBatchPause}
+                onResume={handleBatchResume}
+                onDelete={handleBatchDelete}
+                onlineDisabled={batchActionState.onlineDisabled}
+                offlineDisabled={batchActionState.offlineDisabled}
+                startDisabled={batchActionState.startDisabled}
+                terminateDisabled={batchActionState.terminateDisabled}
+                pauseDisabled={batchActionState.pauseDisabled}
+                resumeDisabled={batchActionState.resumeDisabled}
+                onlineTooltip={batchActionState.onlineTooltip}
+                offlineTooltip={batchActionState.offlineTooltip}
+                startTooltip={batchActionState.startTooltip}
+                terminateTooltip={batchActionState.terminateTooltip}
+                pauseTooltip={batchActionState.pauseTooltip}
+                resumeTooltip={batchActionState.resumeTooltip}
+                deleteDisabled={batchActionState.deleteDisabled}
+                deleteTooltip={batchActionState.deleteTooltip}
+              />
+              <div className="task-pagination">
+                <CustomPagination
+                  total={pagination.total}
+                  current={pagination.current}
+                  pageSize={pagination.pageSize}
+                  onChange={handlePaginationChange}
+                />
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
       </div>
 
       <BatchCreateJobModal

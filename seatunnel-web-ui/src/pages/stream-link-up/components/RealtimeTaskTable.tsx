@@ -131,7 +131,6 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
           <TaskStatus
             status={record?.lastJobStatus}
             errorMessage={record?.lastErrorMessage}
-            showErrorDetailsLink
           />
         </div>
       ),
@@ -160,6 +159,39 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
       dataIndex: "",
       width: TASK_TABLE_COLUMN_WIDTHS.execution,
       render: (_content, record) => <ExecutionStatus record={record} />,
+    },
+    {
+      key: "schedule",
+      title: intl.formatMessage({
+        id: "pages.job.table.col.schedule",
+        defaultMessage: "调度计划",
+      }),
+      dataIndex: "",
+      width: TASK_TABLE_COLUMN_WIDTHS.schedule,
+      render: (_content, record) => (
+        <div className="task-metric-group">
+          <div className="task-metric-group__line">
+            <span className="task-metric">
+              <span className="task-metric__label">执行方式</span>
+              <span className="task-metric__value">持续运行</span>
+            </span>
+          </div>
+          <div className="task-metric-group__line">
+            <span className="task-metric">
+              <span className="task-metric__label">检查点</span>
+              <span className="task-metric__value">
+                {record?.savepointPath || record?.checkpointPath ? "已生成" : "-"}
+              </span>
+            </span>
+          </div>
+          <div className="task-metric-group__line">
+            <span className="task-metric">
+              <span className="task-metric__label">下次运行</span>
+              <span className="task-metric__value">-</span>
+            </span>
+          </div>
+        </div>
+      ),
     },
     {
       key: "createTime",

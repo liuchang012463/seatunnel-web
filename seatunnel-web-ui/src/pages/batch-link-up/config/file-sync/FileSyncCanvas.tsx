@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Background, MiniMap, ReactFlowProvider, useReactFlow } from 'reactflow';
+import ReactFlow, { Background, MiniMap, ReactFlowProvider } from 'reactflow';
 import 'reactflow/dist/style.css';
+import CanvasToolbar from '@/pages/common/workflow/CanvasToolbar';
+import { useNodeCanvasControls, type NodePositionMap } from '@/pages/common/workflow/useNodeCanvasControls';
 import CustomNode from '../../workflow/nodes';
 import CustomEdge from '../../workflow/edge';
 import FileSyncSourcePanel from './FileSyncSourcePanel';
 import FileSyncSinkPanel from './FileSyncSinkPanel';
+
+const DEFAULT_FILE_SYNC_POSITIONS: NodePositionMap = {
+  'file-source': { x: 80, y: 160 },
+  'file-sink': { x: 480, y: 160 },
+};
 
 interface FileSyncCanvasProps {
   nodes: any[];
@@ -29,7 +36,35 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
   const [selectedNode, setSelectedNode] = useState<any>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [canvasReady, setCanvasReady] = useState(false);
-  const { fitView } = useReactFlow();
+  const nodesRef = useRef<any[]>(nodes);
+  nodesRef.current = nodes;
+
+  const defaultPositions = useMemo<NodePositionMap>(() => {
+    const entries: Array<[string, { x: number; y: number }]> = nodes.map((node, index) => [
+      node.id,
+      DEFAULT_FILE_SYNC_POSITIONS[node.id] || { x: index === 0 ? 80 : 480, y: 160 },
+    ]);
+    return Object.fromEntries(entries);
+  }, [nodes]);
+
+  const applyPositions = useCallback((positions: NodePositionMap) => {
+    const changes = nodesRef.current
+      .filter((node) => Boolean(positions[node.id]))
+      .map((node) => ({
+        id: node.id,
+        type: 'position' as const,
+        position: positions[node.id],
+      }));
+    if (changes.length > 0) {
+      onNodesChange(changes);
+    }
+  }, [onNodesChange]);
+
+  const controls = useNodeCanvasControls({
+    defaultPositions,
+    getNodes: () => nodesRef.current,
+    applyPositions,
+  });
 
   useLayoutEffect(() => {
     const element = canvasRef.current;
@@ -63,7 +98,7 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
   // 节点初次加载后等容器布局稳定再 fitView，确保节点落在画布可视区内。
   useEffect(() => {
     if (!canvasReady) return;
-    const timer = setTimeout(() => fitView({ padding: 0.4, duration: 0 }), 100);
+    const timer = setTimeout(() => controls.fitWorkflowView(), 100);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasReady, nodes.length]);
@@ -92,7 +127,23 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
   );
 
   return (
-    <div ref={canvasRef} className="file-workflow-canvas relative h-full min-h-[420px] w-full">
+    <div
+      ref={canvasRef}
+      className="file-workflow-canvas relative h-full min-h-[420px] w-full"
+      style={{ cursor: controls.controlMode === 'hand' ? 'grab' : 'default' }}
+    >
+      <CanvasToolbar
+        canDeleteEdge={false}
+        canRedo={controls.canRedo}
+        canUndo={controls.canUndo}
+        controlMode={controls.controlMode}
+        onAutoLayout={controls.autoLayout}
+        onControlModeChange={controls.setControlMode}
+        onDeleteEdge={() => {}}
+        onFitView={controls.fitWorkflowView}
+        onRedo={controls.redo}
+        onUndo={controls.undo}
+      />
       {canvasReady ? (
         <ReactFlow
           nodes={nodes}
@@ -100,15 +151,20 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           onNodesChange={onNodesChange}
+          onNodeDragStart={controls.recordDragStart}
+          onNodeDragStop={controls.commitDragEnd}
           onNodeClick={handleNodeClick}
           onPaneClick={handlePaneClick}
-          nodesDraggable
+          nodesDraggable={controls.controlMode === 'pointer'}
+          panOnDrag={controls.controlMode === 'hand'}
           nodesConnectable={false}
           deleteKeyCode={null}
           minZoom={0.1}
           maxZoom={1.5}
           proOptions={{ hideAttribution: true }}
-          className="react-flow-wrapper pointer-mode"
+          className={`react-flow-wrapper reactflow-wrapper ${
+            controls.controlMode === 'hand' ? 'hand-mode' : 'pointer-mode'
+          }`}
         >
           <Background gap={[14, 14]} size={2} color="#8585ad26" />
           <MiniMap

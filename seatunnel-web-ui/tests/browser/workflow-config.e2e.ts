@@ -412,7 +412,7 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     await expect(page.getByRole('columnheader', { name: '负载情况' })).toHaveCount(0);
     const failed = page.getByRole('row', { name: /实时失败验收/ });
     await expect(failed.getByText('多表同步', { exact: true })).toBeVisible();
-    await failed.getByRole('button', { name: '查看任务错误日志' }).hover();
+    await failed.getByText('失败', { exact: true }).hover();
     await expect(page.getByText('验收错误日志', { exact: true })).toBeVisible();
     const more = page.getByRole('button', { name: `更多实时任务操作 ${jobName}` });
     const allActionsFit = await more.evaluate((button) => {
@@ -651,7 +651,7 @@ test('shows DMP failure details and keeps an already released edit form locked u
     await page.setViewportSize(viewport);
     await page.goto('/sync/file-ingest?tab=offline-import');
     const row = page.getByRole('row', { name: /达梦运行验收/ });
-    await row.getByRole('button', { name: /任务日志/ }).hover();
+    await row.getByText('失败', { exact: true }).hover();
     await expect(page.getByText('验收失败原因', { exact: true })).toBeVisible();
     await row.getByRole('button', { name: '复制任务定义 ID 704' }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('704');

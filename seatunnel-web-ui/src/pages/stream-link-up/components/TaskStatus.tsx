@@ -25,7 +25,6 @@ const getStatusConfig = (status: string | undefined, intl: IntlShape) => {
 const TaskStatus: React.FC<TaskStatusProps> = ({
   status,
   errorMessage,
-  showErrorDetailsLink = true,
 }) => {
   const intl = useIntl();
   const config = getStatusConfig(status, intl);
@@ -71,7 +70,7 @@ const TaskStatus: React.FC<TaskStatusProps> = ({
   return (
     <Popover
       placement="right"
-      trigger={showErrorDetailsLink ? ["hover", "click", "focus"] : "hover"}
+      trigger="hover"
       title={null}
       styles={{
         body: {
@@ -101,26 +100,10 @@ const TaskStatus: React.FC<TaskStatusProps> = ({
       }
     >
       <span
-        className={`inline-flex items-center gap-1.5${
-          showErrorDetailsLink ? " cursor-pointer" : ""
-        }`}
+        className="inline-flex cursor-pointer items-center"
         onClick={(e) => e.stopPropagation()}
       >
         {content}
-        {showErrorDetailsLink ? (
-          <button
-            type="button"
-            aria-label="查看任务错误日志"
-            className="border-0 bg-transparent p-0"
-            style={{
-              fontSize: 14,
-              lineHeight: "20px",
-              color: "var(--st-color-accent)",
-            }}
-          >
-            日志
-          </button>
-        ) : null}
       </span>
     </Popover>
   );

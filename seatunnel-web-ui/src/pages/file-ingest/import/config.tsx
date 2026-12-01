@@ -18,6 +18,7 @@ import FileResourcePicker from '../FileResourcePicker';
 import type { FileResource } from '../types';
 import OfflineImportConfigCanvas, { type OfflineImportConfigNode } from './OfflineImportConfigCanvas';
 import useSaveAndActivate from '@/pages/common/hooks/useSaveAndActivate';
+import { WORKFLOW_BACK_BUTTON_CLASS } from '@/pages/common/workflow/backButtonClass';
 import { SaveAndActivateButtons } from '@/pages/common/workflow/SaveAndActivateControls';
 import {
   OFFLINE_IMPORT_TYPE_LABELS,
@@ -1017,7 +1018,7 @@ const OfflineImportConfigPage: React.FC = () => {
               icon={<ArrowLeftOutlined />}
               disabled={activation.busy}
               onClick={backToList}
-              className="!h-10 !rounded-full !border !border-slate-200 !bg-white !px-4 !text-slate-700 !shadow-sm hover:!border-slate-300 hover:!bg-slate-50 hover:!text-slate-800"
+              className={WORKFLOW_BACK_BUTTON_CLASS}
             >
               返回任务列表
             </Button>
@@ -1083,7 +1084,7 @@ const OfflineImportConfigPage: React.FC = () => {
                         </>
                       ) : null}
                       <Tooltip title={isReadOnly ? '当前配置为只读' : awaitingRun ? '已上线，待启动' : dirty ? '当前页面内容已变更，请先保存配置' : '当前配置已保存到数据库'}>
-                        <span className={`inline-flex h-[34px] select-none items-center justify-center rounded-full border px-3 text-[14px] font-medium leading-none ${isReadOnly || !dirty ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-blue-200 bg-blue-50 text-blue-600'}`}>
+                        <span className={`inline-flex h-[34px] select-none items-center justify-center rounded-full border px-3 text-[14px] font-medium leading-none st-workflow-save-status ${isReadOnly || !dirty ? 'st-workflow-save-status--saved' : 'st-workflow-save-status--changed'}`}>
                           {isReadOnly ? '只读模式' : awaitingRun ? '已上线，待启动' : dirty ? '有未保存的修改' : '配置已保存'}
                         </span>
                       </Tooltip>

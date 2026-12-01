@@ -25,7 +25,6 @@ const getStatusConfig = (status: string | undefined, intl: IntlShape) => {
 const TaskStatus = ({ status, errorMessage }: TaskStatusProps) => {
   const intl = useIntl();
   const config = getStatusConfig(status, intl);
-  const [logOpen, setLogOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -69,8 +68,6 @@ const TaskStatus = ({ status, errorMessage }: TaskStatusProps) => {
       <Popover
         placement="right"
         trigger="hover"
-        open={logOpen}
-        onOpenChange={setLogOpen}
         title={null}
         styles={{
           body: {
@@ -111,21 +108,10 @@ const TaskStatus = ({ status, errorMessage }: TaskStatusProps) => {
         }
       >
         <span
-          className="inline-flex cursor-pointer items-center gap-1.5"
+          className="inline-flex cursor-pointer items-center"
           onClick={(e) => e.stopPropagation()}
         >
           {content}
-          <button
-            type="button"
-            className="sync-task-log-link"
-            aria-label={`查看${config.label}任务日志`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setLogOpen(true);
-            }}
-          >
-            日志
-          </button>
         </span>
       </Popover>
     );

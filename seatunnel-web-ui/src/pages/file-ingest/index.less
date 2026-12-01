@@ -240,21 +240,30 @@
   justify-content: center;
   border-radius: 999px;
   padding: 0 14px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #64748b;
+  border: 1px solid var(--st-color-border, #124769);
+  background: var(--st-color-bg-control, #00122c);
+  color: var(--st-color-text-primary, #e1eaf3);
   font-size: 14px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
   user-select: none;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
 
 .file-workflow-editor-page__action-chip:hover,
 .generic-workflow-editor-page__action-chip:hover {
-  border-color: #cbd5e1;
-  background: #fff;
-  color: #334155;
+  border-color: var(--st-color-accent, #4dd2ff);
+  background: var(--st-color-hover, rgba(77, 210, 255, 0.12));
+  color: var(--st-color-accent, #4dd2ff);
+}
+
+.file-workflow-editor-page__action-chip:disabled,
+.generic-workflow-editor-page__action-chip:disabled {
+  border-color: var(--st-color-disabled-border, #124769);
+  background: var(--st-color-disabled-bg, #001630);
+  color: var(--st-color-disabled, #6c8097);
+  cursor: not-allowed;
 }
 
 .file-workflow-editor-page__publish-button,

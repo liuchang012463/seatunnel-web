@@ -22,6 +22,7 @@ import CodeBlockWithCopy from '@/pages/batch-link-up/workflow/operator/CodeBlock
 import type { TabKey } from '@/pages/batch-link-up/workflow/types';
 import CommonClientLinkSection, { type ConnectivityStatus } from '@/pages/common/components/CommonClientLinkSection';
 import useSaveAndActivate from '@/pages/common/hooks/useSaveAndActivate';
+import { WORKFLOW_BACK_BUTTON_CLASS } from '@/pages/common/workflow/backButtonClass';
 import { SaveAndActivateButtons } from '@/pages/common/workflow/SaveAndActivateControls';
 import { returnToTrigger } from '@/pages/common/utils/returnFocus';
 import { textLengthRule } from '@/pages/common/utils/textLengthRule';
@@ -1014,7 +1015,7 @@ const CreateOfflineImportPage: React.FC = () => {
                     icon={<ArrowLeftOutlined />}
                     disabled={formLocked}
                     onClick={goPrevious}
-                    className="!h-10 !rounded-full !border !border-slate-200 !bg-white !px-4 !text-slate-700 !shadow-sm hover:!border-slate-300 hover:!bg-slate-50 hover:!text-slate-800"
+                    className={WORKFLOW_BACK_BUTTON_CLASS}
                   >
                     返回上一步
                   </Button>
@@ -1022,7 +1023,7 @@ const CreateOfflineImportPage: React.FC = () => {
                     type="text"
                     disabled={activation.busy}
                     onClick={cancelToList}
-                    className="!h-10 !rounded-full !border !border-slate-200 !bg-white !px-4 !text-slate-700 !shadow-sm hover:!border-slate-300 hover:!bg-slate-50 hover:!text-slate-800"
+                    className={WORKFLOW_BACK_BUTTON_CLASS}
                   >
                     返回任务列表
                   </Button>

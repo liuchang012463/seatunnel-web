@@ -102,7 +102,7 @@ const SourceNode: FC<NodeProps<SourceNodeData>> = ({ data, selected }) => {
             }}
           >
             {isLocalFileSource ? (
-              <FileOutlined style={{ color: "#315EFB", fontSize: 18 }} />
+              <FileOutlined style={{ color: "var(--st-color-accent, #4dd2ff)", fontSize: 18 }} />
             ) : (
               <DatabaseIcons dbType={data?.dbType || "mysql"} width="18" height="18" />
             )}
