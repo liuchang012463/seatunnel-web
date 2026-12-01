@@ -36,8 +36,8 @@ const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({ instanceItem }) => {
       <TaskHeader item={instanceItem} />
 
       {/* 高度由外层面板决定，不能用视口高度，否则底部内容会被裁切且无法滚动到 */}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50">
-        <div className="m-4 rounded-lg bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50">
+        <div className="m-4 flex min-h-0 flex-1 flex-col rounded-lg bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
           <TaskHistoryDetail
             instanceItem={instanceItem}
             jobMode="BATCH"

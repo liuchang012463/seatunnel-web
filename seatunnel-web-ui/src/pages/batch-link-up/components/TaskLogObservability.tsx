@@ -512,7 +512,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   const logContent = useMemo(() => logPages.map((page) => page.content).join(""), [logPages]);
   const logLines = useMemo(() => logContent.split(/\r?\n/), [logContent]);
   const normalizedKeyword = searchKeyword.trim().toLowerCase();
-  const matchedLineCount = searchResult?.totalMatches ?? 0;
+  const matchedLineCount = searchResult?.total ?? 0;
 
   useEffect(() => {
     if (view === "logs" && followingTail && !normalizedKeyword && logViewportRef.current) {
@@ -559,7 +559,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
         fillHeight ? "flex min-h-0 flex-1 flex-col" : "",
       ].join(" ")}
     >
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-sm font-semibold text-slate-800">原始执行日志</div>
           <div className="mt-1 text-sm text-slate-400">当前实例 #{instanceId} · 按需加载历史日志</div>
@@ -607,7 +607,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
         <div
           className={[
             "mt-3 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm leading-5 text-slate-100",
-            fillHeight ? "min-h-[240px] flex-1" : "max-h-[360px]",
+            fillHeight ? "min-h-0 flex-1" : "max-h-[360px]",
           ].join(" ")}
         >
           {searchLoading && !searchResult ? (
@@ -625,7 +625,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
                   {entry.raw || entry.message || " "}
                 </div>
               ))}
-              {searchResult.hasNext ? (
+              {searchResult.hasMore ? (
                 <div className="pt-3 text-center">
                   <Button size="small" loading={searchMoreLoading} onClick={() => void loadLogSearch(searchResult.page + 1, true)}>
                     加载更多匹配项
@@ -659,7 +659,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
             ref={logViewportRef}
             className={[
               "overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm leading-5 text-slate-100",
-              fillHeight ? "min-h-[240px] flex-1" : "max-h-[360px]",
+              fillHeight ? "min-h-0 flex-1" : "max-h-[360px]",
             ].join(" ")}
           >
             {loading && !logContent ? (

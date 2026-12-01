@@ -42,10 +42,10 @@ export interface JobLogSearchResult {
   level?: string;
   source?: string;
   category?: string;
-  totalMatches: number;
+  total: number;
   page: number;
   pageSize: number;
-  hasNext: boolean;
+  hasMore: boolean;
   entries: JobLogEntry[];
 }
 

@@ -1,0 +1,22 @@
+// Carry the split panel height through Ant Tabs to the log viewport.
+.st-task-history-tabs {
+  flex: 1;
+  min-height: 0;
+
+  > .ant-tabs-content-holder {
+    min-height: 0;
+
+    > .ant-tabs-content {
+      height: 100%;
+
+      > .ant-tabs-tabpane {
+        height: 100%;
+        overflow: auto;
+      }
+
+      > .st-task-history-log-tab {
+        overflow: hidden;
+      }
+    }
+  }
+}
