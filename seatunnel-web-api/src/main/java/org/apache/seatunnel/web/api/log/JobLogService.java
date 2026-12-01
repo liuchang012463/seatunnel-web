@@ -149,9 +149,7 @@ public class JobLogService {
         Key key = new Key(mode, instanceId);
         return new JobExecutionLogger(mode + ":" + instanceId, entry -> {
             importLegacyIfPresent(key, legacyPath);
-            try (InputStream input = bytes(entry + System.lineSeparator())) {
-                logStore.append(key, input);
-            }
+            logStore.append(key, (entry + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
         });
     }
 

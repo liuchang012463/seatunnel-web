@@ -76,7 +76,7 @@ class JobLogServiceTest {
                         new org.springframework.core.io.ClassPathResource(
                                 "db/migration/h2/V1_0_66__create_job_log_archive.sql"));
         schema.execute(database);
-        store = new SharedJobLogStore(database, "", "", "", "h2");
+        store = new SharedJobLogStore(database);
         ReflectionTestUtils.setField(jobLogService, "logStore", store);
     }
 

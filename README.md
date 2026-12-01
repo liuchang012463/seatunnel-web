@@ -275,11 +275,11 @@ docker compose   --env-file .env.without-mysql   -f compose.without-mysql.yaml  
 
 ### Shared execution-log archive
 
-Execution logs are stored in the application database by default. To keep them in a separate PostgreSQL database without moving the application off MySQL, configure the same `SEATUNNEL_JOB_LOG_POSTGRES_URL` (for example, `jdbc:postgresql://db.example:5432/seatunnel_job_log`), `SEATUNNEL_JOB_LOG_POSTGRES_USERNAME`, and `SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD` on every backend. Create the PostgreSQL database first and allow the configured account to run the archive's Flyway migrations.
+Execution logs use the existing SeaTunnel Web MySQL database. Every backend must point at the same application database. This applies to Engine-backed executions. Offline imports already store their logs separately.
 
-The archive stores masked log text in ordered UTF-8 byte chunks (PostgreSQL `BYTEA`, up to 32 KiB per chunk). History paging, search, and download use the same document. This applies to Engine-backed executions. Offline imports already store their logs separately.
+Each log is keyed by task mode and execution instance ID. The archive stores the existing log bytes unchanged in ordered `BLOB` chunks of up to 32 KiB. Existing source-side credential handling is unchanged. Writes lock only that instance's existing archive row, send at most eight chunks per insert, and commit the new visible length together with the bytes. Engine HTTP fetches run outside the transaction. History paging, search, and download read committed data without locking writers.
 
-Keep the old log volume during an upgrade. When the original backend reads or collects a historical run with no archive, it imports its local log without modifying the file. Open the runs you want to keep on that backend before distributing traffic to new replicas. Logs already archived in another database are not copied automatically if you change the archive destination.
+Keep the old log volume during an upgrade. When the original backend reads or collects a historical run with no archive, it imports its local log without modifying the file. Open the runs you want to keep on that backend before distributing traffic to new replicas.
 
 ### Option C: Build the Distribution Package from Source
 

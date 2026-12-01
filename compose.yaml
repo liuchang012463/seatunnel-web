@@ -118,9 +118,6 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-change_me}
 
       SPRING_FLYWAY_ENABLED: "true"
-      SEATUNNEL_JOB_LOG_POSTGRES_URL: ${SEATUNNEL_JOB_LOG_POSTGRES_URL:-}
-      SEATUNNEL_JOB_LOG_POSTGRES_USERNAME: ${SEATUNNEL_JOB_LOG_POSTGRES_USERNAME:-}
-      SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD: ${SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD:-}
 
       # OpenMetadata read cache and data-inventory aggregates. The cache degrades to a
       # direct computation when Redis is unreachable, so the API deliberately does not

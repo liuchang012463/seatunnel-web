@@ -1,74 +1,36 @@
 package org.apache.seatunnel.web.api.log;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import jakarta.annotation.PreDestroy;
 import org.apache.seatunnel.web.common.enums.JobMode;
-import org.flywaydb.core.Flyway;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
 import javax.sql.DataSource;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /** Shared append-only storage. Each commit publishes bytes and their cursor together. */
 @Repository
-public class SharedJobLogStore implements AutoCloseable {
+public class SharedJobLogStore {
     static final int CHUNK_BYTES = 32 * 1024;
     private static final int STREAM_BYTES = 8 * CHUNK_BYTES;
+    private static final int WRITE_BATCH_CHUNKS = 8;
     // Longer than the Engine client's read timeout. An expired writer cannot publish stale data.
     private static final long CLAIM_TTL_MS = 120_000L;
     private static final String KEY = "job_mode = ? AND instance_id = ?";
     private final DataSource dataSource;
-    private final HikariDataSource postgresPool;
-
-    public SharedJobLogStore(DataSource applicationDataSource,
-            @Value("${seatunnel.job.log-postgres-url:}") String postgresUrl,
-            @Value("${seatunnel.job.log-postgres-username:}") String username,
-            @Value("${seatunnel.job.log-postgres-password:}") String password,
-            @Value("${seatunnel.web.database.type:mysql}") String databaseType) {
-        if (postgresUrl.isBlank()) {
-            postgresPool = null;
-            dataSource = applicationDataSource;
-        } else {
-            if (!postgresUrl.startsWith("jdbc:postgresql:")) {
-                throw new IllegalArgumentException("Job log data source must use a PostgreSQL JDBC URL");
-            }
-            HikariConfig config = new HikariConfig();
-            config.setJdbcUrl(postgresUrl);
-            config.setUsername(username);
-            config.setPassword(password);
-            config.setPoolName("seatunnel-job-log");
-            config.setMaximumPoolSize(8);
-            postgresPool = new HikariDataSource(config);
-            dataSource = postgresPool;
-        }
-        if (postgresPool != null || "postgresql".equals(databaseType)) {
-            try {
-                Flyway.configure().dataSource(dataSource).locations("classpath:db/job-log/postgresql")
-                        .table("t_job_log_schema_history").baselineOnMigrate(true).baselineVersion("0")
-                        .load().migrate();
-            } catch (RuntimeException e) {
-                close();
-                throw e;
-            }
-        }
-    }
-
-    @PreDestroy
-    @Override
-    public void close() {
-        if (postgresPool != null) {
-            postgresPool.close();
-        }
+    public SharedJobLogStore(DataSource dataSource) {
+        this.dataSource = dataSource;
     }
 
     record Key(JobMode mode, long instanceId) {
@@ -109,22 +71,35 @@ public class SharedJobLogStore implements AutoCloseable {
         });
     }
 
-    void append(Key key, InputStream input) throws IOException {
+    void append(Key key, byte[] payload) throws IOException {
+        if (payload.length > 0) {
+            append(key, new ByteArrayInputStream(payload), payload.length);
+        }
+    }
+
+    private void append(Key key, InputStream input, long length) throws IOException {
         locked(key, (conn, state) -> {
-            long end = appendChunks(conn, key, state.size(), input, Long.MAX_VALUE);
-            publish(conn, key, end, state.engine(), state.claim());
+            long end = appendChunks(conn, key, state.size(), input, length);
+            try (PreparedStatement update = conn.prepareStatement(
+                    "UPDATE t_job_log_archive SET log_size = ? WHERE " + KEY)) {
+                update.setLong(1, end);
+                key.bind(update, 2);
+                update.executeUpdate();
+            }
             return null;
         });
     }
 
     Claim claimEngine(Key key, boolean force, boolean terminal, long retryMs) throws IOException {
-        return locked(key, (conn, state) -> {
+        // Ordinary polls that are not due do not queue for the instance's write lock.
+        Predicate<State> due = state -> {
+            long age = System.currentTimeMillis() - state.attemptAt();
+            return !(terminal && state.engine().terminal())
+                    && !(state.claim() != null && age < CLAIM_TTL_MS)
+                    && (force || age >= retryMs);
+        };
+        return locked(key, due, (conn, state) -> {
             long now = System.currentTimeMillis();
-            long age = now - state.attemptAt();
-            if ((terminal && state.engine().terminal()) || (state.claim() != null && age < CLAIM_TTL_MS)
-                    || (!force && age < retryMs)) {
-                return null;
-            }
             String token = UUID.randomUUID().toString();
             try (PreparedStatement query = conn.prepareStatement(
                     "UPDATE t_job_log_archive SET engine_attempt_at = ?, engine_claim = ? WHERE " + KEY)) {
@@ -253,33 +228,63 @@ public class SharedJobLogStore implements AutoCloseable {
         }
     }
 
-    private long appendChunks(Connection conn, Key key, long offset, InputStream input, long remaining) throws SQLException, IOException {
-        try (PreparedStatement insert = conn.prepareStatement(
-                "INSERT INTO t_job_log_chunk (job_mode, instance_id, byte_offset, payload) VALUES (?, ?, ?, ?)")) {
-            byte[] bytes = new byte[CHUNK_BYTES];
-            int read;
-            while (remaining > 0 && (read = input.readNBytes(bytes, 0, (int) Math.min(remaining, bytes.length))) > 0) {
-                remaining -= read;
-                key.bind(insert, 1);
-                insert.setLong(3, offset);
-                insert.setBytes(4, read == bytes.length ? bytes : Arrays.copyOf(bytes, read));
-                insert.executeUpdate();
-                offset += read;
+    private long appendChunks(Connection conn, Key key, long offset, InputStream input, long remaining)
+            throws SQLException, IOException {
+        List<byte[]> batch = new ArrayList<>(WRITE_BATCH_CHUNKS);
+        long end = offset;
+        while (remaining > 0) {
+            byte[] bytes = input.readNBytes((int) Math.min(remaining, CHUNK_BYTES));
+            if (bytes.length == 0) {
+                break;
             }
+            remaining -= bytes.length;
+            batch.add(bytes);
+            if (batch.size() == WRITE_BATCH_CHUNKS) {
+                end = insertChunks(conn, key, end, batch);
+                batch.clear();
+            }
+        }
+        return batch.isEmpty() ? end : insertChunks(conn, key, end, batch);
+    }
+
+    private long insertChunks(Connection conn, Key key, long offset, List<byte[]> chunks) throws SQLException {
+        // A single statement per 256 KiB batch avoids one JDBC round trip per chunk even
+        // when Connector/J is not configured to rewrite PreparedStatement batches.
+        String values = String.join(", ", Collections.nCopies(chunks.size(), "(?, ?, ?, ?)"));
+        try (PreparedStatement insert = conn.prepareStatement(
+                "INSERT INTO t_job_log_chunk (job_mode, instance_id, byte_offset, payload) VALUES " + values)) {
+            int parameter = 1;
+            for (byte[] bytes : chunks) {
+                key.bind(insert, parameter);
+                insert.setLong(parameter + 2, offset);
+                insert.setBytes(parameter + 3, bytes);
+                parameter += 4;
+                offset += bytes.length;
+            }
+            insert.executeUpdate();
         }
         return offset;
     }
 
     private <T> T locked(Key key, Transaction<T> operation) throws IOException {
+        return locked(key, state -> true, operation);
+    }
+
+    private <T> T locked(Key key, Predicate<State> ready, Transaction<T> operation) throws IOException {
         try (Connection conn = dataSource.getConnection()) {
-            // Create the key row in autocommit first so a duplicate key doesn't poison PostgreSQL's transaction.
-            if (select(conn, key, false) == null) {
+            // Create a missing row in autocommit before SELECT FOR UPDATE. Lock only an
+            // existing composite primary key, never the range where a missing row would go.
+            State current = select(conn, key, false);
+            if (current != null && !ready.test(current)) {
+                return null;
+            }
+            if (current == null) {
                 try (PreparedStatement create = conn.prepareStatement(
                         "INSERT INTO t_job_log_archive (job_mode, instance_id) VALUES (?, ?)")) {
                     key.bind(create, 1);
                     create.executeUpdate();
                 } catch (SQLException e) {
-                    if (!"23505".equals(e.getSQLState()) && e.getErrorCode() != 1062) {
+                    if (e.getErrorCode() != 1062 && !"23505".equals(e.getSQLState())) {
                         throw e;
                     }
                 }
@@ -287,7 +292,7 @@ public class SharedJobLogStore implements AutoCloseable {
             conn.setAutoCommit(false);
             try {
                 State state = select(conn, key, true);
-                T result = operation.run(conn, state);
+                T result = ready.test(state) ? operation.run(conn, state) : null;
                 conn.commit();
                 return result;
             } catch (SQLException | IOException | RuntimeException e) {
@@ -305,7 +310,7 @@ public class SharedJobLogStore implements AutoCloseable {
 
     private IOException storageError(SQLException e) {
         // Driver messages may include SQL values. Keep those out of application logs.
-        return new IOException("Job log storage failed (SQLSTATE " + e.getSQLState() + ")");
+        return new IOException("Job log storage failed (SQLSTATE " + e.getSQLState() + ", error " + e.getErrorCode() + ")");
     }
 
     @FunctionalInterface

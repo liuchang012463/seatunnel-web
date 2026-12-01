@@ -195,9 +195,6 @@ seatunnel:
   job:
     # Existing archives can be imported from this path. New execution logs use the shared store.
     log-dir: logs
-    log-postgres-url: ${SEATUNNEL_JOB_LOG_POSTGRES_URL:}
-    log-postgres-username: ${SEATUNNEL_JOB_LOG_POSTGRES_USERNAME:}
-    log-postgres-password: ${SEATUNNEL_JOB_LOG_POSTGRES_PASSWORD:}
 
     # Maximum file size allowed for a single log query: 50MB
     max-log-query-bytes: 52428800
