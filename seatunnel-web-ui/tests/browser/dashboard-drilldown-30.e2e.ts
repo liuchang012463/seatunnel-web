@@ -53,7 +53,7 @@ for (const viewport of dashboardViewports) {
   test.describe(`${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport });
 
-    test("dashboard keeps the success-rate scope and offers scoped drilldown", async ({ page }) => {
+    test("dashboard restores animated paths and isolates the two statistic filters", async ({ page }) => {
       const errors = monitorErrors(page);
       const calls = await mockMetrics(page);
       const sourceTypes = ["VASTBASE", "HTTP", "KINGBASE", "MYSQL"].map((key, index) => ({
@@ -103,7 +103,6 @@ for (const viewport of dashboardViewports) {
           panels.every((panel) => panel.getBoundingClientRect().bottom <= window.innerHeight + 1),
         )).toBe(true);
         await expect(dashboard.locator(".report-note")).toBeInViewport({ ratio: 1 });
-        await expect(dashboard.locator(".inspect-link")).toBeInViewport({ ratio: 1 });
         const labels = dashboard.locator(".source-node .node-copy b");
         await expect(labels).toHaveText(["海量数据库", "接口服务", "人大金仓", "MySQL"]);
         for (const label of [engine, ...(await labels.all())]) {
@@ -122,7 +121,6 @@ for (const viewport of dashboardViewports) {
         for (const name of ["引接任务类型", "数据资源探查情况"]) {
           await expect(rail.getByRole("heading", { name })).toBeInViewport({ ratio: 1 });
         }
-        await expect(rail.locator(".inspect-link")).toBeInViewport({ ratio: 1 });
         await expect(rail.locator(".report-note")).toBeInViewport({ ratio: 1 });
         await page.mouse.wheel(0, -1800);
         await expect.poll(() => dashboard.evaluate((node) => node.scrollTop)).toBe(0);
@@ -133,54 +131,49 @@ for (const viewport of dashboardViewports) {
       await expect(detail.getByText("75%", { exact: true })).toBeVisible();
       await expect(detail.locator(".detail-route")).toHaveText("已结束成功率 = 成功 / (成功 + 失败)，不含运行中与手动停止");
 
-      const topologyRange = dashboard.getByRole("combobox", { name: "拓扑执行汇总时间范围" });
+      const topology = dashboard.locator(".topology-panel");
+      const live = dashboard.locator(".live-panel");
       const executionRange = dashboard.getByRole("combobox", { name: "任务执行统计时间范围" });
-      const taskTypeRange = dashboard.getByRole("combobox", { name: "引接任务类型时间范围" });
       const trendRange = dashboard.getByRole("group", { name: "数据量趋势时间范围" });
       const taskCount = dashboard.locator(".inspect-summary strong");
-      const liveCounts = dashboard.locator(".live-task-rate");
+      const liveCounts = live.locator(".live-task-rate");
+      await expect(topology.locator("select")).toHaveCount(0);
+      await expect(live.locator("select")).toHaveCount(0);
+      await expect(dashboard.locator('a[href*="/metrics"]')).toHaveCount(0);
       await expect(taskCount).toHaveText("60");
       await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
+
       await trendRange.getByRole("button", { name: "一个月" }).click();
       await expect.poll(() => [...calls].filter((key) => key.startsWith("summary:D30:")).length).toBe(4);
       await expect(dashboard.locator(".trend-toolbar .data-label")).toHaveText("近一个月数据量");
-      for (const selector of [topologyRange, executionRange, taskTypeRange]) {
-        await expect(selector).toHaveValue("H24");
-        await expect(selector.locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' panel-heading ')]")).toHaveCount(1);
-      }
+      await expect(executionRange).toHaveValue("H24");
       await expect(taskCount).toHaveText("60");
       await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
-      await dashboard.locator(".task-node").filter({ hasText: "批量同步" }).hover();
-      await expect(detail.locator(".detail-topline")).toContainText("近一天");
-
-      await topologyRange.selectOption("D7");
-      await dashboard.locator(".task-node").filter({ hasText: "批量同步" }).hover();
-      await expect(detail.locator(".detail-topline")).toContainText("近一周");
-      await dashboard.getByRole("combobox", { name: "采集方式筛选" }).selectOption("STREAM");
-      await expect(dashboard.locator(".task-node")).toHaveCount(1);
-      await expect(liveCounts).toHaveCount(4);
-      await expect(taskCount).toHaveText("60");
 
       await executionRange.selectOption("D30");
       await expect(taskCount).toHaveText("180");
       await expect(liveCounts).toHaveText(Array(4).fill("15 项"));
-      await taskTypeRange.selectOption("D30");
-      await expect(liveCounts).toHaveText(Array(4).fill("45 项"));
-      await expect(topologyRange).toHaveValue("D7");
-      await expect(dashboard.locator(".inspect-link")).toHaveAttribute("href", "/metrics?timeRange=D30&taskType=ALL");
-      await expect(dashboard.locator(".dashboard-exit")).toHaveAttribute("href", "/metrics?timeRange=H24&taskType=ALL");
+      await expect(trendRange.getByRole("button", { name: "一个月" })).toHaveAttribute("aria-pressed", "true");
+      const task = topology.getByRole("button", { name: "批量同步" });
+      await task.click();
+      await expect(detail.locator(".detail-topline")).toContainText("近一天");
+      await expect(topology.locator(".task-node")).toHaveCount(4);
+      await task.press("Escape");
+      await expect(detail).toHaveCount(0);
 
-      // Measure SVG motion instead of just checking that an animation tag exists.
-      const movingDots = dashboard.locator(".edge-particle");
-      expect(await movingDots.count()).toBeGreaterThan(6);
-      const before = await movingDots.evaluateAll((dots) => dots.map((dot) => {
-        const m = (dot as SVGGraphicsElement).getCTM();
-        return [m?.e, m?.f];
-      }));
-      await expect.poll(() => movingDots.evaluateAll((dots, initial) => dots.every((dot, index) => {
-        const m = (dot as SVGGraphicsElement).getCTM();
-        return Boolean(m && [m.e, m.f].some((v, axis) => Math.abs(v - (initial[index]?.[axis] ?? 0)) > 1));
-      }), before)).toBe(true);
+      // Assert the rendered dashes, not particle positions or the animated engine halo.
+      const lines = topology.locator(".edge-flow");
+      await expect(lines).toHaveCount(14);
+      const readOffsets = () => lines.evaluateAll((paths) => paths.map((path) =>
+        Number.parseFloat(getComputedStyle(path).strokeDashoffset)));
+      const before = await readOffsets();
+      await expect.poll(async () =>
+        (await readOffsets()).every((offset, index) => Math.abs(offset - before[index]) > 1),
+      ).toBe(true);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(lines.first()).toHaveCSS("animation-name", "none");
+      await expect(lines.first()).toBeVisible();
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       await expect(dashboard.getByRole("link", { name: "查看", exact: true })).toHaveAttribute("href", "/data-exploration/results");
 
       const filtered = page.waitForRequest((request) => request.url().endsWith("/api/v1/data-source/page")
@@ -197,26 +190,12 @@ for (const viewport of dashboardViewports) {
   });
 }
 
-test("both dashboard links apply the metric scope before the first request and on reload", async ({ page }) => {
-  const calls = await mockMetrics(page);
-  await page.setViewportSize({ width: 1920, height: 1080 });
+test("the sidebar still opens efficiency analysis without a dashboard filter", async ({ page }) => {
+  await mockMetrics(page);
   await page.goto("/bi");
   const dashboard = page.locator(".bi-dashboard");
   await dashboard.getByRole("combobox", { name: "任务执行统计时间范围" }).selectOption("D7");
-  await dashboard.getByRole("combobox", { name: "采集方式筛选" }).selectOption("STREAM");
-  const linkedSummary = page.waitForRequest((request) => request.url().includes("/api/v1/job/metrics/summary?")
-    && request.frame().url().includes("/metrics?"));
-  await dashboard.locator(".inspect-link").click();
-  const firstParams = new URL((await linkedSummary).url()).searchParams;
-  expect(firstParams.get("timeRange")).toBe("D7");
-  await expect(page).toHaveURL(/metrics\?timeRange=D7&taskType=ALL$/);
-
-  calls.clear();
-  await page.reload();
-  await expect.poll(() => calls.has("summary:D7:STREAM")).toBe(true);
-  await page.goto("/bi");
-  await dashboard.getByRole("button", { name: "一天", exact: true }).click();
-  await dashboard.locator(".dashboard-exit").click();
-  await expect(page).toHaveURL(/metrics\?timeRange=H24&taskType=ALL$/);
-  await expect.poll(() => [...calls].filter((key) => key.startsWith("summary:H24:")).length).toBe(4);
+  await expect(dashboard.getByRole("link", { name: "运行效率分析" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "运行效率分析" }).click();
+  await expect(page).toHaveURL(/\/metrics$/);
 });

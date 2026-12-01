@@ -3,12 +3,11 @@ import { withLayoutPrefix } from '@/utils/iframeLayout';
 import MetricsGrid from './MetricsGrid';
 import { integerFormat, numberFormat, asNumber, toRecords, toBytes, chartRecordsToRaw, chartBytesToRaw, formatRecords, formatBytes, formatTime } from './metricFormat';
 import { Alert, Button, Spin } from 'antd';
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Activity,
   Archive,
-  ArrowLeft,
   ArrowRight,
   Box,
   Cable,
@@ -161,26 +160,6 @@ function RangeSelect({ label, range, onChange }: {
   );
 }
 
-function TopologyFlow({ path, delay, duration, color }: {
-  path: string;
-  delay: number;
-  duration: number;
-  color?: string;
-}) {
-  const id = 'topology-edge-' + useId();
-  return (
-    <>
-      <path id={id} d={path} className="edge-flow online" style={{ stroke: color }}
-        vectorEffect="non-scaling-stroke" />
-      <circle r="4" className="edge-particle" style={{ color }}>
-        <animateMotion dur={duration + 's'} begin={-delay + 's'} repeatCount="indefinite" calcMode="paced">
-          <mpath href={'#' + id} />
-        </animateMotion>
-      </circle>
-    </>
-  );
-}
-
 /** 趋势图 X 轴刻度文案：一天显示时刻，一周/一个月显示月-日 */
 const formatTrendTickLabel = (date: string, range: TimeRange) => {
   if (!date) return '';
@@ -285,16 +264,13 @@ function sumMetrics(metrics?: TaskTypeMetric[]) {
 
 const IngestionSituationPage: React.FC = () => {
   const [trendRange, setTrendRange] = useState<TimeRange>('H24');
-  const [topologyRange, setTopologyRange] = useState<TimeRange>('H24');
   const [executionRange, setExecutionRange] = useState<TimeRange>('H24');
-  const [typeRange, setTypeRange] = useState<TimeRange>('H24');
-  const [selectedTaskType, setSelectedTaskType] = useState<TaskType | null>(null);
   const [hoveredTaskType, setHoveredTaskType] = useState<TaskType | null>(null);
-  const { state: summary, load: loadSummary } = useRangePanel(topologyRange, fetchTaskSummaries);
+  // 拓扑明细与任务类型共用固定的近一天口径，不受两个统计卡片的筛选影响。
+  const { state: summary, load: loadSummary } = useRangePanel('H24', fetchTaskSummaries);
   const { state: trend, load: loadTrend } = useRangePanel(trendRange, fetchTaskTrends);
   const { state: trendSummary, load: loadTrendSummary } = useRangePanel(trendRange, fetchTaskSummaries);
   const { state: executions, load: loadExecutions } = useRangePanel(executionRange, fetchTaskSummaries);
-  const { state: taskTypes, load: loadTaskTypes } = useRangePanel(typeRange, fetchTaskSummaries);
   const taskMetrics = summary.data ?? null;
   const chartMetrics = trend.data ?? emptyCharts;
   const summaryLoading = summary.status === 'loading';
@@ -309,7 +285,6 @@ const IngestionSituationPage: React.FC = () => {
   const [activeSourceTab, setActiveSourceTab] = useState<'overview' | 'breakdown'>('overview');
   const [activeSourceVariant, setActiveSourceVariant] = useState('');
   const inventoryRequestId = useRef(0);
-  const metricsPath = withLayoutPrefix(`/metrics?${new URLSearchParams({ timeRange: executionRange, taskType: 'ALL' })}`);
   const topologyLoading = summaryLoading || inventoryLoading;
 
   const loadInventory = useCallback(async () => {
@@ -342,11 +317,6 @@ const IngestionSituationPage: React.FC = () => {
 
   usePanelPolling(loadInventory);
   useEffect(() => () => { inventoryRequestId.current += 1; }, [loadInventory]);
-
-  const visibleMetrics = useMemo(
-    () => taskMetrics?.filter((item) => !selectedTaskType || item.key === selectedTaskType) || [],
-    [selectedTaskType, taskMetrics],
-  );
 
   const totals = sumMetrics(executions.data);
   const trendTotals = sumMetrics(trendSummary.data);
@@ -544,12 +514,12 @@ const IngestionSituationPage: React.FC = () => {
   ];
   const topologySources = sourceRows.slice(0, 6);
   const sourceYs = layoutColumnYs(topologySources.length);
-  const taskYs = layoutColumnYs(visibleMetrics.length, 120, 460);
+  const taskYs = layoutColumnYs(taskMetrics?.length ?? 0, 120, 460);
   const resourceYs = layoutColumnYs(resourceItems.length);
   const engineInX = 555;
   const engineY = 278;
 
-  const topologyRangeLabel = labelForRange(topologyRange);
+  const topologyRangeLabel = labelForRange('H24');
 
   return (
     <div className="bi-dashboard">
@@ -561,16 +531,11 @@ const IngestionSituationPage: React.FC = () => {
           <section className={'panel source-panel' + (activeSourceTab === 'breakdown' ? ' is-breakdown' : '')}>
             <div className="panel-heading">
               <h2>数据源接入情况</h2>
-              <div className="panel-heading-controls">
-                <select className="header-filter" aria-label="数据源视图"
-                  value={activeSourceTab} onChange={(event) => setActiveSourceTab(event.target.value as 'overview' | 'breakdown')}>
-                  <option value="overview">接入总览</option>
-                  <option value="breakdown">分类统计</option>
-                </select>
-                <Link className="dashboard-exit" to={withLayoutPrefix("/metrics?timeRange=H24&taskType=ALL")} aria-label="运行效率分析" title="运行效率分析">
-                  <ArrowLeft size={13} />
-                </Link>
-              </div>
+              <select className="header-filter" aria-label="数据源视图"
+                value={activeSourceTab} onChange={(event) => setActiveSourceTab(event.target.value as 'overview' | 'breakdown')}>
+                <option value="overview">接入总览</option>
+                <option value="breakdown">分类统计</option>
+              </select>
             </div>
 
             {activeSourceTab === 'overview' ? (
@@ -806,24 +771,16 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel topology-panel">
             <div className="panel-heading compact topology-heading">
               <h2>采集引接链路拓扑</h2>
-              <div className="topology-controls">
-                <select className="header-filter" aria-label="采集方式筛选" value={selectedTaskType ?? ''}
-                  onChange={(event) => setSelectedTaskType((event.target.value || null) as TaskType | null)}>
-                  <option value="">全部采集方式</option>
-                  {TASK_TYPES.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-                </select>
-                <RangeSelect label="拓扑执行汇总时间范围" range={topologyRange} onChange={setTopologyRange} />
-                <button
-                  type="button"
-                  className="dashboard-refresh"
-                  onClick={() => void loadSummary()}
-                  aria-label="刷新采集拓扑"
-                  title="刷新"
-                  disabled={topologyLoading}
-                >
-                  <RefreshCw size={14} className={topologyLoading ? 'is-spinning' : ''} />
-                </button>
-              </div>
+              <button
+                type="button"
+                className="dashboard-refresh"
+                onClick={() => { void loadSummary(); void loadInventory(); }}
+                aria-label="刷新采集拓扑"
+                title="刷新"
+                disabled={topologyLoading}
+              >
+                <RefreshCw size={14} className={topologyLoading ? 'is-spinning' : ''} />
+              </button>
             </div>
             <div className="topology-legend">
               <span><i className="legend-dot cyan" />数据源类型（登记）</span>
@@ -831,7 +788,7 @@ const IngestionSituationPage: React.FC = () => {
               <span><i className="legend-dot purple" />资源目录汇总</span>
               <span className="legend-help"><Eye size={13} />悬停采集方式查看执行汇总</span>
               <span className="topology-count">
-                {topologySources.length} 种数据源 · {taskMetrics ? visibleMetrics.length : '—'} 种采集方式
+                {topologySources.length} 种数据源 · {taskMetrics?.length ?? '—'} 种采集方式
               </span>
               {summaryLoading && summary.updatedAt && (
                 <span className="topology-update" role="status">更新中 · 最近成功 {summary.updatedAt}</span>
@@ -866,16 +823,15 @@ const IngestionSituationPage: React.FC = () => {
                   const d = 'M 148 ' + y + ' C 250 ' + y + ', 385 ' + engineY + ', ' + engineInX + ' ' + engineY;
                   return (
                     <g className="edge-group online" key={'source-edge-' + source.key}>
-                      <path d={d} className="edge-hit" />
-                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
-                      <TopologyFlow path={d} delay={index * 0.27} duration={2.4} />
+                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
+                      <path d={d} className="edge-flow online" />
                     </g>
                   );
                 })}
-                {/* 采集方式 → 引擎：原曲线汇聚流动线 */}
-                {visibleMetrics.map((metric, index) => {
+                {/* 采集方式 → 引擎：与 13623dc9 一致，移动虚线覆盖在同一条曲线上。 */}
+                {taskMetrics?.map((metric, index) => {
                   const y = taskYs[index];
-                  const selected = selectedTaskType === metric.key || hoveredTaskType === metric.key;
+                  const selected = hoveredTaskType === metric.key;
                   const d = 'M 510 ' + y + ' C 544 ' + y + ', 545 ' + engineY + ', 568 ' + engineY;
                   const strokeColor = 'var(--' + metric.tone + ')';
                   return (
@@ -883,16 +839,14 @@ const IngestionSituationPage: React.FC = () => {
                       className={'edge-group online' + (selected ? ' hovered' : '')}
                       key={'task-edge-' + metric.key}
                     >
-                      <path d={d} className="edge-hit" />
                       <path
                         d={d}
                         className="edge-line online"
                         style={{ stroke: strokeColor }}
                         markerEnd="url(#arrow-online)"
                         filter={selected ? 'url(#topology-glow)' : undefined}
-                        vectorEffect="non-scaling-stroke"
                       />
-                      <TopologyFlow path={d} delay={index * 0.27} duration={1.5} color={strokeColor} />
+                      <path d={d} className="edge-flow online" style={{ stroke: strokeColor }} />
                     </g>
                   );
                 })}
@@ -902,9 +856,8 @@ const IngestionSituationPage: React.FC = () => {
                   const d = 'M 684 ' + engineY + ' C 750 ' + engineY + ', 784 ' + y + ', 846 ' + y;
                   return (
                     <g className="edge-group online" key={'resource-edge-' + resource.label}>
-                      <path d={d} className="edge-hit" />
-                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" vectorEffect="non-scaling-stroke" />
-                      <TopologyFlow path={d} delay={index * 0.27} duration={2.1} />
+                      <path d={d} className="edge-line online" markerEnd="url(#arrow-online)" />
+                      <path d={d} className="edge-flow online" />
                     </g>
                   );
                 })}
@@ -916,16 +869,10 @@ const IngestionSituationPage: React.FC = () => {
                 const y = sourceYs[index];
                 const tone = SOURCE_TONES[index % SOURCE_TONES.length];
                 return (
-                  <button
+                  <div
                     key={source.key}
-                    type="button"
                     className={'topology-node source-node ' + tone}
                     style={{ left: '11.8%', top: topologyTopPercent(y) }}
-                    onClick={() => {
-                      setActiveSourceVariant(source.key);
-                      setActiveSourceTab('breakdown');
-                    }}
-                    aria-label={formatSourceTypeLabel(source.name || source.key) + ' 数据源 ' + source.count + ' 个'}
                   >
                     <span className="node-icon">{sourceIcon(source.name || source.key)}</span>
                     <span className="node-copy">
@@ -933,45 +880,40 @@ const IngestionSituationPage: React.FC = () => {
                       <small>登记统计</small>
                     </span>
                     <span className="node-state">{integerFormat.format(source.count)} 个</span>
-                  </button>
+                  </div>
                 );
               })}
 
-              {visibleMetrics.map((metric, index) => {
+              {taskMetrics?.map((metric, index) => {
                 const y = taskYs[index];
-                const selected = hoveredTaskType === metric.key || selectedTaskType === metric.key;
+                const expanded = hoveredTaskType === metric.key;
                 return (
                   <button
                     key={metric.key}
                     type="button"
-                    className={'topology-node task-node ' + metric.tone + (selected ? ' selected' : '')}
-                    aria-pressed={selectedTaskType === metric.key}
+                    className={'topology-node task-node ' + metric.tone + (expanded ? ' selected' : '')}
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? 'bi-topology-task-detail' : undefined}
                     style={{ left: '43%', top: topologyTopPercent(y) }}
                     onMouseEnter={() => setHoveredTaskType(metric.key)}
                     onMouseLeave={() => setHoveredTaskType(null)}
                     onFocus={() => setHoveredTaskType(metric.key)}
                     onBlur={() => setHoveredTaskType(null)}
-                    onClick={() => setSelectedTaskType(selectedTaskType === metric.key ? null : metric.key)}
+                    onClick={() => setHoveredTaskType(metric.key)}
+                    onKeyDown={(event) => { if (event.key === 'Escape') setHoveredTaskType(null); }}
                   >
                     <span className="task-status muted" aria-hidden="true" />
-                    <span className="task-copy">
-                      <b>{metric.label}</b>
-                    </span>
+                    <span className="task-copy"><b>{metric.label}</b></span>
                     <ChevronDown size={14} strokeWidth={1.8} className="task-chevron" />
                   </button>
                 );
               })}
 
-              <button
-                type="button"
-                className={'agent-node' + (hoveredTaskType || selectedTaskType ? ' active' : '')}
-                onClick={() => setSelectedTaskType(null)}
-                title="清除采集方式筛选"
-              >
+              <div className={'agent-node' + (hoveredTaskType ? ' active' : '')}>
                 <span className="agent-icon"><Cpu size={22} strokeWidth={1.55} /></span>
                 <span className="agent-name">数据引接引擎</span>
                 <span className="agent-meta">统一调度与执行</span>
-              </button>
+              </div>
 
               {resourceItems.map((resource, index) => (
                 <div
@@ -991,9 +933,8 @@ const IngestionSituationPage: React.FC = () => {
                 </div>
               ))}
 
-              {(hoveredTaskType || selectedTaskType) && taskMetrics && (() => {
-                const detailKey = hoveredTaskType || selectedTaskType;
-                const metric = taskMetrics.find((item) => item.key === detailKey);
+              {hoveredTaskType && taskMetrics && (() => {
+                const metric = taskMetrics.find((item) => item.key === hoveredTaskType);
                 if (!metric) return null;
                 const metricRecords = formatRecords(toRecords(metric.summary));
                 const metricBytes = formatBytes(toBytes(metric.summary));
@@ -1002,7 +943,7 @@ const IngestionSituationPage: React.FC = () => {
                 const finishedCount = successCount + failedCount;
                 const endedSuccessRate = endedTaskSuccessRate(successCount, failedCount);
                 return (
-                  <div className={'topology-detail ' + metric.tone}>
+                  <div id="bi-topology-task-detail" className={'topology-detail ' + metric.tone}>
                     <div className="detail-topline">
                       <span><span className="status-dot online" />采集方式汇总 · {topologyRangeLabel}</span>
                     </div>
@@ -1036,20 +977,6 @@ const IngestionSituationPage: React.FC = () => {
                 );
               })()}
 
-              {taskMetrics && visibleMetrics.length === 0 && (
-                <div className="topology-empty">
-                  <CircleAlert size={16} />
-                  <span>当前筛选没有采集方式指标</span>
-                  <button type="button" onClick={() => setSelectedTaskType(null)}>显示全部</button>
-                </div>
-              )}
-              <div className="topology-edge-actions sr-only" aria-label="采集方式筛选">
-                {TASK_TYPES.map((taskType) => (
-                  <button key={taskType.key} type="button" onClick={() => setSelectedTaskType(taskType.key)}>
-                    {taskType.label}
-                  </button>
-                ))}
-              </div>
               {summaryLoading && !taskMetrics && (
                 <div className="topology-loading" role="status"><Spin size="large" /><span>正在读取引接指标</span></div>
               )}
@@ -1071,12 +998,7 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel inspect-panel">
             <div className="panel-heading compact">
               <h2>任务执行统计</h2>
-              <div className="panel-heading-controls">
-                <RangeSelect label="任务执行统计时间范围" range={executionRange} onChange={setExecutionRange} />
-                <Link className="inspect-link" to={metricsPath} aria-label="运行效率分析" title="运行效率分析">
-                  <span>运行效率分析</span><ArrowRight size={14} />
-                </Link>
-              </div>
+              <RangeSelect label="任务执行统计时间范围" range={executionRange} onChange={setExecutionRange} />
             </div>
             <div className="inspect-body">
               {executions.status === 'error' && (
@@ -1130,13 +1052,10 @@ const IngestionSituationPage: React.FC = () => {
           <section className="panel live-panel">
             <div className="panel-heading compact">
               <h2>引接任务类型</h2>
-              <div className="panel-heading-controls">
-                <span className="live-counter"><span className="live-dot" />{taskTypes.data?.length ?? '—'} 类</span>
-                <RangeSelect label="引接任务类型时间范围" range={typeRange} onChange={setTypeRange} />
-              </div>
+              <span className="live-counter"><span className="live-dot" />{taskMetrics?.length ?? '—'} 类</span>
             </div>
             <div className="live-task-list">
-              {taskTypes.data?.map((metric) => {
+              {taskMetrics?.map((metric) => {
                 const running = asNumber(metric.summary.runningTasks);
                 const failed = asNumber(metric.summary.failedTasks);
                 const tone = running > 0 ? 'green' : failed > 0 ? 'red' : 'muted';
@@ -1150,11 +1069,11 @@ const IngestionSituationPage: React.FC = () => {
                   </div>
                 );
               })}
-              {taskTypes.status === 'error' ? (
+              {summaryFailed ? (
                 <Alert type="error" showIcon message="任务类型统计暂不可用"
-                  action={<Button size="small" onClick={() => void loadTaskTypes()}>重试</Button>} />
-              ) : !taskTypes.data?.length && <div className="live-empty">
-                {taskTypes.data ? '当前范围没有任务' : '等待任务指标'}
+                  action={<Button size="small" onClick={() => void loadSummary()}>重试</Button>} />
+              ) : !taskMetrics?.length && <div className="live-empty">
+                {taskMetrics ? '近一天没有任务' : '等待任务指标'}
               </div>}
             </div>
           </section>
