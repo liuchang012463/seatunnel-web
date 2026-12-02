@@ -36,7 +36,8 @@ import static org.apache.seatunnel.web.api.governance.GovernanceSupport.upper;
 class ProtocolSampleParser {
 
     private static final int MAX_SAMPLE_LENGTH = 32768;
-    private static final int MAX_FIELDS = 128;
+    static final int MAX_FIELDS = 128;
+    static final int MAX_FIELD_NAME_LENGTH = 256;
     private static final int MAX_DEPTH = 20;
 
     record Sample(String format, Map<String, Object> fields) {
@@ -54,19 +55,29 @@ class ProtocolSampleParser {
 
     SmartProtocolParseVO describe(SmartProtocolParseDTO request) {
         var sample = parse(request.samplePayload(), null);
-        List<String> targets = request.targetFields() == null ? List.of() : request.targetFields();
-        if (targets.size() > MAX_FIELDS) {
-            throw invalid("目标字段数量超过限制");
-        }
+        List<String> targets = targetFields(request);
         var suggestions = sample.fields().keySet().stream().filter(targets::contains)
                 .map(field -> new ProtocolFieldMappingDTO(field, field, null, null, null, true)).toList();
         return new SmartProtocolParseVO("LOCAL_RULE", sample.format(), sample.describe(), suggestions);
     }
 
-    Sample parse(String text, String requestedFormat) {
+    static List<String> targetFields(SmartProtocolParseDTO request) {
+        List<String> targets = request.targetFields() == null ? List.of() : request.targetFields();
+        if (targets.size() > MAX_FIELDS || targets.stream()
+                .anyMatch(field -> field == null || field.isBlank() || field.length() > MAX_FIELD_NAME_LENGTH)) {
+            throw invalid("请填写有效的目标字段，最多支持 128 个字段");
+        }
+        return targets;
+    }
+
+    static void validateSample(String text) {
         if (text == null || text.isBlank() || text.length() > MAX_SAMPLE_LENGTH) {
             throw invalid("请输入不超过 32768 字符的脱敏样本");
         }
+    }
+
+    Sample parse(String text, String requestedFormat) {
+        validateSample(text);
         String input = text.strip();
         String format = upper(requestedFormat);
         if (format.isEmpty() || "AUTO".equals(format) || "ROW".equals(format)) {
@@ -213,7 +224,8 @@ class ProtocolSampleParser {
     }
 
     private static void add(Map<String, Object> fields, String name, Object value) {
-        if (name.isBlank() || name.length() > 256 || fields.containsKey(name) || fields.size() >= MAX_FIELDS) {
+        if (name.isBlank() || name.length() > MAX_FIELD_NAME_LENGTH || fields.containsKey(name)
+                || fields.size() >= MAX_FIELDS) {
             throw invalid("样本字段为空、重复，或超过长度及数量限制");
         }
         fields.put(name, value);

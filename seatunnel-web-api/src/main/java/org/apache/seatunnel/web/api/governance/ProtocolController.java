@@ -22,7 +22,7 @@ public class ProtocolController {
     private final CurrentUserProvider users;
     private final ProtocolService protocols;
     private final ProtocolVersionService versions;
-    private final ProtocolSampleParser parser;
+    private final SmartProtocolParseService smartParser;
 
     @GetMapping
     public Result<IPage<ProtocolVO>> list(@Valid GovernancePageDTO query) {
@@ -78,7 +78,7 @@ public class ProtocolController {
         if (request.protocolId() != null) {
             protocols.find(request.protocolId(), false);
         }
-        return Result.buildSuc(parser.describe(request));
+        return Result.buildSuc(smartParser.describe(request));
     }
 
     @GetMapping("/{id}/versions")

@@ -14,6 +14,7 @@ const samples: Record<string, string> = {
   XML: '<record><unit_code>U-01</unit_code><equip_state>ready</equip_state></record>',
   CSV: 'unit_code,equip_state\nU-01,ready',
   KV: 'unit_code=U-01;equip_state=ready',
+  '半结构化文本': 'unit_code: U-01\nequip_state: ready\nreport_time: 2026-12-02',
 };
 
 export default function SmartParseTab({ isAdmin, onChanged, onConvert }: {
@@ -118,7 +119,7 @@ function ParseDrawer({ protocol, onClose, onConvert }: {
   const action = usePanelAction(() => {});
   return <Drawer open title={protocol ? '解析样本：' + protocol.name : '智能协议解析'} width={820} onClose={onClose}>
     <div className="governance-stack">
-      <Alert showIcon type="info" message="请使用脱敏样本。当前由平台本地解析，报文不会发送给模型。" />
+      <Alert showIcon type="info" message="请仅使用脱敏样本。配置模型后，样本和目标字段会提交给模型解析。模型不可用时使用本地规则。" />
       <Space wrap>{Object.keys(samples).map((format) => <Button key={format} onClick={() => {
         setSample(samples[format]); setResult(undefined);
       }}>{format} 示例</Button>)}</Space>
