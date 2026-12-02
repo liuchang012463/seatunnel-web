@@ -1,7 +1,7 @@
-import { listRuleOptions, protocolOptions, scriptRuleOptions, type Id, type Mapping, type Rule } from '@/services/protocol';
+import { listRuleOptions, protocolOptions, scriptRuleOptions, type Id, type Mapping, type Protocol, type Rule } from '@/services/protocol';
 import { listCredentialOptions, listKeyOptions, type ClientCredential, type SecurityKey } from '@/services/security';
 import { Alert, App, Button, Divider, Select, Space } from 'antd';
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { protocolCode, type WorkflowEndpoint } from './governanceGraph';
 
 export interface GovernanceEnv {
@@ -38,7 +38,7 @@ export default function GovernanceEnvFields({ context, value, onChange }: {
   const [sourceCodes, setSourceCodes] = useState<string[]>([]);
   const [targetCodes, setTargetCodes] = useState<string[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [protocolsByCode, setProtocolsByCode] = useState<Record<string, Protocol>>({});
   const [keys, setKeys] = useState<SecurityKey[]>([]);
   const [clients, setClients] = useState<ClientCredential[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -54,7 +54,7 @@ export default function GovernanceEnvFields({ context, value, onChange }: {
     let current = true;
     Promise.all([protocolOptions(), listKeyOptions(), listCredentialOptions()]).then(([protocols, availableKeys, credentials]) => {
       if (!current) return;
-      setNames(Object.fromEntries((protocols || []).map((protocol) => [protocol.code, protocol.name])));
+      setProtocolsByCode(Object.fromEntries((protocols || []).map((protocol) => [protocol.code, protocol])));
       setKeys(availableKeys || []);
       setClients(credentials || []);
     }).catch((error) => {
@@ -107,12 +107,31 @@ export default function GovernanceEnvFields({ context, value, onChange }: {
     onChange?.({ clientAuthId: client?.id ?? null, clientAuthName: client?.name ?? null });
   };
 
+  const chainSide = (codes: string[], side: 'source' | 'target') => {
+    const ruleProtocolId = side === 'source' ? selectedRule?.sourceProtocolId : selectedRule?.targetProtocolId;
+    const ruleVersion = side === 'source' ? selectedRule?.sourceVersion : selectedRule?.targetVersion;
+    return codes.map((code) => {
+      const protocol = protocolsByCode[code];
+      let version: string | null | undefined;
+      if (value?.protocolRuleId == null) {
+        version = protocol?.defaultVersion;
+      } else if (selectedRule) {
+        version = sameId(protocol?.id, ruleProtocolId) ? ruleVersion : undefined;
+      } else if (side === 'source' && codes.length === 1) {
+        // 原绑定只保存了源版本，不能用当前默认版本给旧任务补齐未知端点。
+        version = value.protocolVersion;
+      }
+      const name = protocol?.name || code;
+      return version ? `${name} (${version})` : name;
+    }).join('、');
+  };
+
   return <div className="flex flex-col gap-3 text-[14px]">
     <Divider orientation="left">协议适配</Divider>
     {loadError && <Alert showIcon type="error" message={loadError} />}
     {ruleError && <Alert showIcon type="error" message={ruleError} />}
-    <div aria-label="当前协议链">{sourceCodes.map((code) => names[code] || code).join('、') || '未识别来源'}
-      {' → SeaTunnel → '}{targetCodes.map((code) => names[code] || code).join('、') || '未识别去向'}</div>
+    <div aria-label="当前协议链">{chainSide(sourceCodes, 'source') || '未识别来源'}
+      {' → SeaTunnel → '}{chainSide(targetCodes, 'target') || '未识别去向'}</div>
     <label>协议规则及版本
       <Select allowClear aria-label="协议规则及版本" placeholder="无（直通映射）" disabled={!onChange} style={{ width: '100%' }}
         value={value?.protocolRuleId ?? undefined} options={[
