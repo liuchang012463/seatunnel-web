@@ -70,6 +70,20 @@ public class ProtocolRuleService {
                 .stream().filter(this::activeVersions).map(row -> view(row, false, true)).toList();
     }
 
+    public List<ProtocolRuleVO> versionOptions(Long sourceProtocolId, String sourceVersion) {
+        String version = trim(sourceVersion);
+        if (version == null) {
+            return List.of();
+        }
+        // 版本验证也用于发布前试跑草稿和复验旧规则，不使用任务下拉的已发布规则过滤条件。
+        return rules.selectList(new QueryWrapper<ProtocolRuleEntity>()
+                        .eq("source_protocol_id", sourceProtocolId).eq("source_version", version)
+                        .orderByDesc("update_time", "id"))
+                .stream().map(row -> view(row, false, false))
+                .filter(rule -> rule.fieldMappings().stream().anyMatch(mapping -> !Boolean.FALSE.equals(mapping.enabled())))
+                .toList();
+    }
+
     public ProtocolRuleVO get(Long id) {
         return view(find(id, false), true, false);
     }

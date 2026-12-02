@@ -78,6 +78,23 @@ export async function deleteData(path: string) {
 
 export const protocolOptions = () => getData<Protocol[]>(protocolBase + '/options');
 export const listVersions = (id: Id) => getData<Revision[]>(protocolBase + '/' + id + '/versions');
+export const listVersionRuleOptions = (sourceProtocolId: Id, sourceVersion: string) =>
+  getData<Rule[]>(queryPath(rulesBase + '/version-options', { sourceProtocolId, sourceVersion }));
+
+export async function verifyVersionSample(protocolId: Id, version: string, samplePayload: string, rule?: Rule) {
+  const structure = await postData<VersionResult>(protocolBase + '/' + protocolId + '/versions/verify', { version, samplePayload });
+  if (!structure?.compatible || !rule) return { structure };
+
+  const preview = await postData<PreviewResult>(rulesBase + '/preview', {
+    samplePayload,
+    sourceFormat: rule.sourceFormat,
+    targetFormat: rule.targetFormat,
+    parseConfig: rule.parseConfig,
+    fieldMappings: rule.fieldMappings,
+  });
+  return { structure, preview };
+}
+
 export const listRuleOptions = (source: string[], target: string[]) =>
   getData<Rule[]>(queryPath(rulesBase + '/options', { source: source.join(','), target: target.join(',') }));
 export const scriptRuleOptions = (hoconContent: string) =>

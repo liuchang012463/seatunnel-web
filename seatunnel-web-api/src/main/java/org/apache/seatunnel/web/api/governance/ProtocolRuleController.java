@@ -42,6 +42,13 @@ public class ProtocolRuleController {
         return Result.buildSuc(rules.options(codes(source), codes(target)));
     }
 
+    @GetMapping("/version-options")
+    public Result<List<ProtocolRuleVO>> versionOptions(@RequestParam("sourceProtocolId") Long sourceProtocolId,
+                                                       @RequestParam("sourceVersion") String sourceVersion) {
+        users.requireCurrentUser();
+        return Result.buildSuc(rules.versionOptions(sourceProtocolId, sourceVersion));
+    }
+
     @PostMapping("/script-options")
     public Result<ScriptRuleOptions> scriptOptions(@RequestBody ScriptRequest request) {
         users.requireCurrentUser();

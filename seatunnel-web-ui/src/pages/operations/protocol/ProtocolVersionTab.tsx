@@ -1,4 +1,5 @@
-import { listVersions, postData, protocolBase, putData, type Id, type Protocol, type Revision, type VersionResult } from '@/services/protocol';
+import { listVersionRuleOptions, listVersions, postData, protocolBase, putData, verifyVersionSample,
+  type Id, type Protocol, type Revision } from '@/services/protocol';
 import { Alert, Button, Descriptions, Drawer, Form, Input, Modal, Select, Space } from 'antd';
 import { useCallback, useState } from 'react';
 import { GovernanceStatus, GovernanceTable, useLoad, usePanelAction } from '../governance/shared';
@@ -46,7 +47,7 @@ export default function ProtocolVersionTab({ protocols, isAdmin, onChanged }: {
       ]} />
     {editing !== undefined && <EditRevision path={path} value={editing} onClose={() => setEditing(undefined)}
       onSaved={() => { setEditing(undefined); list.reload(); onChanged(); }} />}
-    {checking && <VerifyRevision path={path} value={checking} onClose={() => setChecking(undefined)} />}
+    {checking && <VerifyRevision value={checking} revisions={list.data || []} onClose={() => setChecking(undefined)} />}
   </>;
 }
 
@@ -72,21 +73,43 @@ function EditRevision({ path, value, onClose, onSaved }: {
   </Modal>;
 }
 
-function VerifyRevision({ path, value, onClose }: { path: string; value: Revision; onClose: () => void }) {
+function VerifyRevision({ value, revisions, onClose }: { value: Revision; revisions: Revision[]; onClose: () => void }) {
   const [version, setVersion] = useState(value.version);
   const [sample, setSample] = useState(value.samplePayload || '');
-  const [result, setResult] = useState<VersionResult>();
+  const [ruleId, setRuleId] = useState<Id>();
+  const [check, setCheck] = useState<Awaited<ReturnType<typeof verifyVersionSample>>>();
+  const revision = revisions.find((row) => row.version.toLowerCase() === version.trim().toLowerCase());
+  const sourceVersion = revision?.version;
+  const protocolId = value.protocolId;
+  const loadRules = useCallback(() => sourceVersion ? listVersionRuleOptions(protocolId, sourceVersion) : Promise.resolve([]),
+    [protocolId, sourceVersion]);
+  const ruleList = useLoad(loadRules);
+  const rules = (ruleList.data || []).filter((rule) => String(rule.sourceProtocolId) === String(protocolId)
+    && rule.sourceVersion?.toLowerCase() === sourceVersion?.toLowerCase());
+  const rule = rules.find((item) => item.id === ruleId);
   const action = usePanelAction(() => {});
+  const resetCheck = () => { setCheck(undefined); action.setError(''); };
+  const result = check?.structure;
   return <Drawer open title="协议版本验证" onClose={onClose} width={620}>
     <div className="governance-stack">
-      <Descriptions column={1} items={[{ key: 'schema', label: '版本字段', children: value.fields.map((field) => field.fieldName + ' · ' + field.dataType).join('、') || '未定义字段约束' }]} />
-      <Input aria-label="验证版本号" value={version} maxLength={32} onChange={(event) => setVersion(event.target.value)} />
-      <Input.TextArea aria-label="待验证报文" value={sample} rows={5} maxLength={32768} showCount onChange={(event) => setSample(event.target.value)} />
-      <Button type="primary" loading={action.busy} disabled={!sample.trim() || !version.trim()} onClick={() =>
-        action.run(async () => setResult(await postData<VersionResult>(path + '/verify', { version, samplePayload: sample })))}>验证兼容性</Button>
+      {revision && <Descriptions column={1} items={[{ key: 'schema', label: '版本字段', children: revision.fields.map((field) => field.fieldName + ' · ' + field.dataType).join('、') || '未定义字段约束' }]} />}
+      <Input aria-label="验证版本号" value={version} maxLength={32} showCount disabled={action.busy}
+        onChange={(event) => { setVersion(event.target.value); setRuleId(undefined); resetCheck(); }} />
+      <Input.TextArea aria-label="待验证报文" value={sample} rows={5} maxLength={32768} showCount disabled={action.busy}
+        onChange={(event) => { setSample(event.target.value); resetCheck(); }} />
+      <Select allowClear aria-label="转换规则" placeholder="转换规则（可选，不选仅校验版本结构）" value={ruleId}
+        loading={ruleList.loading} disabled={!revision || ruleList.loading || !!ruleList.error || action.busy}
+        options={rules.map((item) => ({ value: item.id, label: item.name + ' · ' + item.code }))}
+        notFoundContent="没有匹配该版本的转换规则" onChange={(id) => { setRuleId(id); resetCheck(); }} />
+      {ruleList.error && <Alert showIcon type="error" message={ruleList.error} action={<Button onClick={ruleList.reload}>重试</Button>} />}
+      <Button type="primary" loading={action.busy} disabled={!sample.trim() || !version.trim()} onClick={() => action.run(async () => {
+        setCheck(undefined);
+        setCheck(await verifyVersionSample(protocolId, version.trim(), sample, rule));
+      })}>验证兼容性</Button>
       {action.error && <Alert showIcon type="error" message={action.error} />}
       {result && <Alert showIcon type={result.compatible ? 'success' : 'warning'} message={result.compatible ? '版本验证通过' : '版本验证未通过'}
         description={result.compatible ? result.fields.map((field) => field.fieldName).join('、') : result.errors.join('；')} />}
+      {check?.preview && <div><strong>转换后的目标结构</strong><pre className="governance-code">{JSON.stringify(check.preview.target, null, 2)}</pre></div>}
     </div>
   </Drawer>;
 }

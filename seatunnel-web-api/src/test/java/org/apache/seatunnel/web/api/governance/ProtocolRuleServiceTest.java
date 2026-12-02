@@ -1,5 +1,6 @@
 package org.apache.seatunnel.web.api.governance;
 
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
 import org.apache.seatunnel.web.dao.entity.ProtocolEntity;
@@ -14,12 +15,44 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class ProtocolRuleServiceTest {
+
+    @Test
+    void versionOptionsScopeToSourceProtocolAndVersionAndIncludeMappedDrafts() {
+        var mapping = new ProtocolFieldMappingDTO("org_id", "dept_code", "STRING", null, null, true);
+        var draft = new ProtocolRuleEntity();
+        draft.setId(7L);
+        draft.setSourceProtocolId(5L);
+        draft.setSourceVersion("v2.0");
+        draft.setStatus("DRAFT");
+        draft.setFieldMappingsJson(GovernanceJson.writeList(List.of(mapping)));
+        var emptyDraft = new ProtocolRuleEntity();
+        emptyDraft.setFieldMappingsJson("[]");
+
+        var dao = mock(ProtocolRuleDao.class);
+        when(dao.selectList(any())).thenAnswer(call -> {
+            QueryWrapper<ProtocolRuleEntity> query = call.getArgument(0);
+            assertTrue(query.getSqlSegment().contains("source_protocol_id ="));
+            assertTrue(query.getSqlSegment().contains("source_version ="));
+            assertEquals(Set.of(5L, "v2.0"), Set.copyOf(query.getParamNameValuePairs().values()));
+            return List.of(draft, emptyDraft);
+        });
+        var service = new ProtocolRuleService(dao, mock(ProtocolService.class), mock(ProtocolVersionService.class),
+                mock(GovernanceReferences.class), new ProtocolSampleParser(new ObjectMapper()));
+
+        var options = service.versionOptions(5L, "v2.0");
+
+        assertEquals(1, options.size());
+        assertEquals(7L, options.getFirst().id());
+        assertEquals("DRAFT", options.getFirst().status());
+        assertEquals(List.of(mapping), options.getFirst().fieldMappings());
+    }
 
     @Test
     void persistedRuleKeepsFieldNamesDefaultsAndExpressions() {
