@@ -1,5 +1,6 @@
 import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
+import { sourceFieldNames, workflowEndpoint, type MappingHandle } from '@/pages/common/workflow/governanceGraph';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button, Col, Form, message, Popover, Row, Space, Tooltip } from "antd";
 import { Blocks, Braces, Database, Eye } from "lucide-react";
@@ -155,6 +156,7 @@ export default function Workflow({
   setEnvConfig,
 }: WorkflowProps) {
   const [form] = Form.useForm();
+  const governanceRef = useRef<MappingHandle>(null);
 
   const [rightWidth, setRightWidth] = useState(540);
   const [activeTab, setActiveTab] = useState<
@@ -629,6 +631,7 @@ export default function Workflow({
                         <ReactFlowProvider>
                           <FlowCanvas
                             form={form}
+                            governanceRef={governanceRef}
                             params={params}
                             goBack={goBack}
                             sourceType={sourceType}
@@ -672,6 +675,15 @@ export default function Workflow({
                 basicConfig={basicConfig}
                 setBasicConfig={setBasicConfig}
                 envConfig={envConfig}
+                governance={{
+                  source: workflowEndpoint(workflowGraph.nodes, 'source') || sourceType,
+                  target: workflowEndpoint(workflowGraph.nodes, 'sink') || targetType,
+                  fields: sourceFieldNames(workflowGraph.nodes),
+                  apply: (mappings) => {
+                    if (!governanceRef.current) throw new Error('工作流尚未就绪');
+                    governanceRef.current.apply(mappings);
+                  },
+                }}
                 setEnvConfig={setEnvConfig}
               />
             </div>

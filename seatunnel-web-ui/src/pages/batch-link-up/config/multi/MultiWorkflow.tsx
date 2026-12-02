@@ -429,6 +429,7 @@ export default function MultiWorkflow({
                 scheduleConfig={scheduleConfig}
                 setScheduleConfig={handleScheduleConfigChange}
                 envConfig={envConfig}
+                governance={{ source: sourceType, target: targetType }}
                 setEnvConfig={handleEnvConfigChange}
               />
             </div>

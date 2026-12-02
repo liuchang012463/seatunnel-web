@@ -24,6 +24,8 @@ import CustomEdge from './edge';
 import useFlowBuilder from './hooks/useFlowBuilder';
 import useNodePlacement from './hooks/useNodePlacement';
 import CustomNode from './nodes';
+import { applyGovernanceMappings, type MappingHandle } from '@/pages/common/workflow/governanceGraph';
+import { useImperativeHandle, type Ref } from 'react';
 import WorkflowPanel from './panel';
 import SavedNodePanel from './panel/SavedNodePanel';
 
@@ -66,6 +68,7 @@ interface FlowCanvasProps {
   targetType?: any;
   onWorkflowChange?: (value: { nodes: any[]; edges: any[] }) => void;
   scheduleConfig?: any;
+  governanceRef?: Ref<MappingHandle>;
   isIncremental?: boolean;
   jobDefinitionId?: string | number;
   readOnly?: boolean;
@@ -249,12 +252,20 @@ export default function FlowCanvas({
   targetType,
   onWorkflowChange,
   scheduleConfig,
+  governanceRef,
   isIncremental = false,
   jobDefinitionId,
   readOnly = false,
 }: FlowCanvasProps) {
   const store = useStoreApi();
   const flow = useFlowBuilder({ form, params });
+  useImperativeHandle(governanceRef, () => ({
+    apply: (mappings) => {
+      const next = applyGovernanceMappings({ nodes: flow.nodes, edges: flow.edges }, mappings);
+      flow.replaceWorkflow(next.nodes, next.edges);
+      onWorkflowChange?.(next);
+    },
+  }), [flow.nodes, flow.edges, flow.replaceWorkflow, onWorkflowChange]);
   const placement = useNodePlacement({
     setNodes: flow.setNodes,
     setControlMode: flow.setControlMode,

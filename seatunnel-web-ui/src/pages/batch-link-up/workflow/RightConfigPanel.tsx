@@ -1,4 +1,5 @@
 import { Settings2 } from "lucide-react";
+import type { GovernanceContext } from "@/pages/common/workflow/GovernanceEnvFields";
 import { useState, type ReactNode } from "react";
 import { getTabDefinitions } from "./configDefinition";
 import styles from "./index.less";
@@ -17,6 +18,7 @@ interface RightConfigPanelProps {
   setScheduleConfig?: React.Dispatch<React.SetStateAction<any>>;
   envConfig?: any;
   setEnvConfig?: React.Dispatch<React.SetStateAction<any>>;
+  governance?: GovernanceContext;
 }
 
 export default function RightConfigPanel({
@@ -32,6 +34,7 @@ export default function RightConfigPanel({
   setScheduleConfig,
   envConfig,
   setEnvConfig,
+  governance,
 }: RightConfigPanelProps) {
   const [hoveredTab, setHoveredTab] = useState<string | null>(null);
 
@@ -42,7 +45,8 @@ export default function RightConfigPanel({
     scheduleConfig,
     setScheduleConfig,
     envConfig,
-    setEnvConfig
+    setEnvConfig,
+    governance
   );
 
   const visibleTabDefinitions = allowedTabs

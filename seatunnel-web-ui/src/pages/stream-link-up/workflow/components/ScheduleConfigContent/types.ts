@@ -1,3 +1,5 @@
+import type { GovernanceEnv } from '@/pages/common/workflow/GovernanceEnvFields';
+
 export interface ParamRow {
     key: string;
     paramName: string;
@@ -17,7 +19,7 @@ export interface BasicConfig {
 
 export type LinkPriority = "HIGH" | "MEDIUM" | "LOW";
 
-export interface EnvConfig {
+export interface EnvConfig extends GovernanceEnv {
   jobMode: "BATCH" | "STREAMING";
   parallelism: number;
   checkpointInterval: number;

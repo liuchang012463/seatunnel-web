@@ -866,6 +866,7 @@ export function useMultiWorkflowState({
     sourceOption,
     targetOption,
     sourceType,
+    targetType,
     targetSchemaScoped,
     targetDatabases,
     targetSchemas,

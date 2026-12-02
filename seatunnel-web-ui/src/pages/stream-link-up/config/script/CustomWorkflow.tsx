@@ -350,6 +350,7 @@ export default function CustomWorkflow({
                 basicConfig={basicConfig}
                 setBasicConfig={handleBasicConfigChange}
                 envConfig={envConfig}
+                governance={{ script: hoconContent ?? '' }}
                 setEnvConfig={handleEnvConfigChange}
               />
             </div>

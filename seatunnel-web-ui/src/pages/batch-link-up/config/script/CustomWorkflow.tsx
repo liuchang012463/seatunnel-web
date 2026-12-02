@@ -329,6 +329,7 @@ export default function CustomWorkflow({
                 scheduleConfig={scheduleConfig}
                 setScheduleConfig={handleScheduleConfigChange}
                 envConfig={envConfig}
+                governance={{ script: hoconContent ?? '' }}
                 setEnvConfig={handleEnvConfigChange}
               />
             </div>

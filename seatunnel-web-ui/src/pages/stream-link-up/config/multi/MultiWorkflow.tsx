@@ -60,6 +60,7 @@ export default function MultiWorkflow({
     sourceOption,
     targetOption,
     sourceType,
+    targetType,
     targetSchemaScoped,
     targetDatabases,
     targetSchemas,
@@ -383,6 +384,7 @@ export default function MultiWorkflow({
                 basicConfig={basicConfig}
                 setBasicConfig={handleBasicConfigChange}
                 envConfig={envConfig}
+                governance={{ source: sourceType, target: targetType }}
                 setEnvConfig={handleEnvConfigChange}
               />
             </div>

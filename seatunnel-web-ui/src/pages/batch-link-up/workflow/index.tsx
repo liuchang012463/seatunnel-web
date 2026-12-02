@@ -1,5 +1,6 @@
 import { verifyChangedConnections } from '@/pages/common/workflow/verifyChangedConnections';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
+import { sourceFieldNames, workflowEndpoint, type MappingHandle } from '@/pages/common/workflow/governanceGraph';
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { App, Button, Col, Form, Popover, Row, Space, Tag, Tooltip } from "antd";
 import {
@@ -255,6 +256,7 @@ export default function Workflow({
 }: WorkflowProps) {
   const { message } = App.useApp();
   const [form] = Form.useForm();
+  const governanceRef = useRef<MappingHandle>(null);
 
   const [rightWidth, setRightWidth] = useState(540);
   const [activeTab, setActiveTab] = useState<
@@ -654,6 +656,10 @@ export default function Workflow({
 
   const actionChipClass =
     "generic-workflow-editor-page__action-chip inline-flex h-[34px] cursor-pointer select-none items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-3.5 text-[14px] font-medium leading-none text-slate-500 transition-colors duration-200 hover:border-slate-300 hover:bg-white/80 hover:text-slate-700 hover:shadow-[0_4px_12px_rgba(15,23,42,0.05)] active:translate-y-0";
+  const governanceSource = workflowEndpoint(workflowGraph.nodes, 'source');
+  const governanceTarget = workflowEndpoint(workflowGraph.nodes, 'sink');
+  const fileSource = [governanceSource?.sourceMode, sourceType?.dbType, sourceType?.value, sourceType]
+    .some((value) => ['FILE_RESOURCE', 'WEB_UPLOAD', 'LOCAL_FILE'].includes(String(value || '').toUpperCase()));
 
   return (
     <Form form={form} component={false}>
@@ -837,6 +843,7 @@ export default function Workflow({
                         <ReactFlowProvider>
                           <FlowCanvas
                             form={form}
+                            governanceRef={governanceRef}
                             params={params}
                             goBack={goBack}
                             sourceType={sourceType}
@@ -885,6 +892,15 @@ export default function Workflow({
                 scheduleConfig={scheduleConfig}
                 setScheduleConfig={readOnly ? undefined : setScheduleConfig}
                 envConfig={envConfig}
+                governance={!readOnly && !fileSource ? {
+                  source: governanceSource || sourceType,
+                  target: governanceTarget || targetType,
+                  fields: sourceFieldNames(workflowGraph.nodes),
+                  apply: (mappings) => {
+                    if (!governanceRef.current) throw new Error('工作流尚未就绪');
+                    governanceRef.current.apply(mappings);
+                  },
+                } : undefined}
                 setEnvConfig={readOnly ? undefined : setEnvConfig}
               />
             </div>

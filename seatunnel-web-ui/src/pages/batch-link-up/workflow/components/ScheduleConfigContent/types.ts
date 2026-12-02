@@ -1,3 +1,5 @@
+import type { GovernanceEnv } from '@/pages/common/workflow/GovernanceEnvFields';
+
 export interface ParamRow {
     key: string;
     paramName: string;
@@ -19,7 +21,7 @@ export type LinkPriority = "HIGH" | "MEDIUM" | "LOW";
 
 export type ExecutionMode = "MANUAL" | "AUTO";
 
-export interface EnvConfig {
+export interface EnvConfig extends GovernanceEnv {
   jobMode: "BATCH" | "STREAMING";
   parallelism: number;
   /** 每线程最大读取字节/秒；空=不限速 */

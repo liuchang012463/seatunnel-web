@@ -1,9 +1,10 @@
 import AdvancedConfig from "@/components/AdvancedConfig";
+import GovernanceEnvFields, { type GovernanceContext, type GovernanceEnv } from "@/pages/common/workflow/GovernanceEnvFields";
 import { InputNumber, Select } from "antd";
 import { Activity, Gauge } from "lucide-react";
 
 interface EnvConfigContentProps {
-  value?: {
+  value?: GovernanceEnv & {
     "jobMode"?: "BATCH" | "STREAMING";
     parallelism?: number;
     readLimitBytesPerSecond?: number | null;
@@ -11,6 +12,7 @@ interface EnvConfigContentProps {
     priority?: "HIGH" | "MEDIUM" | "LOW";
   };
   onChange?: React.Dispatch<React.SetStateAction<any>>;
+  governance?: GovernanceContext;
 }
 
 const PRIORITY_OPTIONS = [
@@ -22,6 +24,7 @@ const PRIORITY_OPTIONS = [
 export default function EnvConfigContent({
   value,
   onChange,
+  governance,
 }: EnvConfigContentProps) {
   const parallelism = value?.parallelism ?? 1;
 
@@ -126,6 +129,8 @@ export default function EnvConfigContent({
               className="w-full"
             />
           </div>
+          {governance && <GovernanceEnvFields context={governance} value={value}
+            onChange={onChange ? (patch) => onChange((previous: GovernanceEnv) => ({ ...previous, ...patch })) : undefined} />}
         </div>
       </div>
     </div>

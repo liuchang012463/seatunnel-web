@@ -1,4 +1,5 @@
 import BasicConfigContent from "./BasicConfigContent";
+import type { GovernanceContext } from "@/pages/common/workflow/GovernanceEnvFields";
 import ScheduleConfigContent from "./components/ScheduleConfigContent";
 import { BasicConfig } from "./components/ScheduleConfigContent/types";
 import EnvConfigContent from "./EnvConfigContent";
@@ -11,7 +12,8 @@ export const getTabDefinitions = (
   scheduleConfig?: any,
   setScheduleConfig?: React.Dispatch<React.SetStateAction<any>>,
   envConfig?: any,
-  setEnvConfig?: any
+  setEnvConfig?: any,
+  governance?: GovernanceContext
 ): TabDefinition[] => [
   {
     key: "basic",
@@ -37,6 +39,6 @@ export const getTabDefinitions = (
   {
     key: "env",
     label: "环境",
-    content: <EnvConfigContent value={envConfig} onChange={setEnvConfig} />,
+    content: <EnvConfigContent value={envConfig} onChange={setEnvConfig} governance={governance} />,
   },
 ];
