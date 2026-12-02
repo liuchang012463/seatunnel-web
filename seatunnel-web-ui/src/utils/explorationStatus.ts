@@ -1,31 +1,33 @@
-// 探查状态文案和语义色统一在这里定义，不由数据源类型或表格列单独决定。
+interface ExplorationStatus {
+  label: string;
+  color: 'success' | 'error' | 'processing' | 'warning' | 'default';
+  detail?: string;
+}
+
+const ERROR = { label: '异常', color: 'error' } as const;
+
+// 列名说明状态所属的任务，标签使用短词，具体原因保留在提示中。
 const STATUS = {
-  METADATA_READY: { label: '元数据已就绪', color: 'success' },
+  READY: { label: '已就绪', color: 'success' },
+  COMPLETED: { label: '已完成', color: 'success' },
+  IN_PROGRESS: { label: '进行中', color: 'processing' },
+  NOT_STARTED: { label: '未开始', color: 'default' },
+  ERROR,
+  UNKNOWN: { label: '未知', color: 'warning' },
   SCANNING: { label: '扫描中', color: 'processing' },
-  SCAN_ERROR: { label: '扫描异常', color: 'error' },
-  SCAN_UNKNOWN: { label: '扫描状态未知', color: 'warning' },
-  FIRST_SCAN_PENDING: { label: '等待首次扫描', color: 'processing' },
+  SCAN_ERROR: { ...ERROR, detail: '元数据扫描失败' },
+  FIRST_SCAN_PENDING: { label: '待扫描', color: 'processing' },
   NOT_SCANNED: { label: '未扫描', color: 'default' },
   SYNCING: { label: '同步中', color: 'processing' },
-  SYNC_ERROR: { label: '同步异常', color: 'error' },
+  SYNC_ERROR: { ...ERROR, detail: '元数据同步失败' },
   DELETING: { label: '删除中', color: 'warning' },
   NOT_INTEGRATED: { label: '未接入', color: 'default' },
   UNINITIALIZED: { label: '未初始化', color: 'default' },
   UNSUPPORTED: { label: '不支持', color: 'default' },
-  PROFILE_COMPLETE: { label: '统计已完成', color: 'success' },
-  PROFILING: { label: '统计中', color: 'processing' },
-  PROFILE_ERROR: { label: '统计异常', color: 'error' },
-  PROFILE_UNKNOWN: { label: '统计状态未知', color: 'warning' },
-  NOT_PROFILED: { label: '未统计', color: 'default' },
-  SAMPLE_READY: { label: '样例已就绪', color: 'success' },
-  SAMPLING: { label: '采集中', color: 'processing' },
-  SAMPLE_ERROR: { label: '采集异常', color: 'error' },
-  SAMPLE_UNKNOWN: { label: '采集状态未知', color: 'warning' },
-  SAMPLE_WITH_SCAN: { label: '随扫描采集', color: 'default' },
-  NOT_SAMPLED: { label: '未采集', color: 'default' },
-} as const;
+  SAMPLE_WITH_SCAN: { label: '随扫描', color: 'default', detail: '样例随元数据扫描采集' },
+} satisfies Record<string, ExplorationStatus>;
 
-export function explorationMetadataStatus(record: { metadataSyncStatus?: string; scanStatus?: string }) {
+export function explorationMetadataStatus(record: { metadataSyncStatus?: string; scanStatus?: string }): ExplorationStatus {
   // 同步就绪后，才用扫描结果判断元数据是否可用。
   switch (record.metadataSyncStatus?.toUpperCase()) {
     case 'ERROR': return STATUS.SYNC_ERROR;
@@ -36,11 +38,11 @@ export function explorationMetadataStatus(record: { metadataSyncStatus?: string;
     case 'WAITING': return STATUS.SYNCING;
     case 'READY':
       switch (record.scanStatus?.toUpperCase()) {
-        case 'SUCCESS': return STATUS.METADATA_READY;
+        case 'SUCCESS': return STATUS.READY;
         case 'QUEUED':
         case 'RUNNING': return STATUS.SCANNING;
         case 'FAILED': return STATUS.SCAN_ERROR;
-        case 'UNKNOWN': return STATUS.SCAN_UNKNOWN;
+        case 'UNKNOWN': return STATUS.UNKNOWN;
         case undefined:
         case '':
         case 'NEVER': return STATUS.FIRST_SCAN_PENDING;
@@ -53,12 +55,12 @@ export function explorationMetadataStatus(record: { metadataSyncStatus?: string;
 export function profilerStatus(record: { profilerSupported?: boolean; profileStatus?: string }) {
   if (!record.profilerSupported) return STATUS.UNSUPPORTED;
   switch (record.profileStatus) {
-    case 'SUCCESS': return STATUS.PROFILE_COMPLETE;
+    case 'SUCCESS': return STATUS.COMPLETED;
     case 'QUEUED':
-    case 'RUNNING': return STATUS.PROFILING;
-    case 'FAILED': return STATUS.PROFILE_ERROR;
-    case 'UNKNOWN': return STATUS.PROFILE_UNKNOWN;
-    default: return STATUS.NOT_PROFILED;
+    case 'RUNNING': return STATUS.IN_PROGRESS;
+    case 'FAILED': return STATUS.ERROR;
+    case 'UNKNOWN': return STATUS.UNKNOWN;
+    default: return STATUS.NOT_STARTED;
   }
 }
 
@@ -66,16 +68,16 @@ export function sampleStatus(record: {
   sampleDataSupported?: boolean;
   sampleAgentSupported?: boolean;
   sampleStatus?: string;
-}) {
+}): ExplorationStatus {
   if (!record.sampleDataSupported) return STATUS.UNSUPPORTED;
   // 支持样例但没有独立采集任务的连接器，由元数据扫描负责采集。
   if (!record.sampleAgentSupported) return STATUS.SAMPLE_WITH_SCAN;
   switch (record.sampleStatus) {
-    case 'SUCCESS': return STATUS.SAMPLE_READY;
+    case 'SUCCESS': return STATUS.READY;
     case 'QUEUED':
-    case 'RUNNING': return STATUS.SAMPLING;
-    case 'FAILED': return STATUS.SAMPLE_ERROR;
-    case 'UNKNOWN': return STATUS.SAMPLE_UNKNOWN;
-    default: return STATUS.NOT_SAMPLED;
+    case 'RUNNING': return STATUS.IN_PROGRESS;
+    case 'FAILED': return STATUS.ERROR;
+    case 'UNKNOWN': return STATUS.UNKNOWN;
+    default: return STATUS.NOT_STARTED;
   }
 }

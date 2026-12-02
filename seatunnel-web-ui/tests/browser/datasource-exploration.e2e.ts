@@ -91,14 +91,10 @@ test('探查任务默认筛选关系型数据库，切换类型后使用相同�
     await expect(filters.getByTitle('关系型数据库', { exact: true })).toBeVisible();
     await expect(relationalRow.getByText('PostgreSQL', { exact: true })).toBeVisible();
     await expect(messageRow).toHaveCount(0);
-    for (const label of ['元数据已就绪', '统计已完成', '样例已就绪']) {
-      await expect(relationalRow.getByText(label, { exact: true })).toBeVisible();
-    }
+    await expect(relationalRow.locator('.st-status-chip')).toHaveText(['已就绪', '已完成', '已就绪']);
     await filters.getByTitle('关系型数据库', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('全部类型', { exact: true }).click();
-    for (const label of ['元数据已就绪', '不支持', '随扫描采集']) {
-      await expect(messageRow.getByText(label, { exact: true })).toBeVisible();
-    }
+    await expect(messageRow.locator('.st-status-chip')).toHaveText(['已就绪', '不支持', '随扫描']);
     await filters.getByTitle('全部类型', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('关系型数据库', { exact: true }).click();
     await expect(messageRow).toHaveCount(0);

@@ -785,7 +785,8 @@ const DataExplorationTasksPage: React.FC = () => {
       width: 140,
       render: (_, record) => {
         const item = explorationMetadataStatus(record);
-        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.scanLastError} />;
+        const detail = record.metadataSyncStatus === 'ERROR' ? item.detail : record.scanLastError || item.detail;
+        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={detail} />;
       },
     },
     {
@@ -805,7 +806,7 @@ const DataExplorationTasksPage: React.FC = () => {
       width: 140,
       render: (_, record) => {
         const item = sampleStatus(record);
-        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.sampleLastError} />;
+        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.sampleLastError || item.detail} />;
       },
     },
     {
