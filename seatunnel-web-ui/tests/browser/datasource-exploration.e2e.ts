@@ -79,8 +79,12 @@ test('维护抽屉中新建的单位立即出现在已打开的数据源表单',
   await expect(sourceForm.getByTitle('刚新增的单位', { exact: true })).toBeVisible();
 });
 
-test('探查任务默认筛选关系型数据库，切换类型后使用相同状态文案', async ({ page }) => {
-  const { requests } = await fixtures(page);
+test('探查任务默认筛选关系型数据库，只展示已确认的执行状态', async ({ page }) => {
+  const { requests } = await fixtures(page, [{
+    id: '14', name: '运行状态样例', dbType: 'MYSQL',
+    metadataSyncStatus: 'READY', scanStatus: 'FAILED', profilerSupported: true, profileStatus: 'RUNNING',
+    sampleDataSupported: true, sampleAgentSupported: true, sampleStatus: 'UNKNOWN',
+  }]);
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(size);
     await page.goto('/data-exploration/tasks?from=legacy');
@@ -92,9 +96,14 @@ test('探查任务默认筛选关系型数据库，切换类型后使用相同�
     await expect(relationalRow.getByText('PostgreSQL', { exact: true })).toBeVisible();
     await expect(messageRow).toHaveCount(0);
     await expect(relationalRow.locator('.st-status-chip')).toHaveText(['已就绪', '已完成', '已就绪']);
+    const activeRow = page.getByRole('row', { name: /运行状态样例/ });
+    await expect(activeRow.locator('.st-status-chip')).toHaveText(['失败', '运行中']);
+    await expect(activeRow.getByRole('cell').nth(5)).toBeEmpty();
     await filters.getByTitle('关系型数据库', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('全部类型', { exact: true }).click();
-    await expect(messageRow.locator('.st-status-chip')).toHaveText(['已就绪', '不支持', '随扫描']);
+    await expect(messageRow.locator('.st-status-chip')).toHaveText(['已就绪']);
+    await expect(messageRow.getByRole('cell').nth(4)).toBeEmpty();
+    await expect(messageRow.getByRole('cell').nth(5)).toBeEmpty();
     await filters.getByTitle('全部类型', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('关系型数据库', { exact: true }).click();
     await expect(messageRow).toHaveCount(0);

@@ -66,7 +66,7 @@ import {
   getExplorationTaskCategory,
 } from '../shared';
 import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
-import { explorationMetadataStatus, profilerStatus, sampleStatus } from '@/utils/explorationStatus';
+import { taskMetadataStatus, profilerStatus, sampleStatus } from '@/utils/explorationStatus';
 import AssetExplorationSettingsModal from '../components/AssetExplorationSettingsModal';
 import MetadataExportModal, { METADATA_EXPORT_LABELS, type MetadataExportFormat } from '../components/MetadataExportModal';
 import RunRecordLogModal from '../components/RunRecordLogModal';
@@ -391,9 +391,9 @@ const DataExplorationTasksPage: React.FC = () => {
 
           if (status.status === 'UNKNOWN') {
             setExplorationFeedback({
-              type: 'error',
-              message: `${trackingExploration.name} 指标统计状态未知`,
-              description: explorationErrorText(status),
+              type: 'info',
+              message: `${trackingExploration.name} 指标统计已提交`,
+              description: '暂未获取执行结果，请稍后刷新或查看运行记录。',
             });
             setTrackingExploration(undefined);
             void load();
@@ -784,9 +784,12 @@ const DataExplorationTasksPage: React.FC = () => {
       key: 'metadataSyncStatus',
       width: 140,
       render: (_, record) => {
-        const item = explorationMetadataStatus(record);
-        const detail = record.metadataSyncStatus === 'ERROR' ? item.detail : record.scanLastError || item.detail;
-        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={detail} />;
+        const item = taskMetadataStatus(record);
+        if (!item) return null;
+        const detail = item.color === 'error'
+          ? (record.metadataSyncStatus === 'ERROR' ? item.detail : record.scanLastError || item.detail)
+          : undefined;
+        return <StatusChip tone={item.color} label={item.label} detail={detail} />;
       },
     },
     {
@@ -796,7 +799,7 @@ const DataExplorationTasksPage: React.FC = () => {
       width: 140,
       render: (_, record) => {
         const item = profilerStatus(record);
-        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.profileLastError} />;
+        return item ? <StatusChip tone={item.color} label={item.label} detail={item.color === 'error' ? record.profileLastError : undefined} /> : null;
       },
     },
     {
@@ -806,7 +809,7 @@ const DataExplorationTasksPage: React.FC = () => {
       width: 140,
       render: (_, record) => {
         const item = sampleStatus(record);
-        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.sampleLastError || item.detail} />;
+        return item ? <StatusChip tone={item.color} label={item.label} detail={item.color === 'error' ? record.sampleLastError : undefined} /> : null;
       },
     },
     {

@@ -1,4 +1,4 @@
-import { explorationMetadataStatus, profilerStatus, sampleStatus } from '../explorationStatus';
+import { explorationMetadataStatus, profilerStatus, sampleStatus, taskMetadataStatus } from '../explorationStatus';
 
 describe('exploration task status', () => {
   it.each([
@@ -22,28 +22,41 @@ describe('exploration task status', () => {
   });
 
   it.each([
+    ['READY', 'SUCCESS', { label: '已就绪', color: 'success' }],
+    ['READY', 'QUEUED', { label: '运行中', color: 'processing' }],
+    ['READY', 'RUNNING', { label: '运行中', color: 'processing' }],
+    ['SYNCING', 'SUCCESS', { label: '运行中', color: 'processing' }],
+    ['READY', 'FAILED', { label: '失败', color: 'error', detail: '元数据扫描失败' }],
+    ['ERROR', 'SUCCESS', { label: '失败', color: 'error', detail: '元数据同步失败' }],
+    ['READY', 'UNKNOWN', undefined],
+    ['READY', 'NEVER', undefined],
+    ['DELETING', 'RUNNING', undefined],
+    ['UNSUPPORTED', undefined, undefined],
+    [undefined, undefined, undefined],
+  ])('projects metadata %s and scan %s into the task list', (metadataSyncStatus, scanStatus, expected) => {
+    expect(taskMetadataStatus({ metadataSyncStatus, scanStatus })).toEqual(expected);
+  });
+
+  it.each([
     ['SUCCESS', '已完成', '已就绪', 'success'],
-    ['QUEUED', '进行中', '进行中', 'processing'],
-    ['RUNNING', '进行中', '进行中', 'processing'],
-    ['FAILED', '异常', '异常', 'error'],
-    ['UNKNOWN', '未知', '未知', 'warning'],
-    ['NEVER', '未开始', '未开始', 'default'],
+    ['QUEUED', '运行中', '运行中', 'processing'],
+    ['RUNNING', '运行中', '运行中', 'processing'],
+    ['FAILED', '失败', '失败', 'error'],
   ])('maps agent state %s independently for profiling and sampling', (status, profileLabel, sampleLabel, color) => {
     expect(profilerStatus({ profilerSupported: true, profileStatus: status })).toEqual({ label: profileLabel, color });
     expect(sampleStatus({ sampleDataSupported: true, sampleAgentSupported: true, sampleStatus: status }))
       .toEqual({ label: sampleLabel, color });
   });
 
-  it('keeps sync and scan failure explanations distinct under the same label', () => {
-    expect(explorationMetadataStatus({ metadataSyncStatus: 'ERROR' }).detail).toBe('元数据同步失败');
-    expect(explorationMetadataStatus({ metadataSyncStatus: 'READY', scanStatus: 'FAILED' }).detail).toBe('元数据扫描失败');
+  it.each(['UNKNOWN', 'NEVER', undefined])('leaves unconfirmed agent state %s blank', (status) => {
+    expect(profilerStatus({ profilerSupported: true, profileStatus: status })).toBeUndefined();
+    expect(sampleStatus({ sampleDataSupported: true, sampleAgentSupported: true, sampleStatus: status })).toBeUndefined();
   });
 
-  it('distinguishes an unsupported capability from sampling within the scan', () => {
-    const unsupported = { label: '不支持', color: 'default' };
-    expect(profilerStatus({ profilerSupported: false, profileStatus: 'SUCCESS' })).toEqual(unsupported);
-    expect(sampleStatus({ sampleDataSupported: false, sampleStatus: 'SUCCESS' })).toEqual(unsupported);
+  it('does not report statuses for tasks that are not supported', () => {
+    expect(profilerStatus({ profilerSupported: false, profileStatus: 'SUCCESS' })).toBeUndefined();
+    expect(sampleStatus({ sampleDataSupported: false, sampleStatus: 'SUCCESS' })).toBeUndefined();
     expect(sampleStatus({ sampleDataSupported: true, sampleAgentSupported: false, sampleStatus: 'NEVER' }))
-      .toEqual({ label: '随扫描', color: 'default', detail: '样例随元数据扫描采集' });
+      .toBeUndefined();
   });
 });
