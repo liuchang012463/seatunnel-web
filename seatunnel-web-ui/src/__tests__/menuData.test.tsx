@@ -5,7 +5,7 @@ import { resolveDocumentTitle } from '../utils/documentTitle';
 
 const placeholderPaths = [
   '/reporting/forms', '/reporting/reports', '/sync/cloud-edge-tasks',
-  '/sync/edge-access-tasks', '/sync/links', '/operations/protocol', '/operations/diagnostics',
+  '/sync/edge-access-tasks', '/sync/links', '/operations/diagnostics',
 ];
 
 describe('application navigation menu', () => {
@@ -30,6 +30,8 @@ describe('application navigation menu', () => {
         ['探查引擎管理', '/operations/metadata-engine'],
         ['数据湖集群管理', '/lake/warehouse'],
         ['告警管理', '/alarm'],
+        ['协议管理', '/operations/protocol'],
+        ['安全加密', '/operations/security'],
       ]],
       ['入湖管理', [
         ['物理入湖管理', '/lake/resources'],
@@ -74,7 +76,7 @@ describe('application navigation menu', () => {
 
   it('excludes placeholder routes and preserves titles for old links and iframe paths', () => {
     const paths = routes.map(({ path }) => path);
-    for (const path of [...placeholderPaths, '/operations/security', '/system/roadmap']) {
+    for (const path of [...placeholderPaths, '/system/roadmap']) {
       expect(paths).not.toContain(path);
       expect(paths).not.toContain(`/iframe${path}`);
     }
@@ -97,8 +99,8 @@ describe('application navigation menu', () => {
           .map((item) => item.name)).toEqual(['系统管理']);
         expect(enabledRoutes).toEqual(expect.arrayContaining([
           expect.objectContaining({ path: '/system/roadmap', component: './system/roadmap' }),
-          expect.objectContaining({ path: '/operations/security', redirect: '/system/roadmap#security' }),
-          expect.objectContaining({ path: '/iframe/operations/security', redirect: '/iframe/system/roadmap#security' }),
+          expect.objectContaining({ path: '/operations/security', component: './operations/security' }),
+          expect.objectContaining({ path: '/iframe/operations/security', component: './operations/security' }),
         ]));
         expect(enabledRoutes.some((route) => placeholderPaths.includes(route.path))).toBe(false);
       });

@@ -28,6 +28,8 @@ const businessRoutes = [
   ['/data-exploration/results', './data-exploration/results'],
   ['/client', './client'],
   ['/operations/metadata-engine', './operations/metadata-engine'],
+  ['/operations/protocol', './operations/protocol'],
+  ['/operations/security', './operations/security'],
   ['/operations/unified-users', './operations/unified-users'],
   [ONLINE_INGESTION_PATH, './batch-link-up'],
   ['/sync/batch-link-up', './batch-link-up'],
@@ -109,10 +111,8 @@ const framedRoutes = [
     parentKeys: ['/lake/file-resources'],
     hideInMenu: true,
   },
-  // 安全规划旧占位页不再独立存在，规划模式下只跳到集中规划卡片。
   ...(SHOW_PLANNED_FEATURES ? [
     { path: '/system/roadmap', component: './system/roadmap', hideInMenu: true },
-    { path: '/operations/security', redirect: '/system/roadmap#security', hideInMenu: true },
   ] : []),
 ];
 
