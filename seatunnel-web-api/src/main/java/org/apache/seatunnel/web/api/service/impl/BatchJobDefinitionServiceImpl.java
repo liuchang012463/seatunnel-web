@@ -3,6 +3,10 @@ package org.apache.seatunnel.web.api.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.seatunnel.web.api.governance.JobGovernanceService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.seatunnel.web.common.enums.JobMode;
+import org.apache.seatunnel.web.common.enums.TaskType;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.web.api.service.BatchJobDefinitionService;
 import org.apache.seatunnel.web.api.service.DataSourceUsageValidator;
@@ -118,6 +122,9 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
     @Resource
     private LakeExactSingleProjectionApplicationService lakeProjectionApplicationService;
 
+    @Autowired(required = false)
+    private JobGovernanceService jobGovernanceService;
+
     /**
      * Save or update batch job definition.
      */
@@ -165,6 +172,12 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
             cdcServerIdAllocationService.prepare(command, entity.getId());
 
             String definitionContent = handler.serializeDefinition(command);
+
+            if (jobGovernanceService != null) {
+                jobGovernanceService.save(JobMode.BATCH, entity.getTaskType(), entity.getId(),
+                        command.getMode().name(), definitionContent,
+                        entity.getSourceType(), entity.getSinkType(), command.getEnv());
+            }
 
             JobDefinitionContentEntity contentEntity = JobDefinitionContentEntity.builder()
                     .jobDefinitionId(entity.getId())
@@ -281,7 +294,15 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
 
     @Override
     public BatchJobDefinitionVO selectById(Long id) {
-        return definitionQueryService.selectById(id);
+        var detail = definitionQueryService.selectById(id);
+        if (jobGovernanceService != null && detail != null
+                && detail.getTaskType() == TaskType.BATCH) {
+            var content = jobDefinitionContentDao.queryLatestByJobDefinitionId(id);
+            if (content != null) {
+                detail.setGovernance(jobGovernanceService.summary(content.getEnvConfig()));
+            }
+        }
+        return detail;
     }
 
     @Override
@@ -332,6 +353,12 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
             }
             jobDefinitionContentDao.deleteByJobDefinitionId(jobDefinitionId);
             boolean deleted = jobDefinitionDao.deleteById(jobDefinitionId);
+            if (deleted && jobGovernanceService != null
+                    && TaskTypeResolver.resolve(definition.getTaskType(), definition.getMode(),
+                            definition.getJobType(), definition.getSourceType())
+                    == TaskType.BATCH) {
+                jobGovernanceService.delete(JobMode.BATCH, jobDefinitionId);
+            }
             if (isLegacyWebUploadDefinition(definition)) {
                 fileUploadService.deleteByJobDefinitionId(jobDefinitionId);
             }

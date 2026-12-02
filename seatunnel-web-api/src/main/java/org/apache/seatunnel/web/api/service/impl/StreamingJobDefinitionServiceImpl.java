@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.seatunnel.web.api.governance.JobGovernanceService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.web.api.service.StreamingJobDefinitionService;
@@ -104,6 +106,9 @@ public class StreamingJobDefinitionServiceImpl extends BaseServiceImpl implement
     @Resource
     private LakeExactSingleProjectionApplicationService lakeProjectionApplicationService;
 
+    @Autowired(required = false)
+    private JobGovernanceService jobGovernanceService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public JobDefinitionSaveResultVO saveOrUpdate(StreamingScriptJobSaveCommand command) {
@@ -140,6 +145,12 @@ public class StreamingJobDefinitionServiceImpl extends BaseServiceImpl implement
             StreamingJobDefinitionEntity entity = saveDefinition(command, context);
 
             cdcServerIdAllocationService.prepare(command, entity.getId());
+
+            if (jobGovernanceService != null) {
+                jobGovernanceService.save(org.apache.seatunnel.web.common.enums.JobMode.STREAMING,
+                        entity.getTaskType(), entity.getId(), command.getMode().name(), context.getDefinitionContent(),
+                        entity.getSourceType(), entity.getSinkType(), command.getEnv());
+            }
 
             saveDefinitionContent(command, context, entity);
 
@@ -207,7 +218,14 @@ public class StreamingJobDefinitionServiceImpl extends BaseServiceImpl implement
     @Override
     public StreamingJobDefinitionVO selectById(Long id) {
         validateId(id);
-        return definitionQueryService.selectById(id);
+        var detail = definitionQueryService.selectById(id);
+        if (jobGovernanceService != null && detail != null) {
+            var content = streamingJobDefinitionContentDao.queryLatestByJobDefinitionId(id);
+            if (content != null) {
+                detail.setGovernance(jobGovernanceService.summary(content.getEnvConfig()));
+            }
+        }
+        return detail;
     }
 
     @Override
@@ -289,6 +307,9 @@ public class StreamingJobDefinitionServiceImpl extends BaseServiceImpl implement
             boolean deleted = streamingJobDefinitionDao.deleteById(jobDefinitionId);
             if (!deleted) {
                 throw new ServiceException(Status.DELETE_BATCH_JOB_DEFINITION_ERROR);
+            }
+            if (jobGovernanceService != null) {
+                jobGovernanceService.delete(org.apache.seatunnel.web.common.enums.JobMode.STREAMING, jobDefinitionId);
             }
 
             return true;
