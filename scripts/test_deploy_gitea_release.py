@@ -15,6 +15,19 @@ spec.loader.exec_module(deploy)
 
 
 class DeploymentTest(unittest.TestCase):
+    def test_unpack_valid_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "ok.tar.gz"
+            required = ("libs/seatunnel-web-api.jar", "web/index.html", "conf/nginx/default.conf")
+            with tarfile.open(archive, "w:gz") as tar:
+                for name in required:
+                    member = tarfile.TarInfo("seatunnel-web-1.0.0/" + name)
+                    member.size = 1
+                    tar.addfile(member, io.BytesIO(b"x"))
+            candidate = deploy.unpack(archive, root / "staging")
+            self.assertTrue(all((candidate / name).is_file() for name in required))
+
     def test_unpack_rejects_path_traversal_and_env(self):
         for name in ("../outside", "seatunnel-web-1.0.0/.env"):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:

@@ -48,7 +48,8 @@ def latest_release():
 def release_for_run(run_id):
     run_path = f"/actions/runs/{run_id}"
     run = api(run_path)
-    tag = run["path"].removeprefix("gitea-release.yml@refs/tags/")
+    prefix = "gitea-release.yml@refs/tags/"
+    tag = run["path"][len(prefix):] if run["path"].startswith(prefix) else ""
     if not tag.startswith("release_") or run["event"] != "push":
         raise DeploymentError("不是 Gitea 发布标签触发的 Release 工作流")
     # The overall run is still in progress while the deployment job is running.
@@ -82,9 +83,11 @@ def download_release(release, directory):
     archive = directory / package
     with gitea(download + quote(package, safe=""), "application/octet-stream") as response, archive.open("wb") as out:
         shutil.copyfileobj(response, out)
+    digest = hashlib.sha256()
     with archive.open("rb") as package_file:
-        actual = hashlib.file_digest(package_file, "sha256").hexdigest()
-    if archive.stat().st_size != assets[package] or actual.encode() != checksum[1]:
+        for block in iter(lambda: package_file.read(1024 * 1024), b""):
+            digest.update(block)
+    if archive.stat().st_size != assets[package] or digest.hexdigest().encode() != checksum[1]:
         raise DeploymentError("发行包大小或 SHA-256 不匹配")
     return archive
 
@@ -101,9 +104,12 @@ def unpack(archive, staging):
             ):
                 raise DeploymentError("发行包包含不可部署的路径")
             roots.add(path.parts[0])
+            member.mode &= 0o755
         if len(roots) != 1 or not next(iter(roots)).startswith("seatunnel-web-"):
             raise DeploymentError("发行包缺少唯一的 Seatunnel Web 根目录")
-        tar.extractall(staging, members=members, filter="data")
+        # The test host's system Python predates tarfile's extraction filters.
+        # Only validated regular files and directories are extracted to private staging.
+        tar.extractall(staging, members=members)
     candidate = staging / next(iter(roots))
     for required in ("libs/seatunnel-web-api.jar", "web/index.html", "conf/nginx/default.conf"):
         if not (candidate / required).is_file():

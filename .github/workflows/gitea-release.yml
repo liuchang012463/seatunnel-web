@@ -52,6 +52,12 @@ jobs:
     timeout-minutes: 15
     permissions: {}
     steps:
+      - name: 安装 SSH 客户端
+        run: |
+          if ! command -v ssh >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends openssh-client
+          fi
       - name: 通知测试机更新已发布的发行包
         env:
           DEPLOY_KEY: ${{ secrets.SEATUNNEL_TEST_DEPLOY_KEY }}
@@ -66,6 +72,6 @@ jobs:
           trap 'rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir "$ssh_dir"' EXIT
           printf '%s\n' "$DEPLOY_KEY" > "$ssh_dir/key"
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
+          ssh -nT -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$ssh_dir/known_hosts" -o IdentitiesOnly=yes \
             -i "$ssh_dir/key" haruka@192.168.100.95 "deploy-release $GITHUB_RUN_ID"
