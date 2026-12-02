@@ -1,18 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const sources = [
-  { id: '11', name: '关系型样例', dbType: 'POSTGRE_SQL', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS', profilerSupported: true, sampleDataSupported: true },
-  { id: '12', name: '消息样例', dbType: 'KAFKA', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS' },
+  { id: '11', name: '关系型样例', dbType: 'POSTGRE_SQL', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS', profilerSupported: true, profileStatus: 'SUCCESS', sampleDataSupported: true, sampleAgentSupported: true, sampleStatus: 'SUCCESS' },
+  { id: '12', name: '消息样例', dbType: 'KAFKA', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS', sampleDataSupported: true, sampleAgentSupported: false },
   { id: '13', name: '目标库样例', dbType: 'ZEONEDB', metadataSyncStatus: 'READY', scanStatus: 'SUCCESS' },
 ];
 
-async function fixtures(page: Page) {
+async function fixtures(page: Page, extraSources: (typeof sources)[number][] = []) {
   let pageRequests = 0;
   let summaryRequests = 0;
   await page.route('**/api/v1/data-source/page', (route) => {
     pageRequests += 1;
     const { dbTypes, pageNo, pageSize } = route.request().postDataJSON();
-    const bizData = sources.filter((source) => !dbTypes || dbTypes.includes(source.dbType));
+    const bizData = [...sources, ...extraSources].filter((source) => !dbTypes || dbTypes.includes(source.dbType));
     return route.fulfill({ json: { code: 0, data: { bizData, pagination: { pageNo, pageSize, total: bizData.length } } } });
   });
   await page.route('**/api/v1/data-source/all', (route) => route.fulfill({ json: { code: 0, data: sources } }));
@@ -79,15 +79,29 @@ test('维护抽屉中新建的单位立即出现在已打开的数据源表单',
   await expect(sourceForm.getByTitle('刚新增的单位', { exact: true })).toBeVisible();
 });
 
-test('探查旧地址跳转、总览同步刷新、紧凑操作和结果统计按分类联动', async ({ page }) => {
+test('探查任务默认筛选关系型数据库，切换类型后使用相同状态文案', async ({ page }) => {
   const { requests } = await fixtures(page);
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(size);
     await page.goto('/data-exploration/tasks?from=legacy');
     await expect(page).toHaveURL(/\/data-exploration\/overview\?from=legacy$/);
-    await expect(page.getByText('全部类型', { exact: true })).toBeVisible();
-    await expect(page.getByText('消息样例', { exact: true })).toBeVisible();
-    await expect(page.getByText('PostgreSQL', { exact: true })).toBeVisible();
+    const filters = page.locator('.exploration-overview-filters');
+    const relationalRow = page.getByRole('row', { name: /关系型样例/ });
+    const messageRow = page.getByRole('row', { name: /消息样例/ });
+    await expect(filters.getByTitle('关系型数据库', { exact: true })).toBeVisible();
+    await expect(relationalRow.getByText('PostgreSQL', { exact: true })).toBeVisible();
+    await expect(messageRow).toHaveCount(0);
+    for (const label of ['元数据已就绪', '统计已完成', '样例已就绪']) {
+      await expect(relationalRow.getByText(label, { exact: true })).toBeVisible();
+    }
+    await filters.getByTitle('关系型数据库', { exact: true }).click();
+    await page.locator('.ant-select-dropdown:visible').getByText('全部类型', { exact: true }).click();
+    for (const label of ['元数据已就绪', '不支持', '随扫描采集']) {
+      await expect(messageRow.getByText(label, { exact: true })).toBeVisible();
+    }
+    await filters.getByTitle('全部类型', { exact: true }).click();
+    await page.locator('.ant-select-dropdown:visible').getByText('关系型数据库', { exact: true }).click();
+    await expect(messageRow).toHaveCount(0);
     const metrics = page.locator('.overview-assets-panel');
     await expect(metrics.getByText('源数据规模', { exact: true })).toBeVisible();
     await expect(metrics.getByText('23', { exact: true })).toBeVisible();
@@ -112,6 +126,9 @@ test('探查旧地址跳转、总览同步刷新、紧凑操作和结果统计�
     await expect(stats.getByText('3', { exact: true })).toBeVisible();
     await expect(stats.getByText('30', { exact: true })).toBeVisible();
   }
+  await page.goto('/data-exploration/overview?keyword=消息样例&category=MESSAGE_QUEUE');
+  await expect(page.getByRole('row', { name: /消息样例/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /关系型样例/ })).toHaveCount(0);
   await page.goto('/iframe/resources/data-discovery?from=legacy');
   await expect(page).toHaveURL(/\/iframe\/data-exploration\/overview\?from=legacy$/);
   await expect(page.getByRole('navigation', { name: '主导航' })).toHaveCount(0);
@@ -164,17 +181,10 @@ test('单击表名打开详情，表关系并列，补全可转入后台且继�
 
 for (const format of ['MARKDOWN', 'XLSX'] as const) {
   test(`从探查任务更多菜单导出 ${format}、查看进度并下载`, async ({ page }) => {
-    await fixtures(page);
     const markdown = format === 'MARKDOWN';
-    if (markdown) {
-      // Keep the shared fixtures stable for the other workspace regression tests.
-      await page.route('**/api/v1/data-source/page', (route) => route.fulfill({ json: {
-        code: 0,
-        data: { bizData: [...sources, {
-          id: '14', name: '等待扫描样例', dbType: 'MYSQL', metadataSyncStatus: 'READY', scanStatus: 'NEVER',
-        }], pagination: { pageNo: 1, pageSize: 10, total: 4 } },
-      } }));
-    }
+    await fixtures(page, markdown ? [{
+      id: '14', name: '等待扫描样例', dbType: 'MYSQL', metadataSyncStatus: 'READY', scanStatus: 'NEVER',
+    }] : []);
     const label = markdown ? '导出 Markdown' : '导出 XLSX 清查';
     const downloadLabel = markdown ? '下载 ZIP' : '下载 XLSX';
     const fileSuffix = markdown ? 'zip' : 'xlsx';
@@ -203,6 +213,8 @@ for (const format of ['MARKDOWN', 'XLSX'] as const) {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/data-exploration/overview');
+    await page.locator('.exploration-overview-filters').getByTitle('关系型数据库', { exact: true }).click();
+    await page.locator('.ant-select-dropdown:visible').getByText('全部类型', { exact: true }).click();
     const menu = page.getByRole('button', { name: '更多探查操作 关系型样例' });
     await page.getByRole('button', { name: '更多探查操作 消息样例' }).click();
     await expect(page.getByRole('menuitem', { name: /导出/ })).toHaveCount(0);

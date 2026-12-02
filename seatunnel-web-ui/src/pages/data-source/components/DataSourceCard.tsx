@@ -8,7 +8,8 @@ import CatalogText from './CatalogText';
 import DataSourceLifecycleStatusTag from './DataSourceLifecycleStatus';
 import DataSourceStatus from './DataSourceStatus';
 import { explorationActionLabel, profileStatusConfig } from './profileStatus';
-import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { explorationMetadataStatus } from '@/utils/explorationStatus';
 
 interface DataSourceCardProps {
   record: DataSourceRecord;
@@ -33,7 +34,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
   const nextStatus = currentStatus === 'DISABLED' ? 'ENABLED' : 'DISABLED';
   const statusActionLabel = currentStatus === 'DISABLED' ? '启用' : '停用';
   const assetStatus = isAssetExplorationDbType(record.dbType)
-    ? assetExplorationStatus(record) : undefined;
+    ? explorationMetadataStatus(record) : undefined;
   const profileStatus = profileStatusConfig(record.profileStatus);
 
   return (

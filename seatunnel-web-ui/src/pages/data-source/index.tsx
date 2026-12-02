@@ -62,7 +62,8 @@ import { explorationActionLabel } from './components/profileStatus';
 import DataSourceLifecycleStatusTag from './components/DataSourceLifecycleStatus';
 import DataSourceStatus from './components/DataSourceStatus';
 import { profileStatusConfig } from './components/profileStatus';
-import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { explorationMetadataStatus } from '@/utils/explorationStatus';
 import { withTimeout } from '@/utils/withTimeout';
 import { stripLayoutPrefix, withLayoutPrefix } from '@/utils/iframeLayout';
 
@@ -516,7 +517,10 @@ const DataSourcePage: React.FC = () => {
       return;
     }
     if (explorationActionLabel(record) !== '查看探查结果') {
-      const params = new URLSearchParams({ keyword: record.name || '' });
+      const params = new URLSearchParams({
+        keyword: record.name || '',
+        category: getDataSourceCategory(record.dbType).key,
+      });
       history.push(withLayoutPrefix(`/data-exploration/overview?${params}`, location.pathname));
       return;
     }
@@ -647,7 +651,7 @@ const DataSourcePage: React.FC = () => {
       width: 140,
       render: (_value, record) => {
         if (isAssetExplorationDbType(record.dbType)) {
-          const status = assetExplorationStatus(record);
+          const status = explorationMetadataStatus(record);
           const tone = status.color === 'default' ? 'neutral' : status.color;
           return <StatusChip tone={tone} label={status.label} detail="元数据同步状态" />;
         }

@@ -29,7 +29,8 @@ import { getDataSourceCategory } from '@/pages/data-source/dataSourceRegistry';
 import { formatDataSize } from '@/pages/data-source/metricFormat';
 import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { explorationStatus, normalizeDataSourceList, withoutSystemManagedSources } from '../shared';
-import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { explorationMetadataStatus } from '@/utils/explorationStatus';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import '../index.less';
 import './results.less';
@@ -561,7 +562,7 @@ const DataExplorationResultsPage: React.FC = () => {
               visibleSources.map((source) => {
                 const owner = sourceOwner(source);
                 const status = isAssetExplorationDbType(source.dbType)
-                  ? assetExplorationStatus(source)
+                  ? explorationMetadataStatus(source)
                   : explorationStatus(source.profileStatus);
                 const sourceId = String(source.id || source.name || '');
                 return (

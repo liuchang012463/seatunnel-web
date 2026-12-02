@@ -24,10 +24,10 @@ import {
   Spin,
   Statistic,
   Table,
-  Tag,
   message,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
+import StatusChip from '@/components/StatusChip';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DATA_SOURCE_STATUS_OPTIONS } from '@/pages/data-source/constants';
 import {
@@ -64,11 +64,9 @@ import {
   type ExplorationTaskCategoryKey,
   displayOwner,
   getExplorationTaskCategory,
-  metadataStatus,
-  profilerStatus,
-  sampleStatus,
 } from '../shared';
-import { assetExplorationStatus, isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { isAssetExplorationDbType } from '@/utils/assetExplorationStatus';
+import { explorationMetadataStatus, profilerStatus, sampleStatus } from '@/utils/explorationStatus';
 import AssetExplorationSettingsModal from '../components/AssetExplorationSettingsModal';
 import MetadataExportModal, { METADATA_EXPORT_LABELS, type MetadataExportFormat } from '../components/MetadataExportModal';
 import RunRecordLogModal from '../components/RunRecordLogModal';
@@ -205,7 +203,9 @@ const DataExplorationTasksPage: React.FC = () => {
   const [scanningIds, setScanningIds] = useState<Record<string, number>>({});
   const scanningIdsRef = useRef<Record<string, number>>({});
   const exploreRequestRef = useRef(0);
-  const [category, setCategory] = useState<ExplorationTaskCategoryKey>(DEFAULT_EXPLORATION_TASK_CATEGORY);
+  const [category, setCategory] = useState<ExplorationTaskCategoryKey>(
+    () => getExplorationTaskCategory(new URLSearchParams(location.search).get('category')).key,
+  );
   const selectedCategory = getExplorationTaskCategory(category);
 
   const openExport = (record: DataSourceRecord, format: MetadataExportFormat) => {
@@ -298,6 +298,7 @@ const DataExplorationTasksPage: React.FC = () => {
       setRecords([]);
       setPagination((current) => ({ ...current, total: 0 }));
       setListError(errorMessage(error, '探查任务列表暂不可用，请稍后重试'));
+      console.warn('[data-exploration] 探查任务列表读取失败', { category, pageNo: params.pageNo, errorName: error?.name });
     } finally {
       if (sequence === listRequest.current) setLoading(false);
     }
@@ -781,44 +782,30 @@ const DataExplorationTasksPage: React.FC = () => {
       title: '元数据状态',
       dataIndex: 'metadataSyncStatus',
       key: 'metadataSyncStatus',
-      width: 110,
-      render: (value: string, record) => {
-        const item = isAssetExplorationDbType(record.dbType)
-          ? assetExplorationStatus(record)
-          : metadataStatus(value, record.scanStatus);
-        return (
-          <Tag color={item.color} title={record.scanLastError || undefined}>
-            {item.label}
-          </Tag>
-        );
+      width: 140,
+      render: (_, record) => {
+        const item = explorationMetadataStatus(record);
+        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.scanLastError} />;
       },
     },
     {
       title: '指标统计',
       dataIndex: 'profileStatus',
       key: 'profileStatus',
-      width: 100,
-      render: (_value: string, record) => {
+      width: 140,
+      render: (_, record) => {
         const item = profilerStatus(record);
-        return (
-          <Tag color={item.color} title={record.profileLastError || undefined}>
-            {item.label}
-          </Tag>
-        );
+        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.profileLastError} />;
       },
     },
     {
       title: '样例状态',
       dataIndex: 'sampleStatus',
       key: 'sampleStatus',
-      width: 110,
-      render: (_value: string, record) => {
+      width: 140,
+      render: (_, record) => {
         const item = sampleStatus(record);
-        return (
-          <Tag color={item.color} title={record.sampleLastError || undefined}>
-            {item.label}
-          </Tag>
-        );
+        return <StatusChip tone={item.color === 'default' ? 'neutral' : item.color} label={item.label} detail={record.sampleLastError} />;
       },
     },
     {
@@ -833,7 +820,7 @@ const DataExplorationTasksPage: React.FC = () => {
     {
       title: '操作',
       key: 'actions',
-      width: 156,
+      width: 180,
       fixed: 'right',
       render: (_, record) => {
         const scanAction = scanActionState(record);
@@ -850,7 +837,11 @@ const DataExplorationTasksPage: React.FC = () => {
               onClick={() => {
                 const query = new URLSearchParams({ dataSourceId: String(record.id) });
                 if (record.dbType) query.set('dbType', record.dbType);
-                query.set('returnTo', `/data-exploration/overview${location.search}`);
+                const back = new URLSearchParams(location.search);
+                if (category === DEFAULT_EXPLORATION_TASK_CATEGORY) back.delete('category');
+                else back.set('category', category);
+                const backQuery = back.toString();
+                query.set('returnTo', `/data-exploration/overview${backQuery ? `?${backQuery}` : ''}`);
                 history.push(withLayoutPrefix(`/data-exploration/results?${query.toString()}`, location.pathname));
               }}
             >
@@ -906,7 +897,7 @@ const DataExplorationTasksPage: React.FC = () => {
         );
       },
     },
-  ], [load, location.pathname, location.search, scanningIds, trackingSamples]);
+  ], [category, load, location.pathname, location.search, scanningIds, trackingSamples]);
 
   const tableCoveragePercent = summary && summary.tableCount > 0
     ? Math.min(100, (summary.profiledTableCount / summary.tableCount) * 100)
@@ -927,6 +918,7 @@ const DataExplorationTasksPage: React.FC = () => {
             }}
           />
           <Select
+            aria-label="数据源类型"
             value={category}
             options={EXPLORATION_TASK_CATEGORIES.map((item) => ({
               label: item.label,
@@ -1064,7 +1056,7 @@ const DataExplorationTasksPage: React.FC = () => {
             columns={columns}
             dataSource={records}
             pagination={false}
-            scroll={{ x: 1030 }}
+            scroll={{ x: 1060 }}
             tableLayout="fixed"
             locale={{ emptyText: listError ? '请重试加载列表' : '暂无符合条件的数据源' }}
           />

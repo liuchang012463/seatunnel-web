@@ -5,9 +5,9 @@
 
 ## 贡献与发布
 
-* 从最新 `develop` 建功能分支，按功能小步提交，使用中文 Conventional Commits。PR 默认提到 `develop`，写明改动和验证结果。在 Gitea 选择检查通过后合并，合入后默认删除远端功能分支。
-* 合入 `main` 还需至少 1 名非作者审批。禁止直接推送或强推 `main` 和 `develop`。
-* 仅发布维护者可创建或更新发布标签（如 `release_*`）或触发发布。
+* 新功能或批量修 Bug，先提 Issue，PR 关联。
+* 基于最新 `develop` 建分支 → 中文 Conventional Commits 小步提交 → PR（默认目标 `develop`，附改动和验证结果）→ Gitea 设为 CI 通过后合并，默认删远端功能分支。
+* 禁止直推或强推 `develop`、`main`。合入 `main` 至少需 1 名非作者审批。发布及发布标签（如 `release_*`）仅限发布维护者。
 
 ## 版本与范围
 
@@ -21,6 +21,7 @@
 
 ## 本地环境
 
+* Gitea API `http://192.168.100.91:13000/api/v1`，令牌 `~/.config/seatunnel-web/gitea.env`（单行，`600`，勿输出或提交）。
 * Agent 启停前后端统一使用 `scripts/dev-{up,down,restart,status}.sh`。
 * 后端从根目录 `.env` 读取测试库配置。
 * SeaTunnel、MySQL、OpenMetadata 等 Compose 环境位于192.168.100.95服务器(ssh haruka@192.168.100.95访问)的 `/mnt/lc`；未经明确授权，不得执行 Compose、部署或重启容器。

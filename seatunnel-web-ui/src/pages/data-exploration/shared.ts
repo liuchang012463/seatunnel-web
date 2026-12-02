@@ -13,62 +13,6 @@ export const explorationStatus = (status?: string) => {
 };
 
 /**
- * State of the sample-collection agent.
- *
- * A connector that cannot store samples at all has no agent. Connectors that sample
- * inside their metadata pipeline (Elasticsearch, FTP, SFTP) have no agent either; their
- * samples arrive with the scan. The rest own an auto-classification agent whose run
- * state is reported here.
- */
-export const sampleStatus = (record: {
-  sampleDataSupported?: boolean;
-  sampleAgentSupported?: boolean;
-  sampleStatus?: string;
-}) => {
-  if (!record.sampleDataSupported) return { label: '不支持', color: 'default' as const };
-  if (!record.sampleAgentSupported) return { label: '随扫描采集', color: 'default' as const };
-  if (record.sampleStatus === 'SUCCESS') return { label: '已就绪', color: 'success' as const };
-  if (record.sampleStatus === 'FAILED') return { label: '采集异常', color: 'error' as const };
-  if (record.sampleStatus === 'RUNNING' || record.sampleStatus === 'QUEUED') {
-    return { label: '采集中', color: 'processing' as const };
-  }
-  return { label: '未采集', color: 'default' as const };
-};
-
-/** State of the profiler agent; connectors without a profiler have no agent to report. */
-export const profilerStatus = (record: { profilerSupported?: boolean; profileStatus?: string }) => {
-  if (!record.profilerSupported) return { label: '不支持', color: 'default' as const };
-  if (record.profileStatus === 'SUCCESS') return { label: '已完成', color: 'success' as const };
-  if (record.profileStatus === 'FAILED') return { label: '异常', color: 'error' as const };
-  if (record.profileStatus === 'RUNNING' || record.profileStatus === 'QUEUED') {
-    return { label: '统计中', color: 'processing' as const };
-  }
-  return { label: '未统计', color: 'default' as const };
-};
-
-export const metadataStatus = (status?: string, scanStatus?: string) => {
-  if (status === 'ERROR') return { label: '同步异常', color: 'error' as const };
-  if (scanStatus === 'RUNNING') return { label: '扫描中', color: 'processing' as const };
-  if (scanStatus === 'QUEUED') return { label: '扫描排队中', color: 'processing' as const };
-  if (status === 'READY' && scanStatus === 'FAILED') {
-    return { label: '扫描异常', color: 'error' as const };
-  }
-  if (status === 'READY' && scanStatus === 'UNKNOWN') {
-    return { label: '扫描状态未知', color: 'warning' as const };
-  }
-  if (status === 'READY' && (!scanStatus || scanStatus === 'NEVER')) {
-    return { label: '等待首次扫描', color: 'processing' as const };
-  }
-  if (status === 'READY') return { label: '已就绪', color: 'success' as const };
-  if (status === 'SYNCING' || status === 'WAITING' || status === 'PENDING') {
-    return { label: '同步中', color: 'processing' as const };
-  }
-  if (status === 'UNSUPPORTED') return { label: '未接入', color: 'default' as const };
-  if (status === 'DELETING') return { label: '删除中', color: 'warning' as const };
-  return { label: '未初始化', color: 'default' as const };
-};
-
-/**
  * `/data-source/all` is a legacy endpoint whose payload is an array, while
  * some test doubles and older gateways wrap it in a pagination object. Keep
  * the page integrations tolerant of both shapes without adding a second API.
@@ -150,10 +94,10 @@ export const EXPLORATION_TASK_CATEGORIES: readonly ExplorationTaskCategory[] = [
   })),
 ];
 
-export const DEFAULT_EXPLORATION_TASK_CATEGORY: ExplorationTaskCategoryKey = 'ALL';
+export const DEFAULT_EXPLORATION_TASK_CATEGORY: ExplorationTaskCategoryKey = 'RELATIONAL';
 
 export function getExplorationTaskCategory(
-  key: ExplorationTaskCategoryKey = DEFAULT_EXPLORATION_TASK_CATEGORY,
+  key: string | null = DEFAULT_EXPLORATION_TASK_CATEGORY,
 ): ExplorationTaskCategory {
   return EXPLORATION_TASK_CATEGORIES.find((category) => category.key === key)
     ?? EXPLORATION_TASK_CATEGORIES.find((category) => category.key === DEFAULT_EXPLORATION_TASK_CATEGORY)!;

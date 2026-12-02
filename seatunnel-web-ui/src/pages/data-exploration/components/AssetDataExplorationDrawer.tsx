@@ -70,7 +70,7 @@ import {
   type AssetTabKey,
 } from './assetExploration';
 import AssetExplorationSettingsModal from './AssetExplorationSettingsModal';
-import { assetExplorationStatus } from '@/utils/assetExplorationStatus';
+import { explorationMetadataStatus } from '@/utils/explorationStatus';
 import './AssetDataExplorationDrawer.less';
 
 function AssetResultRow({
@@ -689,7 +689,7 @@ const AssetDataExplorationDrawer: React.FC<AssetDataExplorationDrawerProps> = ({
   const currentPageNo = page?.pageNo || pageNo;
   const total = page?.total || 0;
   const totalLabel = page?.truncated ? `${total}（前 5000 项内）` : String(total);
-  const metadataTag = assetExplorationStatus({
+  const metadataTag = explorationMetadataStatus({
     metadataSyncStatus: metadataStatus?.syncStatus,
     scanStatus: metadataStatus?.scan?.status,
   });
