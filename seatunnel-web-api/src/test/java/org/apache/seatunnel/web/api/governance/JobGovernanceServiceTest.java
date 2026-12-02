@@ -47,7 +47,8 @@ class JobGovernanceServiceTest {
                 {"nodes":[
                   {"id":"source","data":{"nodeType":"source","dbType":"KAFKA"}},
                   {"id":"mapping","data":{"nodeType":"transform","componentType":"FIELDMAPPER",
-                    "config":{"mappings":[{"sourceField":"unit_code","targetField":"dept_code","enabled":true}]}}},
+                    "config":{"mappings":[{"sourceField":"unit_code","targetField":"dept_code","targetType":null,
+                      "expression":null,"enabled":true}]}}},
                   {"id":"sink","data":{"nodeType":"sink","dbType":"ZEONEDB"}}
                 ],"edges":[{"source":"source","target":"mapping"},{"source":"mapping","target":"sink"}]}
                 """;

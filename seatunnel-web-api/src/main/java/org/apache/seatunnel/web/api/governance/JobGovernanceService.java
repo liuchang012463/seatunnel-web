@@ -147,7 +147,7 @@ public class JobGovernanceService {
                 if (mappings.size() == expected.size() && expected.stream().allMatch(mapping -> mappings.stream()
                         .anyMatch(row -> row.path("sourceField").asText().equals(mapping.sourceField())
                                 && row.path("targetField").asText().equals(mapping.targetField())
-                                && Objects.equals(trim(row.path("expression").asText()), mapping.expression())
+                                && Objects.equals(trim(row.path("expression").asText(null)), mapping.expression())
                                 && (mapping.targetType() == null
                                     || mapping.targetType().equalsIgnoreCase(row.path("targetType").asText()))))) {
                     return true;
