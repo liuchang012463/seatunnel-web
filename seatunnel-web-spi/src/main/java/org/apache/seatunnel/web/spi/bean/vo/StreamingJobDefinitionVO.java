@@ -5,6 +5,7 @@ import org.apache.seatunnel.web.common.enums.JobDefinitionMode;
 import org.apache.seatunnel.web.common.enums.JobMode;
 import org.apache.seatunnel.web.common.enums.ReleaseState;
 import org.apache.seatunnel.web.common.enums.TaskType;
+import org.apache.seatunnel.web.spi.bean.vo.governance.JobGovernanceSummaryVO;
 
 import java.util.Date;
 import java.util.List;
@@ -13,6 +14,8 @@ import java.util.List;
 public class StreamingJobDefinitionVO {
 
     private Long id;
+
+    private JobGovernanceSummaryVO governance;
 
     private Integer createUserId;
 

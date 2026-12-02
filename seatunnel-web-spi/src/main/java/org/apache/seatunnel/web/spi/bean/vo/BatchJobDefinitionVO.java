@@ -3,6 +3,7 @@ package org.apache.seatunnel.web.spi.bean.vo;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 import org.apache.seatunnel.web.common.enums.*;
+import org.apache.seatunnel.web.spi.bean.vo.governance.JobGovernanceSummaryVO;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -15,6 +16,8 @@ import java.util.Date;
 public class BatchJobDefinitionVO {
 
     private Long id;
+
+    private JobGovernanceSummaryVO governance;
 
     private Integer createUserId;
 
