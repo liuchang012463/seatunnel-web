@@ -26,7 +26,7 @@ public class SecurityKeyController {
 
     @GetMapping
     public Result<IPage<SecurityKeyVO>> page(@Valid GovernancePageDTO query) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(keys.pageKeys(query));
     }
 
@@ -38,13 +38,13 @@ public class SecurityKeyController {
 
     @GetMapping("/{id}")
     public Result<SecurityKeyVO> get(@PathVariable("id") Long id) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(keys.get(id));
     }
 
     @PostMapping
-    public Result<SecurityKeyVO> create(@Valid @RequestBody SecurityKeyUpsertDTO request) {
-        return Result.buildSuc(keys.create(request, admin()));
+    public org.springframework.http.ResponseEntity<Result<SecurityKeyIssuedVO>> create(@Valid @RequestBody SecurityKeyUpsertDTO request) {
+        return issued(keys.create(request, admin()));
     }
 
     @PutMapping("/{id}")
@@ -58,8 +58,8 @@ public class SecurityKeyController {
     }
 
     @PostMapping("/{id}/rotate")
-    public Result<SecurityKeyVO> rotate(@PathVariable("id") Long id) {
-        return Result.buildSuc(keys.rotate(id, admin()));
+    public org.springframework.http.ResponseEntity<Result<SecurityKeyIssuedVO>> rotate(@PathVariable("id") Long id) {
+        return issued(keys.rotate(id, admin()));
     }
 
     @PostMapping("/{id}/test")
@@ -69,7 +69,7 @@ public class SecurityKeyController {
 
     @GetMapping("/{id}/references")
     public Result<List<GovernanceJobRefVO>> references(@PathVariable("id") Long id) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(references.list(ReferenceType.SECURITY_KEY, id));
     }
 
@@ -77,6 +77,11 @@ public class SecurityKeyController {
     public Result<Void> delete(@PathVariable("id") Long id) {
         keys.delete(id, admin());
         return Result.buildSuc();
+    }
+
+    private org.springframework.http.ResponseEntity<Result<SecurityKeyIssuedVO>> issued(SecurityKeyVO key) {
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Result.buildSuc(new SecurityKeyIssuedVO(key, keys.oneTimeAesSecret(key.id()))));
     }
 
     private Integer admin() {

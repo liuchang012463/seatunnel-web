@@ -23,6 +23,10 @@ public class ClientAuthEntity {
     private String name;
     private String nodeType;
     private String authType;
+    private String tokenFingerprint;
+    private Integer defaultPort;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long encryptionKeyId;
 
     @JsonIgnore
     @ToString.Exclude

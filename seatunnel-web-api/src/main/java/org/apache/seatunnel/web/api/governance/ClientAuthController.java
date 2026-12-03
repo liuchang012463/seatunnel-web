@@ -28,7 +28,7 @@ public class ClientAuthController {
 
     @GetMapping
     public Result<IPage<ClientAuthVO>> page(@Valid GovernancePageDTO query) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(clients.pageClients(query));
     }
 
@@ -40,7 +40,7 @@ public class ClientAuthController {
 
     @GetMapping("/{id}")
     public Result<ClientAuthVO> get(@PathVariable("id") Long id) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(clients.get(id));
     }
 
@@ -65,13 +65,6 @@ public class ClientAuthController {
         return issued(clients.reset(id, admin()));
     }
 
-    @PostMapping("/{id}/sign-test")
-    public Result<ClientAuthTestSignatureVO> sign(@PathVariable("id") Long id,
-                                                   @Valid @RequestBody ClientAuthVerifyDTO request) {
-        admin();
-        return Result.buildSuc(clients.signTest(id, request));
-    }
-
     @PostMapping("/{id}/verify-test")
     public Result<ClientAuthVerifyVO> verify(@PathVariable("id") Long id, @Valid @RequestBody ClientAuthVerifyDTO request) {
         return Result.buildSuc(clients.verifyTest(id, request, admin()));
@@ -79,8 +72,15 @@ public class ClientAuthController {
 
     @GetMapping("/{id}/references")
     public Result<List<GovernanceJobRefVO>> references(@PathVariable("id") Long id) {
-        admin();
+        users.requireCurrentUser();
         return Result.buildSuc(references.list(ReferenceType.CLIENT_AUTH, id));
+    }
+
+    @GetMapping("/{id}/config")
+    public Result<java.util.Map<String, String>> config(@PathVariable("id") Long id) {
+        users.requireCurrentUser();
+        var client = clients.get(id);
+        return Result.buildSuc(EdgeAgentYamlRenderer.fragments(client.defaultPort(), client.encryptionKeyId() != null));
     }
 
     @DeleteMapping("/{id}")

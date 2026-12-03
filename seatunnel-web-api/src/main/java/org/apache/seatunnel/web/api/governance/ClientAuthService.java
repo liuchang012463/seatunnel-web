@@ -12,7 +12,6 @@ import org.apache.seatunnel.web.spi.bean.dto.governance.ClientAuthUpsertDTO;
 import org.apache.seatunnel.web.spi.bean.dto.governance.ClientAuthVerifyDTO;
 import org.apache.seatunnel.web.spi.bean.dto.governance.GovernancePageDTO;
 import org.apache.seatunnel.web.spi.bean.vo.governance.ClientAuthIssuedVO;
-import org.apache.seatunnel.web.spi.bean.vo.governance.ClientAuthTestSignatureVO;
 import org.apache.seatunnel.web.spi.bean.vo.governance.ClientAuthVO;
 import org.apache.seatunnel.web.spi.bean.vo.governance.ClientAuthVerifyVO;
 import org.apache.seatunnel.web.spi.bean.vo.governance.ClientAuthVerifyVO.Check;
@@ -32,12 +31,12 @@ import static org.apache.seatunnel.web.api.governance.GovernanceSupport.*;
 @Slf4j
 public class ClientAuthService {
 
-    private static final int MAX_PAYLOAD = 16384;
     private static final List<String> NODE_TYPES = List.of("EDGE", "SYSTEM", "TERMINAL");
 
     private final ClientAuthDao clients;
     private final GovernanceReferences references;
     private final GmCryptoService crypto;
+    private final org.apache.seatunnel.web.dao.repository.SecurityKeyDao keys;
 
     public IPage<ClientAuthVO> pageClients(GovernancePageDTO query) {
         String keyword = trim(query.getKeyword());
@@ -73,11 +72,12 @@ public class ClientAuthService {
     public ClientAuthIssuedVO create(ClientAuthUpsertDTO request, Integer operator) {
         var row = new ClientAuthEntity();
         row.setAppId(UUID.randomUUID().toString());
-        row.setAuthType("HMAC-SM3");
+        row.setAuthType("EDGESOCKET_TOKEN");
         row.setStatus("AUTHORIZED");
         setMetadata(row, request);
         String secret = crypto.randomSecret();
         row.setEncryptedSecret(GovernanceSecrets.protect(secret));
+        row.setTokenFingerprint(crypto.tokenFingerprint(secret));
         clients.insert(row);
         log.info("采集端凭证签发: id={}, operator={}", row.getId(), operator);
         return new ClientAuthIssuedVO(row.getId(), row.getAppId(), secret);
@@ -95,8 +95,10 @@ public class ClientAuthService {
     @Transactional
     public ClientAuthIssuedVO reset(Long id, Integer operator) {
         var row = find(id, true);
+        row.setAuthType("EDGESOCKET_TOKEN");
         String secret = crypto.randomSecret();
         row.setEncryptedSecret(GovernanceSecrets.protect(secret));
+        row.setTokenFingerprint(crypto.tokenFingerprint(secret));
         clients.updateById(row);
         log.info("采集端凭证重置: id={}, operator={}", id, operator);
         return new ClientAuthIssuedVO(id, row.getAppId(), secret);
@@ -119,13 +121,6 @@ public class ClientAuthService {
         log.info("采集端凭证删除: id={}, operator={}", id, operator);
     }
 
-    public ClientAuthTestSignatureVO signTest(Long id, ClientAuthVerifyDTO request) {
-        var row = find(id, false);
-        long timestamp = System.currentTimeMillis();
-        return new ClientAuthTestSignatureVO(timestamp,
-                crypto.hmacHex(GovernanceSecrets.reveal(row.getEncryptedSecret()), signingInput(row, timestamp, request)));
-    }
-
     @Transactional
     public ClientAuthVerifyVO verifyTest(Long id, ClientAuthVerifyDTO request, Integer operator) {
         var row = find(id, true);
@@ -137,21 +132,18 @@ public class ClientAuthService {
         checks.add(new Check("EXPIRY", valid, !authorized ? "未执行" : valid ? "凭证在有效期内" : "凭证已过期"));
         boolean ipAllowed = valid && matchesIp(request.getSourceIp(), row.getIpWhitelist());
         checks.add(new Check("IP", ipAllowed, !valid ? "未执行" : ipAllowed ? "IP 匹配白名单" : "IP 不在白名单内"));
-        boolean signed = false;
-        if (ipAllowed && request.getTimestamp() != null) {
-            String expected = crypto.hmacHex(GovernanceSecrets.reveal(row.getEncryptedSecret()),
-                    signingInput(row, request.getTimestamp(), request));
-            signed = GmCryptoService.sameHex(expected, request.getSignature());
-        }
-        checks.add(new Check("SIGNATURE", signed, !ipAllowed ? "未执行"
-                : signed ? "HMAC-SM3 验签通过" : "HMAC-SM3 签名不一致"));
+        boolean signed = ipAllowed && request.getToken() != null && java.security.MessageDigest.isEqual(
+                GovernanceSecrets.reveal(row.getEncryptedSecret()).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                request.getToken().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        checks.add(new Check("TOKEN", signed, !ipAllowed ? "未执行" : signed ? "Token 校验通过" : "Token 不一致"));
         row.setLastVerifyTime(now);
         clients.updateById(row);
-        log.info("采集端模拟鉴权: id={}, passed={}, operator={}", id, signed, operator);
+        log.info("EdgeSocket Token 校验: id={}, passed={}, operator={}", id, signed, operator);
         return new ClientAuthVerifyVO(signed, List.copyOf(checks));
     }
 
     static boolean matchesIp(String candidate, String whitelist) {
+        if (candidate == null || candidate.isBlank()) { return whitelist == null || whitelist.isBlank(); }
         byte[] address;
         try {
             address = InetAddresses.forString(candidate.trim()).getAddress();
@@ -192,20 +184,12 @@ public class ClientAuthService {
         }
     }
 
-    private static String signingInput(ClientAuthEntity row, long timestamp, ClientAuthVerifyDTO request) {
-        String payload = required(request.getPayload(), "请输入测试报文");
-        if (payload.length() > MAX_PAYLOAD) {
-            throw invalid("测试报文过长");
-        }
-        return row.getAppId() + "\n" + timestamp + "\n" + payload;
-    }
-
     private ClientAuthEntity find(Long id, boolean lock) {
         var query = new QueryWrapper<ClientAuthEntity>().eq("id", id).last(lock ? "FOR UPDATE" : "");
         return required(clients.selectList(query).stream().findFirst().orElse(null), "采集端凭证不存在");
     }
 
-    private static void setMetadata(ClientAuthEntity row, ClientAuthUpsertDTO request) {
+    private void setMetadata(ClientAuthEntity row, ClientAuthUpsertDTO request) {
         String nodeType = upper(request.nodeType());
         if (!NODE_TYPES.contains(nodeType)) {
             throw invalid("请选择正确的采集端类型");
@@ -214,6 +198,10 @@ public class ClientAuthService {
         if (whitelist != null) {
             Arrays.stream(whitelist.split(",", -1)).forEach(ClientAuthService::network);
         }
+        if (request.encryptionKeyId() != null) { requireTransportKey(request.encryptionKeyId()); }
+        int port = request.defaultPort() == null ? 9999 : request.defaultPort();
+        if (port < 1 || port > 65535) { throw invalid("监听端口必须在 1–65535 之间"); }
+        row.setDefaultPort(port); row.setEncryptionKeyId(request.encryptionKeyId());
         row.setName(request.name().trim());
         row.setNodeType(nodeType);
         row.setIpWhitelist(whitelist);
@@ -226,6 +214,40 @@ public class ClientAuthService {
                 && !row.getExpireTime().after(new Date()) ? "EXPIRED" : row.getStatus();
         return new ClientAuthVO(row.getId(), row.getAppId(), row.getName(), row.getNodeType(), row.getAuthType(),
                 row.getIpWhitelist(), row.getExpireTime(), status, row.getLastVerifyTime(), row.getRemark(),
-                count ? references.count(ReferenceType.CLIENT_AUTH, row.getId()) : 0);
+                count ? references.count(ReferenceType.CLIENT_AUTH, row.getId()) : 0,
+                row.getTokenFingerprint(), row.getDefaultPort(), row.getEncryptionKeyId());
     }
+
+    /** 历史 HMAC 凭据的随机秘密可安全升级为不透明 Token，不重新生成或暴露材料。 */
+    @Transactional
+    public void upgradeLegacyTokens() {
+        for (var row : clients.selectList(new QueryWrapper<ClientAuthEntity>())) {
+            if ("HMAC-SM3".equals(row.getAuthType()) || row.getTokenFingerprint() == null) {
+                row.setAuthType("EDGESOCKET_TOKEN");
+                row.setTokenFingerprint(crypto.tokenFingerprint(GovernanceSecrets.reveal(row.getEncryptedSecret())));
+                if (row.getDefaultPort() == null) { row.setDefaultPort(9999); }
+                clients.updateById(row);
+            }
+        }
+    }
+
+    /** 每次提交/导出重新校验，吊销、过期或停用不能通过旧配置绕过。 */
+    String transportToken(Long id) {
+        var row = find(id, false);
+        if (!"EDGESOCKET_TOKEN".equals(row.getAuthType()) || !"AUTHORIZED".equals(row.getStatus())
+                || row.getExpireTime() != null && !row.getExpireTime().after(new Date())) {
+            throw invalid("采集端凭证已吊销、过期或尚未重置为 EdgeSocket Token");
+        }
+        return GovernanceSecrets.reveal(row.getEncryptedSecret());
+    }
+    org.apache.seatunnel.web.dao.entity.SecurityKeyEntity requireTransportKey(Long id) {
+        var key = required(keys.selectList(new QueryWrapper<org.apache.seatunnel.web.dao.entity.SecurityKeyEntity>()
+                .eq("id", id).last("FOR UPDATE")).stream().findFirst().orElse(null), "传输密钥不存在");
+        if (!"AES-256-GCM".equals(key.getAlgorithm()) || !"ENABLED".equals(key.getStatus())
+                || key.getExpireTime() != null && !key.getExpireTime().after(new Date())) {
+            throw invalid("请选择已启用且未过期的 AES-256-GCM 密钥");
+        }
+        return key;
+    }
+    String transportSecret(Long id) { return GovernanceSecrets.reveal(requireTransportKey(id).getEncryptedSecret()); }
 }

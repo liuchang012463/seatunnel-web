@@ -106,6 +106,7 @@ public class TaskProtocols {
                 String lower = url.toLowerCase(Locale.ROOT);
                 if (lower.startsWith("jdbc:mysql:")) return "MYSQL";
                 if (lower.startsWith("jdbc:postgresql:")) return "POSTGRE_SQL";
+                if (lower.startsWith("jdbc:vastbase:")) return "VASTBASE";
                 if (lower.startsWith("jdbc:dm:")) return "DAMENG";
                 if (lower.startsWith("jdbc:kingbase")) return "KINGBASE";
                 if (lower.startsWith("jdbc:oracle:")) return "ORACLE";
@@ -130,7 +131,7 @@ public class TaskProtocols {
             case "S3FILE" -> "S3";
             case "FTPFILE" -> "FTP";
             case "SFTPFILE" -> "SFTP";
-            case "HTTP", "KAFKA", "DORIS", "ELASTICSEARCH" -> plugin;
+            case "HTTP", "KAFKA", "DORIS", "ELASTICSEARCH", "EDGESOCKET" -> plugin;
             default -> null;
         };
         if (direct != null) {

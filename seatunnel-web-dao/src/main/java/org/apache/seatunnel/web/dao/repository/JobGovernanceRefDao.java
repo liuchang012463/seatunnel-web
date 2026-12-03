@@ -16,7 +16,9 @@ public interface JobGovernanceRefDao extends IDao<JobGovernanceRefEntity> {
     /** 替换任务的当前引用；没有任何引用时移除该任务的引用记录。 */
     void upsertRef(JobGovernanceRefEntity reference);
 
-    void deleteByJob(JobMode jobType, Long jobId);
+    void deleteByJob(String jobType, Long jobId);
+
+    default void deleteByJob(JobMode jobType, Long jobId) { deleteByJob(jobType.name(), jobId); }
 
     long countByProtocolRuleId(Long protocolRuleId);
 

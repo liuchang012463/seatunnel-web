@@ -20,7 +20,7 @@ public class SecurityOverviewController {
 
     @GetMapping
     public Result<SecurityOverviewVO> get() {
-        GovernanceSupport.requireAdmin(users);
+        users.requireCurrentUser();
         return Result.buildSuc(overview.overview());
     }
 }

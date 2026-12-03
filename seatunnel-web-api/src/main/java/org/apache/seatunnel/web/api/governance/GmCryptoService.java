@@ -75,13 +75,13 @@ public class GmCryptoService {
                 yield normalized;
             }
             case AES -> GCM;
-            case SM2, SM3, HMAC_SM3, TLCP -> null;
+            case SM2, SM3, HMAC_SM3 -> null;
             default -> throw invalid("不支持的算法");
         };
     }
 
     public boolean usableForEncryption(String algorithm) {
-        return Set.of(SM4, SM2, AES, TLCP).contains(algorithm);
+        return Set.of(SM4, SM2, AES).contains(algorithm);
     }
 
     Material material(String algorithm, String creation, String input, String encoding) {
@@ -311,7 +311,12 @@ public class GmCryptoService {
         return KeyFactory.getInstance("EC", provider).generatePublic(new X509EncodedKeySpec(fromBase64(encoded)));
     }
 
-    private String sm3Fingerprint(byte[] input) throws GeneralSecurityException {
+    String tokenFingerprint(String token) {
+        try { return sm3Fingerprint(token.getBytes(StandardCharsets.UTF_8)); }
+        catch (GeneralSecurityException ex) { throw invalid("Token 指纹计算失败"); }
+    }
+
+    String sm3Fingerprint(byte[] input) throws GeneralSecurityException {
         return HEX.formatHex(digest(input)).substring(0, 16);
     }
 

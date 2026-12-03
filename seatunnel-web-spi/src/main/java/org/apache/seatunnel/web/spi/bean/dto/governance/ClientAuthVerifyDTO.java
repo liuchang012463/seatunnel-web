@@ -8,8 +8,11 @@ import lombok.ToString;
 @Data
 public class ClientAuthVerifyDTO {
 
-    @NotBlank
     private String sourceIp;
+
+    @NotBlank
+    @ToString.Exclude
+    private String token;
 
     @ToString.Exclude
     private String payload;

@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 class ClientAuthServiceTest {
 
     @Test
-    void checksStatusExpiryIpAndSignatureInOrder() {
+    void checksStatusExpiryIpAndTokenInOrder() {
         String property = "seatunnel.web.datasource.master-key";
         String prior = System.getProperty(property);
         System.setProperty(property, "governance-unit-test-only");
@@ -29,20 +29,17 @@ class ClientAuthServiceTest {
             row.setEncryptedSecret(GovernanceSecrets.protect("00112233445566778899aabbccddeeff"));
             var clients = mock(ClientAuthDao.class);
             when(clients.selectList(any())).thenReturn(List.of(row));
-            var service = new ClientAuthService(clients, mock(GovernanceReferences.class), new GmCryptoService());
+            var service = new ClientAuthService(clients, mock(GovernanceReferences.class), new GmCryptoService(), mock(org.apache.seatunnel.web.dao.repository.SecurityKeyDao.class));
             var request = new ClientAuthVerifyDTO();
             request.setSourceIp("192.0.2.10");
-            request.setPayload("{\"measurement\":2}");
-            var signed = service.signTest(1L, request);
-            request.setTimestamp(signed.timestamp());
-            request.setSignature(signed.signature());
+            request.setToken("00112233445566778899aabbccddeeff");
             assertTrue(service.verifyTest(1L, request, 1).passed());
 
             request.setSourceIp("198.51.100.1");
             assertEquals("IP 不在白名单内", service.verifyTest(1L, request, 1).checks().get(2).message());
             request.setSourceIp("192.0.2.10");
-            request.setPayload("{\"measurement\":3}");
-            assertEquals("HMAC-SM3 签名不一致", service.verifyTest(1L, request, 1).checks().get(3).message());
+            request.setToken("wrong-token");
+            assertEquals("Token 不一致", service.verifyTest(1L, request, 1).checks().get(3).message());
             row.setExpireTime(new Date(0));
             assertEquals("凭证已过期", service.verifyTest(1L, request, 1).checks().get(1).message());
             row.setStatus("REVOKED");

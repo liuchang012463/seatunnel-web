@@ -21,12 +21,12 @@ class SecurityOverviewService {
     SecurityOverviewVO overview() {
         long activeKeys = count("""
                 SELECT COUNT(*) FROM t_seatunnel_web_security_key
-                WHERE deleted = 0 AND status = 'ENABLED' AND algorithm IN ('SM2','SM4','HMAC-SM3')
+                WHERE deleted = 0 AND status = 'ENABLED' AND algorithm IN ('SM2','SM3','SM4','HMAC-SM3','AES-256-GCM')
                   AND (expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP)
                 """);
         long expiring = count("""
                 SELECT COUNT(*) FROM t_seatunnel_web_security_key
-                WHERE deleted = 0 AND status = 'ENABLED' AND algorithm IN ('SM2','SM4','HMAC-SM3')
+                WHERE deleted = 0 AND status = 'ENABLED' AND algorithm IN ('SM2','SM3','SM4','HMAC-SM3','AES-256-GCM')
                   AND expire_time > CURRENT_TIMESTAMP AND expire_time <= DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
                 """);
         long authorized = count("""

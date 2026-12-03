@@ -17,6 +17,8 @@ public class ConnectorParamMetaVO {
 
     private String paramName;
 
+    private String hoconParamName;
+
     private String paramDesc;
 
     private String paramType;

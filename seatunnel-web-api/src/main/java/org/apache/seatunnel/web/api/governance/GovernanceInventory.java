@@ -28,6 +28,8 @@ class GovernanceInventory {
         Map<String, Long> counts = new HashMap<>();
         countTasks("t_seatunnel_web_job_definition", "t_seatunnel_web_job_definition_content", counts);
         countTasks("t_seatunnel_web_streaming_job_definition", "t_seatunnel_web_streaming_job_definition_content", counts);
+        Long edge = jdbc.queryForObject("SELECT COUNT(*) FROM t_seatunnel_web_cloud_edge_task WHERE deleted=0", Long.class);
+        counts.put("EDGESOCKET", edge == null ? 0L : edge);
         return counts;
     }
 

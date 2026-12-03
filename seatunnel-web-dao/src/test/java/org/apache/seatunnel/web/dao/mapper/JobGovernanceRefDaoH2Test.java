@@ -59,7 +59,7 @@ class JobGovernanceRefDaoH2Test {
                 assertEquals(2, dao.countByClientAuthId(33L));
                 assertEquals(2, dao.countDistinctEncryptedJobs());
                 var keyReferences = dao.listByRef(ReferenceType.SECURITY_KEY, 22L);
-                assertEquals(List.of(JobMode.BATCH, JobMode.STREAMING),
+                assertEquals(List.of("BATCH", "STREAMING"),
                         keyReferences.stream().map(JobGovernanceRefEntity::getJobType).toList());
 
                 batch.setProtocolRuleId(null);
@@ -77,7 +77,7 @@ class JobGovernanceRefDaoH2Test {
                 batch.setClientAuthId(null);
                 dao.upsertRef(batch);
                 assertEquals(1, dao.countByClientAuthId(33L));
-                assertEquals(JobMode.STREAMING, dao.queryAll().getFirst().getJobType());
+                assertEquals("STREAMING", dao.queryAll().getFirst().getJobType());
 
                 dao.deleteByJob(JobMode.STREAMING, 52L);
                 assertTrue(dao.queryAll().isEmpty());

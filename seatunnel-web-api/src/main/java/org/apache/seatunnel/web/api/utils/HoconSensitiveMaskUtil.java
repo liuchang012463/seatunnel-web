@@ -41,7 +41,7 @@ public final class HoconSensitiveMaskUtil {
      */
     private static final Pattern URL_CREDENTIAL_PARAMETER = Pattern.compile(
             "(?i)([?&;,](?:"
-                    + "[a-z0-9_.-]*(?:password|passwd|pwd|credential|authorization)[a-z0-9_.-]*"
+                    + "[a-z0-9_.-]*(?:password|passwd|pwd|credential|authorization|secret[_-]?key)[a-z0-9_.-]*"
                     + "|(?:access|api|client|private|auth)[_-]?(?:key|token|secret)"
                     + "|[a-z0-9_.-]*(?<![a-z0-9_.])(?:secret|token|signature|key|user(?:name)?|auth)"
                     + "(?![a-z0-9_.])[a-z0-9_.-]*"
@@ -56,7 +56,7 @@ public final class HoconSensitiveMaskUtil {
     private static final Pattern KEY_VALUE_CREDENTIAL = Pattern.compile(
             "(?i)((?:[\"']?)"
                     + "(?:"
-                    + "[a-z0-9_.-]*(?:password|passwd|pwd|credential|authorization)[a-z0-9_.-]*"
+                    + "[a-z0-9_.-]*(?:password|passwd|pwd|credential|authorization|secret[_-]?key)[a-z0-9_.-]*"
                     + "|(?:access|api|client|private|auth)[_-]?(?:key|token|secret)"
                     + "|(?<![a-z0-9_.-])(?:secret|token|signature)(?![a-z0-9_.-])"
                     + ")"

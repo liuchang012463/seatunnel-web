@@ -33,9 +33,10 @@ public class SharedJobLogStore {
         this.dataSource = dataSource;
     }
 
-    record Key(JobMode mode, long instanceId) {
+    record Key(String mode, long instanceId) {
+        Key(JobMode mode, long instanceId) { this(mode.name(), instanceId); }
         void bind(PreparedStatement statement, int index) throws SQLException {
-            statement.setString(index, mode.name());
+            statement.setString(index, mode);
             statement.setLong(index + 1, instanceId);
         }
     }

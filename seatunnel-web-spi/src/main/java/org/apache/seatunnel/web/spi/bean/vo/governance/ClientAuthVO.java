@@ -14,5 +14,8 @@ public record ClientAuthVO(
         String status,
         Date lastVerifyTime,
         String remark,
-        long referencedJobCount) {
+        long referencedJobCount,
+        String tokenFingerprint,
+        Integer defaultPort,
+        Long encryptionKeyId) {
 }

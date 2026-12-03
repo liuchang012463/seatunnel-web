@@ -26,6 +26,8 @@ public class ConnectorParamMetaEntity extends BaseEntity implements Serializable
 
     private String paramName;
 
+    private String hoconParamName;
+
     private String paramDesc;
 
     private String paramType;

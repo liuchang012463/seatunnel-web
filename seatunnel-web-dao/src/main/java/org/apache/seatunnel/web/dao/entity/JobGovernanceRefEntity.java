@@ -15,7 +15,11 @@ public class JobGovernanceRefEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    private JobMode jobType;
+    private String jobType;
+
+    /** 兼容普通任务调用方，持久化契约不依赖任务运行模式枚举。 */
+    public void setJobType(JobMode mode) { this.jobType = mode.name(); }
+    public void setJobType(String type) { this.jobType = type; }
     private Long jobId;
     private Long protocolRuleId;
     private String protocolVersion;

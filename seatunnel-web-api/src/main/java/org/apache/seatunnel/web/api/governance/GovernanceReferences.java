@@ -24,6 +24,8 @@ class GovernanceReferences {
     private final JobGovernanceRefDao references;
     private final JobDefinitionDao batches;
     private final StreamingJobDefinitionDao streams;
+    private final org.apache.seatunnel.web.dao.repository.CloudEdgeTaskDao cloudTasks;
+    private final org.apache.seatunnel.web.dao.repository.EdgeAgentConfigDao edgeAgents;
 
     long count(ReferenceType type, Long id) {
         return switch (type) {
@@ -35,17 +37,23 @@ class GovernanceReferences {
 
     List<GovernanceJobRefVO> list(ReferenceType type, Long id) {
         var rows = references.listByRef(type, id);
-        Map<JobMode, Map<Long, String>> names = Map.of(JobMode.BATCH, new HashMap<>(), JobMode.STREAMING, new HashMap<>());
-        var batchIds = ids(rows, JobMode.BATCH);
+        Map<String, Map<Long, String>> names = Map.of("BATCH", new HashMap<>(), "STREAMING", new HashMap<>(), "CLOUD_EDGE", new HashMap<>(), "EDGE_AGENT", new HashMap<>());
+        var batchIds = ids(rows, "BATCH");
         if (!batchIds.isEmpty()) {
-            batches.queryByIds(batchIds).forEach(task -> names.get(JobMode.BATCH).put(task.getId(), task.getJobName()));
+            batches.queryByIds(batchIds).forEach(task -> names.get("BATCH").put(task.getId(), task.getJobName()));
         }
-        var streamIds = ids(rows, JobMode.STREAMING);
+        var streamIds = ids(rows, "STREAMING");
         if (!streamIds.isEmpty()) {
-            streams.queryByIds(streamIds).forEach(task -> names.get(JobMode.STREAMING).put(task.getId(), task.getJobName()));
+            streams.queryByIds(streamIds).forEach(task -> names.get("STREAMING").put(task.getId(), task.getJobName()));
         }
-        return rows.stream().map(row -> new GovernanceJobRefVO(row.getJobId(), row.getJobType().name(),
-                names.get(row.getJobType()).get(row.getJobId()))).toList();
+        var cloudIds = ids(rows,"CLOUD_EDGE");
+        if (!cloudIds.isEmpty()) { cloudTasks.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<org.apache.seatunnel.web.dao.entity.CloudEdgeTaskEntity>()
+                .in("id",cloudIds)).forEach(t -> names.get("CLOUD_EDGE").put(t.getId(),t.getName())); }
+        var agentIds = ids(rows,"EDGE_AGENT");
+        if (!agentIds.isEmpty()) { edgeAgents.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<org.apache.seatunnel.web.dao.entity.EdgeAgentConfigEntity>()
+                .in("id",agentIds)).forEach(t -> names.get("EDGE_AGENT").put(t.getId(),t.getName())); }
+        return rows.stream().map(row -> new GovernanceJobRefVO(row.getJobId(), row.getJobType(),
+                names.getOrDefault(row.getJobType(), Map.of()).get(row.getJobId()))).toList();
     }
 
     void requireUnused(ReferenceType type, Long id) {
@@ -58,7 +66,7 @@ class GovernanceReferences {
         }
     }
 
-    private static List<Long> ids(List<JobGovernanceRefEntity> rows, JobMode type) {
-        return rows.stream().filter(row -> row.getJobType() == type).map(JobGovernanceRefEntity::getJobId).toList();
+    private static List<Long> ids(List<JobGovernanceRefEntity> rows, String type) {
+        return rows.stream().filter(row -> type.equals(row.getJobType())).map(JobGovernanceRefEntity::getJobId).toList();
     }
 }

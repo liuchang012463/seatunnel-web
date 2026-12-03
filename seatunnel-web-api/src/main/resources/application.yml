@@ -44,8 +44,8 @@ spring:
     date-format: "yyyy-MM-dd HH:mm:ss"
   servlet:
     multipart:
-      max-file-size: ${SEATUNNEL_WEB_MAX_FILE_SIZE:200MB}
-      max-request-size: ${SEATUNNEL_WEB_MAX_REQUEST_SIZE:200MB}
+      max-file-size: ${SEATUNNEL_WEB_MAX_FILE_SIZE:500MB}
+      max-request-size: ${SEATUNNEL_WEB_MAX_REQUEST_SIZE:500MB}
   messages:
     basename: i18n/messages
   datasource:
@@ -60,7 +60,7 @@ spring:
     enabled: ${SPRING_FLYWAY_ENABLED:true}
     locations: classpath:db/migration/{vendor}
     table: t_seatunnel_web_schema_history
-    validate-on-migrate: true
+    validate-on-migrate: ${SPRING_FLYWAY_VALIDATE_ON_MIGRATE:true}
     out-of-order: false
     clean-disabled: true
     baseline-on-migrate: ${SPRING_FLYWAY_BASELINE_ON_MIGRATE:false}
@@ -316,3 +316,7 @@ metadata:
     enabled: ${METADATA_OM_READ_CACHE_ENABLED:true}
     page-ttl-ms: ${METADATA_OM_READ_CACHE_PAGE_TTL_MS:600000}
     profile-ttl-ms: ${METADATA_OM_READ_CACHE_PROFILE_TTL_MS:900000}
+
+edge-agent:
+  package-path: ${SEATUNNEL_WEB_EDGE_AGENT_PACKAGE_PATH:}
+  storage-dir: ${SEATUNNEL_WEB_EDGE_AGENT_STORAGE_DIR:./data/edge-agent-packages}

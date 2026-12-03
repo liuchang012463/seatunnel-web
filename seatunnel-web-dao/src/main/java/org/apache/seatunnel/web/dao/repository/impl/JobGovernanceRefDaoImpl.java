@@ -36,7 +36,7 @@ public class JobGovernanceRefDaoImpl extends BaseDao<JobGovernanceRefEntity, Job
     }
 
     @Override
-    public void deleteByJob(JobMode jobType, Long jobId) {
+    public void deleteByJob(String jobType, Long jobId) {
         mybatisMapper.delete(new LambdaQueryWrapper<JobGovernanceRefEntity>()
                 .eq(MyBatisColumn.getter(JobGovernanceRefEntity::getJobType),
                         Objects.requireNonNull(jobType, "jobType"))
@@ -68,7 +68,8 @@ public class JobGovernanceRefDaoImpl extends BaseDao<JobGovernanceRefEntity, Job
     @Override
     public long countDistinctEncryptedJobs() {
         return mybatisMapper.selectCount(new LambdaQueryWrapper<JobGovernanceRefEntity>()
-                .isNotNull(MyBatisColumn.getter(JobGovernanceRefEntity::getSecurityKeyId)));
+                .isNotNull(MyBatisColumn.getter(JobGovernanceRefEntity::getSecurityKeyId))
+                .in(MyBatisColumn.getter(JobGovernanceRefEntity::getJobType), "BATCH", "STREAMING"));
     }
 
     private LambdaQueryWrapper<JobGovernanceRefEntity> referenceQuery(ReferenceType type, Long referenceId) {

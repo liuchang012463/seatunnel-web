@@ -33,6 +33,7 @@ public class SecurityKeyService {
     private final ProtocolDao protocols;
     private final GovernanceReferences references;
     private final GmCryptoService crypto;
+    private final org.apache.seatunnel.web.dao.repository.ClientAuthDao clients;
 
     public IPage<SecurityKeyVO> pageKeys(GovernancePageDTO query) {
         String keyword = trim(query.getKeyword());
@@ -57,7 +58,7 @@ public class SecurityKeyService {
                         .eq("status", "ENABLED")
                         .and(clause -> clause.isNull("expire_time").or().gt("expire_time", new Date()))
                         .orderByDesc("id"))
-                .stream().filter(row -> crypto.usableForEncryption(row.getAlgorithm()))
+                .stream().filter(row -> java.util.Set.of("SM2", "SM3", "HMAC-SM3", "SM4", "AES-256-GCM").contains(row.getAlgorithm()))
                 .map(row -> view(row, false)).toList();
     }
 
@@ -67,13 +68,13 @@ public class SecurityKeyService {
 
     @Transactional
     public SecurityKeyVO create(SecurityKeyUpsertDTO request, Integer operator) {
-        String algorithm = upper(request.getAlgorithm());
+        String algorithm = request.getAlgorithm() == null ? "SM4" : upper(request.getAlgorithm());
         var row = new SecurityKeyEntity();
         String keyCode = trim(request.getKeyCode());
         row.setKeyCode(keyCode == null ? newCode() : keyCode);
         row.setAlgorithm(algorithm);
         row.setCipherMode(crypto.normalizeMode(algorithm, request.getCipherMode()));
-        String usage = upper(request.getUsageScene());
+        String usage = request.getUsageScene() == null ? "GENERAL" : upper(request.getUsageScene());
         if (!List.of("TRANSPORT", "FIELD", "INTEGRITY", "GENERAL").contains(usage)) {
             throw invalid("请选择正确的密钥用途");
         }
@@ -145,6 +146,8 @@ public class SecurityKeyService {
         if (!defaults.isEmpty()) {
             throw conflict("密钥仍被协议引用：" + String.join("、", defaults));
         }
+        if (!clients.selectList(new QueryWrapper<org.apache.seatunnel.web.dao.entity.ClientAuthEntity>()
+                .eq("encryption_key_id", id)).isEmpty()) { throw conflict("密钥仍被采集端凭证引用，请先解除绑定"); }
         keys.deleteById(id);
         log.info("引接密钥删除: id={}, operator={}", id, operator);
     }
@@ -160,6 +163,11 @@ public class SecurityKeyService {
         log.info("引接密钥自检: id={}, operation={}, passed={}, operator={}",
                 id, result.operation(), result.passed(), operator);
         return result;
+    }
+
+    String oneTimeAesSecret(Long id) {
+        var row = find(id, false);
+        return "AES-256-GCM".equals(row.getAlgorithm()) ? GovernanceSecrets.reveal(row.getEncryptedSecret()) : null;
     }
 
     private static String status(SecurityKeyEntity row) {

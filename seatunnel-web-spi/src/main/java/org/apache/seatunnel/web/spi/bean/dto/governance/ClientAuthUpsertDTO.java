@@ -11,5 +11,7 @@ public record ClientAuthUpsertDTO(
         @NotBlank @Size(max = 32) String nodeType,
         @Size(max = 2048) String ipWhitelist,
         Date expireTime,
-        @Size(max = 512) String remark) {
+        @Size(max = 512) String remark,
+        Long encryptionKeyId,
+        Integer defaultPort) {
 }

@@ -10,6 +10,7 @@ import java.util.List;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 public class JobEnvConfig {
 
     /**
@@ -31,7 +32,7 @@ public class JobEnvConfig {
      */
     private String priority;
 
-    /** 协议规则和安全配置仅持久化到任务 env JSON，不直接下发引擎。 */
+    /** 历史字段仅用于反序列化兼容，保存时清理。 */
     private Long protocolRuleId;
     private String protocolRuleName;
     private String protocolVersion;
