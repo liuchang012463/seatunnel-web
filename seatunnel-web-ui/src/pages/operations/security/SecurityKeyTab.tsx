@@ -1,12 +1,15 @@
+import { useSecurityImpact } from './impact';
+import AdvancedConfig from '@/components/AdvancedConfig';
+import { useAccess } from '@umijs/max';
 import StatusChip from '@/components/StatusChip';
 import { deleteData, getData, postData, putData, type Reference } from '@/services/protocol';
-import { keysBase, type SecurityKey, type KeyTestResult } from '@/services/security';
+import { keysBase, type IssuedKey, type SecurityKey, type KeyTestResult } from '@/services/security';
 import { Alert, Button, DatePicker, Drawer, Form, Input, Modal, Popconfirm, Select, Space } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { ConfirmDelete, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
 
-const algorithms = ['SM4', 'SM2', 'SM3', 'HMAC-SM3', 'TLCP', 'AES-256-GCM'];
+const algorithms = ['SM4', 'SM2', 'SM3', 'HMAC-SM3', 'AES-256-GCM'];
 const modes = ['GCM', 'CBC', 'ECB', 'CTR'];
 const usages = [
   { value: 'TRANSPORT', label: '传输链路加密' }, { value: 'FIELD', label: '字段级加密' },
@@ -14,6 +17,8 @@ const usages = [
 ];
 
 export default function SecurityKeyTab({ onChanged }: { onChanged: () => void }) {
+  const access = useAccess(); const impact = useSecurityImpact();
+  const [issued, setIssued] = useState<IssuedKey>();
   const list = usePaged<SecurityKey>(keysBase);
   const [keyword, setKeyword] = useState('');
   const [algorithm, setAlgorithm] = useState<string>();
@@ -25,6 +30,7 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
   const changed = () => { list.reload(); onChanged(); };
   const action = usePanelAction(changed);
   return <>
+    {issued?.secretKeyBase64 && <Modal open title="AES-256-GCM 密钥已签发" onCancel={() => setIssued(undefined)} footer={<Button onClick={() => setIssued(undefined)}>已保存并关闭</Button>}><p>Base64 密钥仅在本次签发时展示。</p><Input.TextArea readOnly value={issued.secretKeyBase64} /><Button onClick={() => navigator.clipboard.writeText(issued.secretKeyBase64!)}>复制 Base64 密钥</Button></Modal>}
     <GovernanceTable<SecurityKey> rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
       onPage={list.change} loading={list.loading} error={action.error || list.error} onRetry={list.reload}
       toolbar={<Space wrap>
@@ -36,7 +42,7 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
         <Select allowClear placeholder="全部状态" aria-label="密钥状态筛选" value={status}
           options={[{ value: 'ENABLED', label: '启用' }, { value: 'DISABLED', label: '已停用' }, { value: 'EXPIRED', label: '已过期' }]}
           onChange={(value) => { setStatus(value); list.search({ keyword, algorithm, status: value }); }} />
-        <Button type="primary" onClick={() => setEdit(null)}>新增密钥</Button>
+        {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增密钥</Button>}
       </Space>}
       columns={[
         { title: '密钥名称', dataIndex: 'name' }, { title: '密钥标识', dataIndex: 'keyCode' },
@@ -48,19 +54,20 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
         { title: '关联任务', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
         { title: '状态', dataIndex: 'status', render: (value) => <GovernanceStatus status={value} /> },
         { title: '操作', render: (_, row) => <Space size={0}>
-          <Button type="link" onClick={() => setEdit(row)}>编辑</Button>
+          <Button type="link" onClick={() => setEdit(row)}>{access.canAdmin ? '编辑' : '详情'}</Button>
+          {access.canAdmin && <>
           {row.status === 'ENABLED' && row.algorithm !== 'TLCP' && <Button type="link" onClick={() => setTest(row)}>算法自检</Button>}
           {row.status !== 'DISABLED' && row.fingerprintSm3 && <Popconfirm title="生成新版本并停用旧密钥？"
-            description="已有任务不自动改绑。" onConfirm={() => action.run(() => postData(keysBase + '/' + row.id + '/rotate'))}
+            description="已有任务不自动改绑。" onConfirm={() => action.run(async () => setIssued(await postData<IssuedKey>(keysBase + '/' + row.id + '/rotate')))}
             okText="轮换" cancelText="取消"><Button type="link" disabled={action.busy}>轮换</Button></Popconfirm>}
-          <Button type="link" disabled={action.busy} onClick={() => action.run(() =>
-            putData(keysBase + '/' + row.id + '/enabled?enabled=' + (row.status === 'DISABLED')))}>
+          <Button type="link" disabled={action.busy} onClick={() => action.run(() => impact(keysBase + '/' + row.id, row.status === 'DISABLED' ? '启用密钥？' : '停用密钥？', () => putData(keysBase + '/' + row.id + '/enabled?enabled=' + (row.status === 'DISABLED'))))}>
             {row.status === 'DISABLED' ? '启用' : '停用'}</Button>
           <Button type="link" danger onClick={() => action.run(async () =>
             setDeleting({ row, refs: await getData<Reference[]>(keysBase + '/' + row.id + '/references') || [] }))}>删除</Button>
+          </>}
         </Space> },
       ]} />
-    {edit !== undefined && <EditKey row={edit} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); changed(); }} />}
+    {edit !== undefined && <EditKey row={edit} onClose={() => setEdit(undefined)} onSaved={(result) => { setEdit(undefined); if (result?.secretKeyBase64) setIssued(result); changed(); }} />}
     {test && <KeyTestDrawer row={test} onClose={() => setTest(undefined)} />}
     {linked && <ReferenceDrawer path={keysBase + '/' + linked.id + '/references'} onClose={() => setLinked(undefined)} />}
     {deleting && <ConfirmDelete title={'删除密钥：' + deleting.row.name} references={deleting.refs}
@@ -68,30 +75,33 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
   </>;
 }
 
-function EditKey({ row, onClose, onSaved }: { row: SecurityKey | null; onClose: () => void; onSaved: () => void }) {
+function EditKey({ row, onClose, onSaved }: { row: SecurityKey | null; onClose: () => void; onSaved: (result?: IssuedKey) => void }) {
   const [form] = Form.useForm();
   const algorithm = Form.useWatch('algorithm', form);
   const creationMode = Form.useWatch('creationMode', form);
-  const action = usePanelAction(onSaved);
-  const materialRequired = !['SM3', 'TLCP'].includes(algorithm);
-  return <Modal open title={row ? '编辑密钥' : '新增密钥'} okText="保存" cancelText="取消"
-    onCancel={onClose} confirmLoading={action.busy} onOk={() => form.submit()}>
-    <Form form={form} layout="vertical" initialValues={row
+  const access = useAccess();
+  const action = usePanelAction(() => {});
+  const materialRequired = !['SM3'].includes(algorithm);
+  return <Modal open title={row ? (access.canAdmin ? '编辑密钥' : '密钥详情') : '新增密钥'} okText="保存" cancelText="取消"
+    onCancel={onClose} confirmLoading={action.busy} onOk={() => form.submit()} okButtonProps={{ style: access.canAdmin ? undefined : { display: 'none' } }}>
+    <Form form={form} disabled={!access.canAdmin} layout="vertical" initialValues={row
       ? { ...row, expireTime: row.expireTime ? dayjs(row.expireTime) : undefined }
       : { algorithm: 'SM4', cipherMode: 'GCM', usageScene: 'GENERAL', creationMode: 'AUTO_GENERATE', encoding: 'HEX' }}
-      onFinish={(values) => action.run(() => {
+      onFinish={(values) => action.run(async () => {
         const body = { ...values, expireTime: values.expireTime?.format('YYYY-MM-DD HH:mm:ss') ?? null,
           creationMode: materialRequired ? values.creationMode : 'AUTO_GENERATE' };
-        return row ? putData(keysBase + '/' + row.id, body) : postData(keysBase, body);
+        const result = row ? await putData(keysBase + '/' + row.id, body) : await postData<IssuedKey>(keysBase, body);
+        onSaved(row ? undefined : result as IssuedKey);
       })}>
       {action.error && <Alert showIcon type="error" message={action.error} />}
       <Form.Item name="name" label="密钥名称" rules={[{ required: true, message: '请输入密钥名称' }]}><Input maxLength={128} showCount /></Form.Item>
+      {!row && <Form.Item name="algorithm" label="算法" tooltip="SM4：国密对称加密；SM2：国密非对称加密与签名；SM3：摘要；AES-256-GCM：EdgeSocket 原生链路加密。" rules={[{ required: true }]}><Select options={algorithms.map((value) => ({
+          value, label: value === 'TLCP' ? 'TLCP（仅登记）' : value === 'SM3' ? 'SM3（无密钥摘要）' : value,
+        }))} /></Form.Item>}
+      <AdvancedConfig>
       {!row && <>
         <Form.Item name="keyCode" label="密钥标识"><Input maxLength={64} showCount placeholder="留空由系统生成" /></Form.Item>
-        <Form.Item name="algorithm" label="算法" rules={[{ required: true }]}><Select options={algorithms.map((value) => ({
-          value, label: value === 'TLCP' ? 'TLCP（仅登记）' : value === 'SM3' ? 'SM3（无密钥摘要）' : value,
-        }))} /></Form.Item>
-        {algorithm === 'SM4' && <Form.Item name="cipherMode" label="工作模式" extra="GCM 推荐；ECB、CBC 和 CTR 仅用于样例验证或兼容登记。">
+        {algorithm === 'SM4' && <Form.Item name="cipherMode" label="工作模式">
           <Select options={modes.map((value) => ({ value, label: value }))} /></Form.Item>}
         <Form.Item name="usageScene" label="用途"><Select options={usages} /></Form.Item>
         {materialRequired && <Form.Item name="creationMode" label="生成方式"><Select options={[
@@ -106,6 +116,7 @@ function EditKey({ row, onClose, onSaved }: { row: SecurityKey | null; onClose: 
       </>}
       <Form.Item name="expireTime" label="有效期"><DatePicker showTime format="YYYY-MM-DD HH:mm:ss" /></Form.Item>
       <Form.Item name="remark" label="备注"><Input.TextArea maxLength={512} showCount /></Form.Item>
+      </AdvancedConfig>
     </Form>
   </Modal>;
 }
@@ -117,7 +128,7 @@ function KeyTestDrawer({ row, onClose }: { row: SecurityKey; onClose: () => void
   const names: Record<string, string> = { ROUND_TRIP: '加解密往返', ENCRYPT: '加密', DECRYPT: '解密', SIGN: '签名',
     VERIFY: '验签', DIGEST: '摘要', DIGEST_VERIFY: '摘要校验', MAC: '计算 HMAC', MAC_VERIFY: 'HMAC 校验' };
   const [operation, setOperation] = useState(operations[0]);
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState('{"unit_code":"U-01","status":"READY"}');
   const [extra, setExtra] = useState('');
   const [result, setResult] = useState<KeyTestResult>();
   const action = usePanelAction(() => {});
@@ -125,7 +136,6 @@ function KeyTestDrawer({ row, onClose }: { row: SecurityKey; onClose: () => void
   const needsSignature = operation.endsWith('VERIFY');
   return <Drawer open title={'算法自检：' + row.name} width={620} onClose={onClose}>
     <div className="governance-stack">
-      <Alert showIcon type="info" message="只测试脱敏样本，不代表任务链路或字段已加密。" />
       <Select aria-label="自检操作" value={operation} options={operations.map((value) => ({ value, label: names[value] }))}
         onChange={(value) => { setOperation(value); setExtra(''); setResult(undefined); }} />
       <Input.TextArea aria-label="测试数据" placeholder={operation === 'DECRYPT' ? '输入 Base64 密文' : '输入脱敏测试文本'}

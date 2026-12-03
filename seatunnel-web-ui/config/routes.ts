@@ -37,6 +37,8 @@ const businessRoutes = [
   ['/sync/file-transfer', './file-transfer'],
   ['/lake/file-resources', './file-resources'],
   ['/sync/stream-link-up', './stream-link-up'],
+  ['/sync/cloud-edge', './cloud-edge'],
+  ['/sync/edge-access', './cloud-edge/legacy'],
   ['/sync/topology', './data-topology'],
   ['/bi', './bi'],
   ['/metrics', './metrics'],

@@ -110,12 +110,6 @@ export default function useFlowBuilder({ form, params }: Props) {
     updateHistoryState();
   }, [updateHistoryState]);
 
-  const replaceWorkflow = useCallback((nextNodes: Node[], nextEdges: Edge[]) => {
-    pushHistory();
-    setNodes(nextNodes);
-    setEdges(nextEdges);
-  }, [pushHistory, setNodes, setEdges]);
-
   const restoreSnapshot = useCallback(
     (snapshot: FlowSnapshot) => {
       const nextSnapshot = cloneSnapshot(snapshot);
@@ -1035,7 +1029,6 @@ export default function useFlowBuilder({ form, params }: Props) {
     getDirectDownstreamNodes,
     refreshNodeSchema,
     refreshDownstreamSchemas,
-    replaceWorkflow,
     getFieldMapperLinkedNodeIds,
     syncTransformPluginConfig,
   };

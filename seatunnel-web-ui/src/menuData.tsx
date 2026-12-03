@@ -77,6 +77,7 @@ export const menuData: MenuDataItem[] = [
         name: '文件资源库',
         icon: <FolderOpenOutlined />,
       },
+      { path: '/sync/cloud-edge', name: '云边协同接入', icon: <CloudServerOutlined /> },
       { path: '/sync/topology', name: '数据拓扑', icon: <ApartmentOutlined /> },
     ],
   },
@@ -123,6 +124,4 @@ export const getMenuDataForAccess = (access?: string) => access === 'admin'
   ? menuData
   : menuData.map((entry) => entry.path === SYSTEM_MENU_PATH
     ? { ...entry, children: entry.children?.filter((child) => child.path !== UNIFIED_USERS_PATH) }
-    : entry.path === '/menu/operations'
-      ? { ...entry, children: entry.children?.filter((child) => child.path !== '/operations/security') }
-      : entry);
+    : entry);

@@ -251,6 +251,7 @@ export default function CustomWorkflow({
                         <span className="ml-1">预览</span>
                       </div>
                     </Popover>
+                    <a href="/operations/protocol?tab=docs" target="_blank" rel="noreferrer" className="text-[14px]">协议参数手册</a>
 
                     {hoconContent?.trim() ? (
                       <Popconfirm

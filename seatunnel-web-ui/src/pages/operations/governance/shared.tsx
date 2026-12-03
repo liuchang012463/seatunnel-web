@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import './style.less';
 
 const labelMap: Record<string, [string, StatusChipTone]> = {
+  CREATED: ['待启动', 'neutral'], STARTING: ['启动中', 'processing'], RUNNING: ['运行中', 'success'], STOPPING: ['停止中', 'processing'],
+  CANCELED: ['已停止', 'neutral'], CANCELLED: ['已停止', 'neutral'], FINISHED: ['已结束', 'neutral'], FAILED: ['失败', 'error'], LOST: ['作业已失效', 'warning'],
   ENABLED: ['启用', 'success'], DISABLED: ['已停用', 'neutral'], EXPIRED: ['已过期', 'warning'],
   AUTHORIZED: ['已授权', 'success'], REVOKED: ['已吊销', 'error'],
   DRAFT: ['草稿', 'processing'], PUBLISHED: ['已发布', 'success'],
@@ -99,7 +101,7 @@ export function ReferenceDrawer({ path, onClose }: { path: string; onClose: () =
       rows={(data || []).map((item) => ({ ...item, id: item.jobType + ':' + item.jobId }))}
       total={data?.length} columns={[
         { title: '任务名称', dataIndex: 'jobName', render: (name, row) => name || row.jobId },
-        { title: '任务类型', dataIndex: 'jobType', render: (type) => type === 'BATCH' ? '批量引接' : '实时引接' },
+        { title: '任务类型', dataIndex: 'jobType', render: (type) => ({ BATCH: '批量引接', STREAMING: '实时引接', CLOUD_EDGE: '云边协同', EDGE_AGENT: '边缘接入' } as Record<string, string>)[type] || type },
       ]} />
   </Drawer>;
 }

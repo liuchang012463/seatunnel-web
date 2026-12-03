@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- 独立云边协同任务与边缘接入配置，支持 EdgeSocket Token/AES-GCM、结构化日志、官方 Agent 部署包分发及运行监控。
 - Initial project documentation and GitHub community health files.
 - Issue templates for bug reports and feature requests.
 - Pull request template for contributor checklists.
@@ -26,6 +27,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- 协议管理改为 SeaTunnel 3.0.0 的 18 类内置协议手册，区分 Source/Sink 真实 HOCON 参数；安全中心提供管理员维护与普通用户只读视图。
 - The direct OpenMetadata lineage write of the web application was removed: table and column lineage
   is now written by the asset project after it consumes the lineage topic, which is the only path
   that supports many to many lineage.

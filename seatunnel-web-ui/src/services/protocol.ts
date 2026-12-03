@@ -2,7 +2,7 @@ import HttpUtils from '@/utils/HttpUtils';
 
 export type Id = number | string;
 export interface GovernancePage<T> { records: T[]; total: number }
-export interface Reference { jobId: Id; jobType: 'BATCH' | 'STREAMING'; jobName?: string }
+export interface Reference { jobId: Id; jobType: 'BATCH' | 'STREAMING' | 'CLOUD_EDGE' | 'EDGE_AGENT'; jobName?: string }
 export interface Field { fieldName: string; jsonPath?: string; dataType: string; sampleValue?: unknown; comment?: string }
 export interface Mapping {
   sourceField: string;
@@ -33,24 +33,7 @@ export interface Protocol {
   taskCount: number;
   connectorParameters?: { type: string; connectorType: string; paramName: string; paramDesc?: string; defaultValue?: string }[];
 }
-export interface Revision {
-  id: Id; protocolId: Id; version: string; compatMode: string; status: string;
-  fields: Field[]; samplePayload?: string; changeLog?: string; referencedJobCount: number;
-}
-export interface RuleDraft {
-  code: string; name: string; sourceProtocolId?: Id; targetProtocolId?: Id;
-  sourceVersion?: string; targetVersion?: string; sourceFormat?: string; targetFormat?: string;
-  fieldMappings: Mapping[]; remark?: string; parseConfig?: unknown;
-}
-export interface Rule extends RuleDraft {
-  id: Id; status: string; referencedJobCount: number; updateTime: string;
-}
-export interface ParseResult { parseEngine: string; format: string; fields: Field[]; suggestedMappings: Mapping[] }
-export interface PreviewResult { source: unknown; target: unknown; warnings: string[] }
-export interface VersionResult { compatible: boolean; fields: Field[]; errors: string[] }
-export interface MatrixCell { sourceProtocolId: Id; targetProtocolId: Id; supported: boolean; publishedRuleCount: number }
 export const protocolBase = '/api/v1/protocols';
-export const rulesBase = '/api/v1/protocol-rules';
 
 export function queryPath(path: string, values: Record<string, string | number | boolean | undefined>) {
   const query = new URLSearchParams();
@@ -77,25 +60,3 @@ export async function deleteData(path: string) {
 }
 
 export const protocolOptions = () => getData<Protocol[]>(protocolBase + '/options');
-export const listVersions = (id: Id) => getData<Revision[]>(protocolBase + '/' + id + '/versions');
-export const listVersionRuleOptions = (sourceProtocolId: Id, sourceVersion: string) =>
-  getData<Rule[]>(queryPath(rulesBase + '/version-options', { sourceProtocolId, sourceVersion }));
-
-export async function verifyVersionSample(protocolId: Id, version: string, samplePayload: string, rule?: Rule) {
-  const structure = await postData<VersionResult>(protocolBase + '/' + protocolId + '/versions/verify', { version, samplePayload });
-  if (!structure?.compatible || !rule) return { structure };
-
-  const preview = await postData<PreviewResult>(rulesBase + '/preview', {
-    samplePayload,
-    sourceFormat: rule.sourceFormat,
-    targetFormat: rule.targetFormat,
-    parseConfig: rule.parseConfig,
-    fieldMappings: rule.fieldMappings,
-  });
-  return { structure, preview };
-}
-
-export const listRuleOptions = (source: string[], target: string[]) =>
-  getData<Rule[]>(queryPath(rulesBase + '/options', { source: source.join(','), target: target.join(',') }));
-export const scriptRuleOptions = (hoconContent: string) =>
-  postData<{ source: string[]; target: string[]; rules: Rule[] }>(rulesBase + '/script-options', { hoconContent });

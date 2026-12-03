@@ -1,4 +1,5 @@
 export default {
+  'menu.数据引接.云边协同接入': '云边协同接入',
   'menu.reporting': '数据采报',
   'menu.reporting.forms': '数据采报',
   'menu.reporting.reports': '采集报告管理',

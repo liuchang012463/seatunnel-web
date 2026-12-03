@@ -105,23 +105,13 @@ export default function TaskDefinitionView({ kind }: { kind: TaskKind }) {
                   { key: 'source-table', label: '来源表', children: definition.sourceTable || '—' },
                   { key: 'target-table', label: '目标表', children: definition.sinkTable || '—' },
                   { key: 'description', label: '任务说明', children: definition.jobDesc || '—', span: 2 },
-                  ...(definition.governance?.protocolRuleId != null ? [{
-                    key: 'protocol-rule', label: '协议规则', span: 2,
-                    children: [definition.governance.protocolRuleName, definition.governance.protocolVersion,
-                      definition.governance.protocolRuleApplied ? '已应用' : '已绑定'].filter(Boolean).join(' · '),
-                  }] : []),
                   ...(definition.governance?.encryptionKeyId != null ? [{
                     key: 'encryption', label: '安全加密', span: 2,
                     children: [definition.governance.encryptionAlgorithm,
                       definition.governance.encryptionKeyName && (definition.governance.encryptionKeyName
                         + (definition.governance.encryptionKeyVersion ? ' v' + definition.governance.encryptionKeyVersion : '')),
                       definition.governance.encryptionScope && scopeLabels[definition.governance.encryptionScope],
-                      definition.governance.encryptedFields?.join('、'), '策略已配置（不下发引擎）'].filter(Boolean).join(' · '),
-                  }] : []),
-                  ...(definition.governance?.clientAuthId != null ? [{
-                    key: 'client-auth', label: '采集端身份鉴权', span: 2,
-                    children: (definition.governance.clientAuthName || definition.governance.clientAuthId)
-                      + ' · HMAC-SM3 · 已登记（不拦截任务）',
+                      definition.governance.encryptedFields?.join('、')].filter(Boolean).join(' · '),
                   }] : []),
                 ]} />
               )}
