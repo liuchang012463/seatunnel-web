@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 const api = '/api/v1';
 const tasksPath = api + '/cloud-edge/tasks';
@@ -339,13 +340,9 @@ test('uses native downloads after preflight and leaves a failed attempt retryabl
   await fixture(page, tasksPath, []);
   let ready = false;
   let attachments = 0;
+  page.on('download', () => { attachments++; });
   await page.route('**' + configsPath + '/72/bundle?prepare=true', (route) =>
     route.fulfill({ json: ready ? { code: 0, data: true } : { code: 10001, message: '发行包不可用' } }));
-  await page.route('**' + configsPath + '/72/bundle', (route) => {
-    attachments++;
-    return route.fulfill({ contentType: 'application/gzip',
-      headers: { 'Content-Disposition': 'attachment; filename="edge-agent-72.tar.gz"' }, body: 'archive-fixture' });
-  });
   await page.goto('/sync/cloud-edge?deploy=72');
   const dialog = page.getByRole('dialog', { name: /边缘部署/ });
   const download = dialog.getByRole('button', { name: '下载部署包' });
@@ -355,7 +352,9 @@ test('uses native downloads after preflight and leaves a failed attempt retryabl
   ready = true;
   const event = page.waitForEvent('download');
   await download.click();
-  expect((await event).suggestedFilename()).toBe('edge-agent-72.tar.gz');
+  const file = await event;
+  expect(file.suggestedFilename()).toBe('edge-agent-72.tar.gz');
+  expect(await readFile(await file.path(), 'utf8')).toBe('archive-fixture');
   expect(attachments).toBe(1);
   await expect(dialog.getByRole('status')).toContainText('已交给浏览器下载');
 });

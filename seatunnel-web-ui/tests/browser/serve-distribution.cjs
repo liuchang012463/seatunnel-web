@@ -11,6 +11,13 @@ const fixtures = ['Alpha', 'Beta'].map((name, index) => ({
   releaseState: 'OFFLINE', sourceType: 'FAKE', sinkType: 'CONSOLE', executionMode: 'MANUAL',
 }));
 const server = http.createServer(async (req, res) => {
+  // Chrome handles an attachment outside the page, so serve this fixture at the origin.
+  if (req.url === '/api/v1/edge-access/configs/72/bundle') {
+    res.writeHead(200, { 'Content-Type': 'application/gzip',
+      'Content-Disposition': 'attachment; filename="edge-agent-72.tar.gz"' });
+    res.end('archive-fixture');
+    return;
+  }
   let body = ''; for await (const part of req) body += part;
   const params = body ? JSON.parse(body) : {};
   let data = [];
