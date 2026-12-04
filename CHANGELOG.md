@@ -34,6 +34,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- 修复协议全景、安全加密与云边接入列表在桌面视口的操作列截断，调整协议拓扑并为云边任务启用静默状态轮询（#60）。
+- 补齐云边任务单列写入和运行调优说明，边缘配置支持冷启动手动接入与联动凭证默认密钥（#60）。
 - Multi table jobs no longer publish a single dataset whose name is the raw table list; every table
   of the job is published as its own dataset.
 - Relational lineage events use the OpenMetadata table FQN when resolved. Batch jobs with independent

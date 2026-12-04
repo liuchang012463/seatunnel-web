@@ -4,10 +4,10 @@ import { useAccess } from '@umijs/max';
 import StatusChip from '@/components/StatusChip';
 import { deleteData, getData, postData, putData, type Reference } from '@/services/protocol';
 import { keysBase, type IssuedKey, type SecurityKey, type KeyTestResult } from '@/services/security';
-import { Alert, Button, DatePicker, Drawer, Form, Input, Modal, Popconfirm, Select, Space } from 'antd';
+import { Alert, App, Button, DatePicker, Drawer, Form, Input, Modal, Select, Space } from 'antd';
 import dayjs from 'dayjs';
 import { useState } from 'react';
-import { ConfirmDelete, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
+import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
 
 const algorithms = ['SM4', 'SM2', 'SM3', 'HMAC-SM3', 'AES-256-GCM'];
 const modes = ['GCM', 'CBC', 'ECB', 'CTR'];
@@ -18,6 +18,7 @@ const usages = [
 
 export default function SecurityKeyTab({ onChanged }: { onChanged: () => void }) {
   const access = useAccess(); const impact = useSecurityImpact();
+  const { modal } = App.useApp();
   const [issued, setIssued] = useState<IssuedKey>();
   const list = usePaged<SecurityKey>(keysBase);
   const [keyword, setKeyword] = useState('');
@@ -31,7 +32,7 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
   const action = usePanelAction(changed);
   return <>
     {issued?.secretKeyBase64 && <Modal open title="AES-256-GCM 密钥已签发" onCancel={() => setIssued(undefined)} footer={<Button onClick={() => setIssued(undefined)}>已保存并关闭</Button>}><p>Base64 密钥仅在本次签发时展示。</p><Input.TextArea readOnly value={issued.secretKeyBase64} /><Button onClick={() => navigator.clipboard.writeText(issued.secretKeyBase64!)}>复制 Base64 密钥</Button></Modal>}
-    <GovernanceTable<SecurityKey> rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
+    <GovernanceTable<SecurityKey> minTableWidth={1020} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
       onPage={list.change} loading={list.loading} error={action.error || list.error} onRetry={list.reload}
       toolbar={<Space wrap>
         <Input.Search aria-label="搜索密钥" placeholder="密钥名称或标识" value={keyword}
@@ -45,25 +46,29 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增密钥</Button>}
       </Space>}
       columns={[
-        { title: '密钥名称', dataIndex: 'name' }, { title: '密钥标识', dataIndex: 'keyCode' },
-        { title: '算法 / 模式', render: (_, row) => row.algorithm + (row.cipherMode && row.algorithm === 'SM4' ? ' / ' + row.cipherMode : '') },
-        { title: '用途', dataIndex: 'usageScene', render: (value) => usages.find((item) => item.value === value)?.label || value },
-        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', render: (value) => value || '—' },
-        { title: '版本', dataIndex: 'version', render: (value) => 'v' + value },
-        { title: '有效期', dataIndex: 'expireTime', render: (value) => value || '长期' },
-        { title: '关联任务', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
-        { title: '状态', dataIndex: 'status', render: (value) => <GovernanceStatus status={value} /> },
-        { title: '操作', render: (_, row) => <Space size={0}>
+        { title: '密钥名称', dataIndex: 'name', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '密钥标识', dataIndex: 'keyCode', width: 112, render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '算法 / 模式', width: 104, render: (_, row) => row.algorithm + (row.cipherMode && row.algorithm === 'SM4' ? ' / ' + row.cipherMode : '') },
+        { title: '用途', dataIndex: 'usageScene', width: 76, render: (value) => usages.find((item) => item.value === value)?.label || value },
+        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', width: 108, render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
+        { title: '版本', dataIndex: 'version', width: 52, render: (value) => 'v' + value },
+        { title: '有效期', dataIndex: 'expireTime', width: 144, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
+        { title: '状态', dataIndex: 'status', width: 80, render: (value) => <GovernanceStatus status={value} /> },
+        { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>
           <Button type="link" onClick={() => setEdit(row)}>{access.canAdmin ? '编辑' : '详情'}</Button>
           {access.canAdmin && <>
           {row.status === 'ENABLED' && row.algorithm !== 'TLCP' && <Button type="link" onClick={() => setTest(row)}>算法自检</Button>}
-          {row.status !== 'DISABLED' && row.fingerprintSm3 && <Popconfirm title="生成新版本并停用旧密钥？"
-            description="已有任务不自动改绑。" onConfirm={() => action.run(async () => setIssued(await postData<IssuedKey>(keysBase + '/' + row.id + '/rotate')))}
-            okText="轮换" cancelText="取消"><Button type="link" disabled={action.busy}>轮换</Button></Popconfirm>}
-          <Button type="link" disabled={action.busy} onClick={() => action.run(() => impact(keysBase + '/' + row.id, row.status === 'DISABLED' ? '启用密钥？' : '停用密钥？', () => putData(keysBase + '/' + row.id + '/enabled?enabled=' + (row.status === 'DISABLED'))))}>
-            {row.status === 'DISABLED' ? '启用' : '停用'}</Button>
-          <Button type="link" danger onClick={() => action.run(async () =>
-            setDeleting({ row, refs: await getData<Reference[]>(keysBase + '/' + row.id + '/references') || [] }))}>删除</Button>
+          <GovernanceMoreActions items={[
+            ...(row.status !== 'DISABLED' && row.fingerprintSm3 ? [{ key: 'rotate', label: '轮换', disabled: action.busy, onClick: () => {
+              modal.confirm({ title: '生成新版本并停用旧密钥？', content: '已有任务不自动改绑。', okText: '轮换', cancelText: '取消',
+                onOk: () => action.run(async () => setIssued(await postData<IssuedKey>(keysBase + '/' + row.id + '/rotate'))) });
+            } }] : []),
+            { key: 'enabled', label: row.status === 'DISABLED' ? '启用' : '停用', disabled: action.busy, onClick: () =>
+              action.run(() => impact(keysBase + '/' + row.id, row.status === 'DISABLED' ? '启用密钥？' : '停用密钥？', () => putData(keysBase + '/' + row.id + '/enabled?enabled=' + (row.status === 'DISABLED')))) },
+            { key: 'delete', label: '删除', danger: true, onClick: () => action.run(async () =>
+              setDeleting({ row, refs: await getData<Reference[]>(keysBase + '/' + row.id + '/references') || [] })) },
+          ]} />
           </>}
         </Space> },
       ]} />

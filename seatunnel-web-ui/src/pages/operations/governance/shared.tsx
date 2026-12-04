@@ -1,7 +1,7 @@
 import StatusChip, { type StatusChipTone } from '@/components/StatusChip';
 import { getData, queryPath, type GovernancePage, type Reference } from '@/services/protocol';
-import { Alert, Button, Drawer, Modal, Pagination, Space, Table, type TableProps } from 'antd';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Alert, Button, Drawer, Dropdown, Modal, Pagination, Space, Table, Typography, type MenuProps, type TableProps } from 'antd';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import './style.less';
 
 const labelMap: Record<string, [string, StatusChipTone]> = {
@@ -27,16 +27,33 @@ export function useLoad<T>(read: () => Promise<T | undefined>) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const request = useRef(0);
+  const pending = useRef(false);
   useEffect(() => {
-    let current = true;
+    const id = ++request.current;
+    pending.current = true;
     setLoading(true);
     setError('');
-    read().then((value) => { if (current) setData(value); })
-      .catch((reason) => { if (current) setError(errorMessage(reason)); })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
+    read().then((value) => { if (request.current === id) setData(value); })
+      .catch((reason) => { if (request.current === id) setError(errorMessage(reason)); })
+      .finally(() => { if (request.current === id) { pending.current = false; setLoading(false); } });
+    return () => { request.current++; pending.current = false; };
   }, [read, refresh]);
-  return { data, loading, error, reload: () => setRefresh((previous) => previous + 1) };
+  const reload = useCallback(() => setRefresh((previous) => previous + 1), []);
+  const reloadSilent = useCallback(async () => {
+    if (pending.current) return;
+    const id = ++request.current;
+    pending.current = true;
+    try {
+      const value = await read();
+      if (request.current === id) { setData(value); setError(''); }
+    } catch {
+      // 后台轮询失败时保留上次列表，下个周期重试；手动刷新仍显示错误。
+    } finally {
+      if (request.current === id) pending.current = false;
+    }
+  }, [read]);
+  return { data, loading, error, reload, reloadSilent };
 }
 
 export function usePaged<T>(path: string) {
@@ -54,23 +71,37 @@ export function usePaged<T>(path: string) {
 }
 
 export function GovernanceTable<T extends object>({
-  columns, rows, loading, error, toolbar, page, pageSize, total, onPage, onRetry,
+  columns, rows, loading, error, toolbar, page, pageSize, total, onPage, onRetry, minTableWidth,
 }: {
   columns: TableProps<T>['columns']; rows?: T[]; loading?: boolean; error?: string; toolbar?: ReactNode;
   page?: number; pageSize?: number; total?: number; onPage?: (page: number, size: number) => void; onRetry?: () => void;
+  minTableWidth?: number;
 }) {
   return <section className="governance-panel">
     {toolbar && <div className="governance-tools">{toolbar}</div>}
     {error && <Alert type="error" showIcon message={error} action={onRetry && <Button onClick={onRetry}>重试</Button>} />}
     <div className="governance-table-scroll">
       <Table<T> rowKey={(row) => String((row as { id: unknown }).id)} columns={columns}
-        dataSource={rows || []} loading={loading} pagination={false} scroll={{ x: 'max-content' }} />
+        className={minTableWidth ? 'governance-compact-table' : undefined}
+        size={minTableWidth ? 'small' : undefined} tableLayout={minTableWidth ? 'fixed' : undefined}
+        dataSource={rows || []} loading={loading} pagination={false} scroll={{ x: minTableWidth ?? 'max-content' }} />
     </div>
     <div className="governance-pagination">
       <Pagination current={page || 1} pageSize={pageSize || 10} total={total || 0} disabled={!total}
         showSizeChanger={!!onPage} showTotal={(count) => '共 ' + count + ' 条'} onChange={onPage} />
     </div>
   </section>;
+}
+
+export function GovernanceCellText({ children }: { children: string }) {
+  return <Typography.Text className="governance-cell-text" tabIndex={0}
+    ellipsis={{ tooltip: { title: children, trigger: ['hover', 'focus'] } }}>{children}</Typography.Text>;
+}
+
+export function GovernanceMoreActions({ items }: { items: MenuProps['items'] }) {
+  return <Dropdown menu={{ items }} trigger={['click']} autoFocus>
+    <Button type="link">更多</Button>
+  </Dropdown>;
 }
 
 export function usePanelAction(onChanged: () => void) {

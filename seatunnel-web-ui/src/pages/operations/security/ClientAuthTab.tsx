@@ -5,7 +5,7 @@ import { clientsBase, listKeyOptions, type AuthTestResult, type ClientCredential
 import { Alert, Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
-import { ConfirmDelete, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
+import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
 import { useSecurityImpact } from './impact';
 
 const nodeTypes = [{ value: 'EDGE', label: '边缘终端' }, { value: 'SYSTEM', label: '业务源节点' }, { value: 'TERMINAL', label: '采报终端' }];
@@ -18,26 +18,33 @@ export default function ClientAuthTab({ onChanged }: { onChanged: () => void }) 
   const [deleting, setDeleting] = useState<{ row: ClientCredential; refs: Reference[] }>();
   const changed = () => { list.reload(); onChanged(); }; const action = usePanelAction(changed);
   return <>
-    <GovernanceTable<ClientCredential> rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
+    <GovernanceTable<ClientCredential> minTableWidth={1020} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
       onPage={list.change} loading={list.loading} error={action.error || list.error} onRetry={list.reload} toolbar={<Space wrap>
         <Input.Search aria-label="搜索采集端" value={keyword} placeholder="采集端名称或标识" onChange={(e) => setKeyword(e.target.value)} onSearch={(value) => list.search({ keyword: value })} />
         <Select allowClear aria-label="采集端状态筛选" placeholder="全部状态" style={{ width: 160 }} options={['AUTHORIZED', 'REVOKED', 'EXPIRED'].map((value) => ({ value, label: { AUTHORIZED: '已授权', REVOKED: '已吊销', EXPIRED: '已过期' }[value] }))} onChange={(status) => list.search({ keyword, status })} />
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增采集端</Button>}
       </Space>} columns={[
-        { title: '采集端名称', dataIndex: 'name' }, { title: '节点类型', dataIndex: 'nodeType', render: (value) => nodeTypes.find((n) => n.value === value)?.label || value },
-        { title: '鉴权方式', render: () => 'EdgeSocket Token' }, { title: 'Token 指纹', dataIndex: 'tokenFingerprint', render: (value) => value || '请重置 Token' },
-        { title: 'IP 白名单', dataIndex: 'ipWhitelist', render: (value) => value || '未限制' }, { title: '有效期', dataIndex: 'expireTime', render: (value) => value || '长期' },
-        { title: '关联任务', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
-        { title: '状态', dataIndex: 'status', render: (status) => <GovernanceStatus status={status} /> },
-        { title: '操作', render: (_, row) => <Space size={0}>
+        { title: '采集端名称', dataIndex: 'name', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '节点类型', dataIndex: 'nodeType', width: 96, render: (value) => nodeTypes.find((n) => n.value === value)?.label || value },
+        { title: '鉴权方式', width: 134, render: () => 'EdgeSocket Token' },
+        { title: 'Token 指纹', dataIndex: 'tokenFingerprint', width: 112, render: (value) => <GovernanceCellText>{value || '请重置 Token'}</GovernanceCellText> },
+        { title: 'IP 白名单', dataIndex: 'ipWhitelist', width: 112, render: (value) => <GovernanceCellText>{value || '未限制'}</GovernanceCellText> },
+        { title: '有效期', dataIndex: 'expireTime', width: 144, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
+        { title: '状态', dataIndex: 'status', width: 80, render: (status) => <GovernanceStatus status={status} /> },
+        { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>
           <Button type="link" onClick={() => setEdit(row)}>{access.canAdmin ? '编辑' : '详情'}</Button>
           <Button type="link" onClick={() => action.run(async () => setSnippet(await getData(clientsBase + '/' + row.id + '/config')))}>查看配置</Button>
-          {access.canAdmin && <>
-            <Button type="link" onClick={() => setTest(row)}>令牌校验</Button>
-            <Button type="link" onClick={() => { action.run(() => impact(clientsBase + '/' + row.id, '重置 Token？', async () => { setIssued(await postData<IssuedCredential>(clientsBase + '/' + row.id + '/reset')); })); }}>重置 Token</Button>
-            <Button type="link" onClick={() => { action.run(() => impact(clientsBase + '/' + row.id, row.status === 'REVOKED' ? '恢复授权？' : '吊销 Token？', () => putData(clientsBase + '/' + row.id + '/authorized?authorized=' + (row.status === 'REVOKED')))); }}>{row.status === 'REVOKED' ? '恢复授权' : '吊销'}</Button>
-            <Button type="link" danger onClick={() => action.run(async () => setDeleting({ row, refs: await getData<Reference[]>(clientsBase + '/' + row.id + '/references') || [] }))}>删除</Button>
-          </>}
+          {access.canAdmin && <GovernanceMoreActions items={[
+            { key: 'test', label: '令牌校验', onClick: () => setTest(row) },
+            { key: 'reset', label: '重置 Token', onClick: () => action.run(() => impact(clientsBase + '/' + row.id, '重置 Token？', async () => {
+              setIssued(await postData<IssuedCredential>(clientsBase + '/' + row.id + '/reset'));
+            })) },
+            { key: 'authorize', label: row.status === 'REVOKED' ? '恢复授权' : '吊销', onClick: () =>
+              action.run(() => impact(clientsBase + '/' + row.id, row.status === 'REVOKED' ? '恢复授权？' : '吊销 Token？', () => putData(clientsBase + '/' + row.id + '/authorized?authorized=' + (row.status === 'REVOKED')))) },
+            { key: 'delete', label: '删除', danger: true, onClick: () =>
+              action.run(async () => setDeleting({ row, refs: await getData<Reference[]>(clientsBase + '/' + row.id + '/references') || [] })) },
+          ]} />}
         </Space> },
       ]} />
     {edit !== undefined && <EditClient row={edit} onClose={() => setEdit(undefined)} onSaved={(secret) => { setEdit(undefined); if (secret) setIssued(secret); changed(); }} />}

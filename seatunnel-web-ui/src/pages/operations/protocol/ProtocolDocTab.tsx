@@ -46,7 +46,8 @@ export default function ProtocolDocTab({ protocols, initialCode, initialDirectio
         try { await navigator.clipboard.writeText(doc.data!.hoconExample); setCopied('已复制 HOCON'); }
         catch { setCopied('复制失败，请选中下方脚本复制'); }
       }}>复制 HOCON</Button><span role="status">{copied}</span>
-        <Button href={protocol.code === 'EDGESOCKET' ? '/sync/cloud-edge' : '/sync/online-ingestion'}>去脚本模式创建任务</Button></Space>
+        <Button href={protocol.code === 'EDGESOCKET' ? '/sync/cloud-edge' : '/sync/online-ingestion'}>
+          {protocol.code === 'EDGESOCKET' ? '去创建云边协同任务' : '去脚本模式创建任务'}</Button></Space>
       <pre className="governance-code">{doc.data?.hoconExample}</pre>
     </div>
   </section>;
