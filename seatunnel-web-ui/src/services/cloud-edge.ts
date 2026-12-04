@@ -1,5 +1,4 @@
 import { getData, type Id } from './protocol';
-import HttpUtils from '@/utils/HttpUtils';
 
 export const cloudBase = '/api/v1/cloud-edge/tasks';
 export const edgeBase = '/api/v1/edge-access';
@@ -14,6 +13,7 @@ export interface EdgeConfig {
   id: Id; name: string; agentId: string; cloudEdgeTaskId?: Id; endpoint: string; clientAuthId: Id; encryptionKeyId?: Id;
   clientId?: Id; port?: number;
   packetMode: string; manualConnection: boolean; deliveryGuarantee: string; inputId: string; inputPathsJson: string;
+  readFromBeginning?: boolean;
   walSqlitePath: string; retryOptionsJson?: string; createUserId: number; updateTime?: string; remark?: string;
 }
 export interface AgentPackage { fileName: string; version: string; fileSize: number; sha256: string }
@@ -22,15 +22,25 @@ export const listEdgeConfigs = () => getData<EdgeConfig[]>(edgeBase + '/configs'
 export const readPackage = () => getData<AgentPackage>(edgeBase + '/package');
 export interface EngineOption { value: Id; label: string }
 export const listEngineOptions = () => getData<EngineOption[]>('/api/v1/devops/client/option');
+async function artifactRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options });
+  const result = await response.json().catch(() => undefined);
+  if (!response.ok || result?.code !== 0) {
+    throw new Error(result?.message || result?.msg || '发行包操作失败，请重试或确认登录状态');
+  }
+  return result.data;
+}
 export async function uploadPackage(file: File) {
   const body = new FormData(); body.append('file', file); body.append('version', '3.0.0');
-  return (await HttpUtils.postForm<AgentPackage>(edgeBase + '/package', body)).data;
+  return artifactRequest<AgentPackage>(edgeBase + '/package', { method: 'POST', body });
 }
 export async function downloadArtifact(path: string, filename: string) {
-  const response = await fetch(path, { credentials: 'include', cache: 'no-store' });
-  if (!response.ok || response.headers.get('Content-Type')?.includes('json')) {
-    const error = await response.json().catch(() => ({})); throw new Error(error.message || error.msg || '下载失败，请核对权限与安全配置');
+  if (!(await artifactRequest<boolean>(path + '?prepare=true', { signal: AbortSignal.timeout(15000) }))) {
+    throw new Error('下载预检未通过，请重试');
   }
-  const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a');
-  link.href = url; link.download = filename; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Let the browser receive the attachment directly instead of loading the whole archive into a Blob.
+  const link = document.createElement('a');
+  link.href = path; link.download = filename; link.hidden = true;
+  document.body.append(link);
+  try { link.click(); } finally { link.remove(); }
 }

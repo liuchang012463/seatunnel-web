@@ -1,6 +1,17 @@
 .cloud-edge-page { min-height: 0; }
 .edge-access-content { display: flex; flex-direction: column; gap: 16px; flex: 1; height: 100%; min-height: 0; }
 .edge-access-tools { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.edge-muted { color: var(--st-color-text-muted); }
+.edge-ellipsized-link.ant-btn {
+  max-width: 100%; padding-inline: 0;
+  > span { overflow: hidden; text-overflow: ellipsis; }
+}
+.edge-drawer-footer, .edge-deploy-body, .edge-deploy-step { display: grid; gap: 12px; }
+.edge-deploy-step { gap: 7px; padding: 12px; border: 1px solid var(--st-color-line); border-radius: 6px;
+  > .ant-btn { justify-self: start; }
+}
+.edge-deploy-body .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.edge-task-output.governance-code { max-height: 68vh; }
 .edge-package-info .ant-typography { overflow-wrap: anywhere; }
 .cloud-edge-address { display: flex; .ant-space-item:last-child { flex: 1; } }
 .edge-config-editor {

@@ -25,14 +25,19 @@ function targetLabel(task: CloudTask) {
   return [task.sinkDatasourceName || dataSourceTypeLabel(task.sinkType), location].filter(Boolean).join(' · ') || '—';
 }
 
-export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onPoll, onChanged, onConfigure }: {
+export default function CloudEdgeTasksTab({ active, focusTask, tasks, configs, loading, onPoll, onChanged, onConfigure, onCloseFocus }: {
   active: boolean; tasks: CloudTask[]; configs: EdgeConfig[]; loading: boolean; onPoll: () => void; onChanged: () => void;
-  onConfigure: (row: CloudTask) => void;
+  onConfigure: (row: CloudTask) => void; focusTask?: Id; onCloseFocus: () => void;
 }) {
   const access = useAccess(); const { initialState } = useModel('@@initialState');
   const [keyword, setKeyword] = useState(''); const [status, setStatus] = useState<string>();
   const [deleting, setDeleting] = useState<CloudTask>();
-  const [detail, setDetail] = useState<CloudTask>();
+  const [detailId, setDetailId] = useState<Id>();
+  const detail = tasks.find((row) => String(row.id) === String(focusTask ?? detailId));
+  const closeDetail = () => {
+    setDetailId(undefined);
+    if (focusTask) onCloseFocus();
+  };
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const action = usePanelAction(onChanged);
@@ -48,11 +53,12 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
   const canEdit = (row: CloudTask) => access.canAdmin || String(row.createUserId) === String(initialState?.currentUser?.userid);
   return <>
     <GovernanceTable<CloudTask> minTableWidth={1060} rows={filtered.slice((page - 1) * size, page * size)} total={filtered.length} page={page} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} loading={loading}
-      error={action.error} onRetry={onChanged} toolbar={<Space wrap>
+      error={action.error} onRetry={onChanged} toolbar={<div className="edge-access-tools"><Space wrap>
         <Input.Search aria-label="搜索云边任务" placeholder="任务名称" value={keyword} onChange={(e) => { setKeyword(e.target.value); setPage(1); }} />
         <Select allowClear aria-label="运行状态筛选" placeholder="全部状态" style={{ width: 160 }} value={status} options={['CREATED', 'STARTING', 'RUNNING', 'STOPPING', 'CANCELED', 'FINISHED', 'FAILED'].map((value) => ({ value, label: { CREATED: '待启动', STARTING: '启动中', RUNNING: '运行中', STOPPING: '停止中', CANCELED: '已停止', FINISHED: '已结束', FAILED: '失败' }[value] }))} onChange={(value) => { setStatus(value); setPage(1); }} />
-        <Button type="primary" onClick={() => history.push('/sync/cloud-edge/create')}>新建云边协同任务</Button><Button onClick={onChanged}>刷新</Button>
-      </Space>} columns={[
+      </Space><Space><Button onClick={onChanged}>刷新</Button>
+        <Button type="primary" onClick={() => history.push('/sync/cloud-edge/create')}>新建云边协同任务</Button>
+      </Space></div>} columns={[
         { title: '任务名称', dataIndex: 'name', width: '29%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
         { title: '同步模式', dataIndex: 'syncMode', width: 104, render: (value) => value === 'FULL' ? '全量镜像同步' : '增量差异同步' },
         { title: '监听地址', dataIndex: 'endpoint', width: '29%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
@@ -62,8 +68,8 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
         { title: '边缘配置数', width: 90, align: 'center', render: (_, row) => configs.filter((c) => String(c.cloudEdgeTaskId) === String(row.id) || String(c.id) === String(row.edgeAgentConfigId)).length },
         { title: '操作', width: 320, fixed: 'right', render: (_, row) => <Space size={0}>
           {canEdit(row) && <Button type="link" loading={action.busy} onClick={() => action.run(() => postData(`${cloudBase}/${row.id}/${liveStatuses.includes(row.status) ? 'stop' : 'start'}`))}>{liveStatuses.includes(row.status) ? '停止' : '启动'}</Button>}
-          {canEdit(row) && <Button type="link" onClick={() => onConfigure(row)}>去配置边缘端</Button>}
-          <Button type="link" onClick={() => setDetail(row)}>{TASK_DETAILS_ACTION}</Button>
+          {canEdit(row) && <Button type="link" onClick={() => onConfigure(row)}>{row.edgeAgentConfigId ? '边缘部署' : '配置边缘端'}</Button>}
+          <Button type="link" onClick={() => setDetailId(row.id)}>{TASK_DETAILS_ACTION}</Button>
           {canEdit(row) && <GovernanceMoreActions items={[
             { key: 'edit', label: '编辑', onClick: () => history.push('/sync/cloud-edge/' + row.id + '/detail') },
             { key: 'delete', label: '删除', danger: true, onClick: () => setDeleting(row) },
@@ -72,8 +78,10 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
       ]} />
     {deleting && <ConfirmDelete title={'删除云边任务：' + deleting.name} onClose={() => setDeleting(undefined)}
       onConfirm={async () => { await deleteData(`${cloudBase}/${deleting.id}`); onChanged(); }} />}
-    {detail && <Drawer open width={900} title={taskDetailsTitle(detail.name)} onClose={() => setDetail(undefined)}>
-      <Tabs key={String(detail.id)} defaultActiveKey={detail.status === 'FAILED' ? 'errors' : 'config'} items={[
+    {active && detail && <Drawer open width="min(900px, 76vw)" title={taskDetailsTitle(detail.name)} onClose={closeDetail}
+      extra={<GovernanceStatus status={detail.status} />}>
+      <Tabs key={`${detail.id}-${focusTask ? 'metrics' : 'detail'}`}
+        defaultActiveKey={focusTask ? 'metrics' : detail.status === 'FAILED' ? 'errors' : 'config'} items={[
         { key: 'config', label: '配置与信息', children: <Descriptions size="small" column={2} items={[
           { key: 'name', label: '任务名称', children: detail.name },
           { key: 'source', label: '来源', children: '边缘 Agent' },

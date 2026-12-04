@@ -5,7 +5,7 @@ import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import { dataSourceCatalogApi, testDataSourceConnection } from '@/pages/data-source/service';
 import { cloudBase, listEdgeConfigs, listEngineOptions, type CloudTask } from '@/services/cloud-edge';
 import { getData, postData, putData, type Id } from '@/services/protocol';
-import { useAccess, useModel, useParams, history } from '@umijs/max';
+import { useAccess, useModel, useParams, useLocation, history } from '@umijs/max';
 import { Alert, AutoComplete, Button, Form, Input, InputNumber, Select, Space, Spin, Steps, Switch } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, useLoad } from '../operations/governance/shared';
@@ -49,16 +49,18 @@ interface Fields {
 
 export default function TaskWizardPage() {
   const { id } = useParams<{ id?: string }>();
+  const { search } = useLocation();
+  const edgeConfigId = new URLSearchParams(search).get('edgeConfigId') || undefined;
   const read = useCallback(() => id ? getData<CloudTask>(cloudBase + '/' + id) : Promise.resolve(undefined), [id]);
   const existing = useLoad(read);
   if (id && !existing.data) {
     return <div className="governance-page">{existing.loading ? <Spin /> : <Alert showIcon type="error"
       message={existing.error || '云边任务不存在'} action={<Button onClick={existing.reload}>重试</Button>} />}</div>;
   }
-  return <TaskWizard key={id ?? 'create'} row={existing.data} />;
+  return <TaskWizard key={id ?? edgeConfigId ?? 'create'} row={existing.data} edgeConfigId={edgeConfigId} />;
 }
 
-function TaskWizard({ row }: { row?: CloudTask }) {
+function TaskWizard({ row, edgeConfigId }: { row?: CloudTask; edgeConfigId?: string }) {
   const [form] = Form.useForm<Fields>();
   const access = useAccess();
   const { initialState } = useModel('@@initialState');
@@ -98,11 +100,18 @@ function TaskWizard({ row }: { row?: CloudTask }) {
   const defaults = {
     ...sink, name: row?.name, remark: row?.remark, targetType: row?.sinkType, syncMode: row?.syncMode || 'INCREMENTAL',
     targetTableName: sink.targetTableName || sink.topic || sink.index,
-    edgeAgentConfigId: row?.edgeAgentConfigId, sinkDatasourceId: row?.sinkDatasourceId,
+    edgeAgentConfigId: row?.edgeAgentConfigId ?? managed.find((item) => String(item.id) === edgeConfigId)?.id,
+    sinkDatasourceId: row?.sinkDatasourceId,
     jsonMode: !!row?.schemaJson, fields: Object.entries(mappings).map(([name, type]) => ({ name, type })),
     checkpointInterval: row?.checkpointInterval ?? 30, priority: row?.priority || 'MEDIUM',
     autoCreateTable: sink.autoCreateTable ?? true, ...(row?.edgeOptionsJson ? JSON.parse(row.edgeOptionsJson) : {}),
   };
+  useEffect(() => {
+    if (row || !edgeConfigId || form.isFieldTouched('edgeAgentConfigId')) return;
+    const candidate = agents.data?.find((item) => String(item.id) === edgeConfigId && item.clientId
+      && (access.canAdmin || String(item.createUserId) === String(initialState?.currentUser?.userid)));
+    if (candidate) form.setFieldValue('edgeAgentConfigId', candidate.id);
+  }, [access.canAdmin, agents.data, edgeConfigId, form, initialState?.currentUser?.userid, row]);
 
   useEffect(() => {
     let current = true;
@@ -204,7 +213,9 @@ function TaskWizard({ row }: { row?: CloudTask }) {
         setSavedMessage('配置已保存');
         await postData(cloudBase + '/' + saved.id + '/start');
       }
-      history.replace(workspace + '?tab=tasks');
+      history.replace(start && body.edgeAgentConfigId
+        ? workspace + '?deploy=' + body.edgeAgentConfigId
+        : workspace + '?tab=tasks');
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(undefined); }
   };
@@ -214,6 +225,7 @@ function TaskWizard({ row }: { row?: CloudTask }) {
     <div className="cloud-edge-wizard-scroll">
       <section className="governance-panel" hidden={step !== 0}>
         <h3>数据同步方式</h3>
+        {agent && <span className="edge-muted">边缘配置已带入：{agent.name}</span>}
         <div className="cloud-edge-grid">
           <Form.Item label="来源"><Input value="Edge Agent（EdgeSocket 边缘接入）" readOnly /></Form.Item>
           <Form.Item name="targetType" label="去向类型" rules={[{ required: true }]}><Select onChange={updateTarget}
