@@ -16,6 +16,7 @@ import org.apache.seatunnel.web.spi.bean.vo.governance.ProtocolMatrixCellVO;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import java.util.*;
+import java.util.stream.Collectors;
 import static org.apache.seatunnel.web.api.governance.GovernanceSupport.*;
 
 /** 平台内置连接器的只读能力目录。 */
@@ -36,8 +37,21 @@ public class ProtocolService {
     }
     public List<ProtocolVO> options() {
         var sources = inventory.dataSourceCounts(); var tasks = inventory.taskCounts();
-        return protocols.selectList(new QueryWrapper<ProtocolEntity>().eq("built_in", true).orderByAsc("id"))
-                .stream().map(row -> view(row, sources, tasks)).toList();
+        return builtInProtocols().stream().map(row -> view(row, sources, tasks)).toList();
+    }
+    public record Catalog(List<ProtocolVO> protocols, long dataSourceCount, long batch, long streaming, long edge) {}
+
+    public Catalog catalog() {
+        var rows = builtInProtocols();
+        var codes = rows.stream().map(ProtocolEntity::getCode).collect(Collectors.toSet());
+        var sources = inventory.dataSourceCounts();
+        var tasks = inventory.taskInventory(codes);
+        return new Catalog(rows.stream().map(row -> view(row, sources, tasks.byProtocol())).toList(),
+                sources.values().stream().mapToLong(Long::longValue).sum(),
+                tasks.batch(), tasks.streaming(), tasks.edge());
+    }
+    private List<ProtocolEntity> builtInProtocols() {
+        return protocols.selectList(new QueryWrapper<ProtocolEntity>().eq("built_in", true).orderByAsc("id"));
     }
     public ProtocolVO get(Long id) { return view(find(id), inventory.dataSourceCounts(), inventory.taskCounts()); }
     private ProtocolEntity find(Long id) {

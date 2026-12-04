@@ -24,6 +24,9 @@ public class ProtocolController {
     @GetMapping("/options") public Result<List<ProtocolVO>> options() {
         users.requireCurrentUser(); return Result.buildSuc(protocols.options());
     }
+    @GetMapping(value="/options", params="summary=true") public Result<ProtocolService.Catalog> catalog() {
+        users.requireCurrentUser(); return Result.buildSuc(protocols.catalog());
+    }
     @GetMapping("/matrix") public Result<List<ProtocolMatrixCellVO>> matrix(
             @RequestParam(value="runtime", defaultValue="BATCH") String runtime,
             @RequestParam(value="allTargets", defaultValue="true") boolean allTargets) {

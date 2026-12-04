@@ -24,12 +24,12 @@ export default function ClientAuthTab({ onChanged }: { onChanged: () => void }) 
         <Select allowClear aria-label="采集端状态筛选" placeholder="全部状态" style={{ width: 160 }} options={['AUTHORIZED', 'REVOKED', 'EXPIRED'].map((value) => ({ value, label: { AUTHORIZED: '已授权', REVOKED: '已吊销', EXPIRED: '已过期' }[value] }))} onChange={(status) => list.search({ keyword, status })} />
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增采集端</Button>}
       </Space>} columns={[
-        { title: '采集端名称', dataIndex: 'name', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '采集端名称', dataIndex: 'name', width: '25%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
         { title: '节点类型', dataIndex: 'nodeType', width: 96, render: (value) => nodeTypes.find((n) => n.value === value)?.label || value },
         { title: '鉴权方式', width: 134, render: () => 'EdgeSocket Token' },
-        { title: 'Token 指纹', dataIndex: 'tokenFingerprint', width: 112, render: (value) => <GovernanceCellText>{value || '请重置 Token'}</GovernanceCellText> },
-        { title: 'IP 白名单', dataIndex: 'ipWhitelist', width: 112, render: (value) => <GovernanceCellText>{value || '未限制'}</GovernanceCellText> },
-        { title: '有效期', dataIndex: 'expireTime', width: 144, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: 'Token 指纹', dataIndex: 'tokenFingerprint', width: '24%', render: (value) => <GovernanceCellText>{value || '请重置 Token'}</GovernanceCellText> },
+        { title: 'IP 白名单', dataIndex: 'ipWhitelist', width: '30%', render: (value) => <GovernanceCellText>{value || '未限制'}</GovernanceCellText> },
+        { title: '有效期', dataIndex: 'expireTime', width: '21%', render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
         { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
         { title: '状态', dataIndex: 'status', width: 80, render: (status) => <GovernanceStatus status={status} /> },
         { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>

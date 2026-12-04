@@ -46,13 +46,13 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增密钥</Button>}
       </Space>}
       columns={[
-        { title: '密钥名称', dataIndex: 'name', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
-        { title: '密钥标识', dataIndex: 'keyCode', width: 112, render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
-        { title: '算法 / 模式', width: 104, render: (_, row) => row.algorithm + (row.cipherMode && row.algorithm === 'SM4' ? ' / ' + row.cipherMode : '') },
+        { title: '密钥名称', dataIndex: 'name', width: '19%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '密钥标识', dataIndex: 'keyCode', width: '21%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '算法 / 模式', width: 112, render: (_, row) => <GovernanceCellText>{row.algorithm + (row.cipherMode && row.algorithm === 'SM4' ? ' / ' + row.cipherMode : '')}</GovernanceCellText> },
         { title: '用途', dataIndex: 'usageScene', width: 76, render: (value) => usages.find((item) => item.value === value)?.label || value },
-        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', width: 108, render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
+        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', width: '37%', render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
         { title: '版本', dataIndex: 'version', width: 52, render: (value) => 'v' + value },
-        { title: '有效期', dataIndex: 'expireTime', width: 144, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: '有效期', dataIndex: 'expireTime', width: '23%', render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
         { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
         { title: '状态', dataIndex: 'status', width: 80, render: (value) => <GovernanceStatus status={value} /> },
         { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>

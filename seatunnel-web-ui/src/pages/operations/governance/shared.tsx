@@ -1,7 +1,7 @@
 import StatusChip, { type StatusChipTone } from '@/components/StatusChip';
 import { getData, queryPath, type GovernancePage, type Reference } from '@/services/protocol';
 import { Alert, Button, Drawer, Dropdown, Modal, Pagination, Space, Table, Typography, type MenuProps, type TableProps } from 'antd';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import './style.less';
 
 const labelMap: Record<string, [string, StatusChipTone]> = {
@@ -77,11 +77,28 @@ export function GovernanceTable<T extends object>({
   page?: number; pageSize?: number; total?: number; onPage?: (page: number, size: number) => void; onRetry?: () => void;
   minTableWidth?: number;
 }) {
+  const tableScroll = useRef<HTMLDivElement>(null);
+  const [available, setAvailable] = useState(0);
+  const proportional = !!minTableWidth && !!columns?.some((column) => String(column.width).endsWith('%'));
+  useLayoutEffect(() => {
+    if (!proportional || !tableScroll.current) return;
+    const element = tableScroll.current;
+    const measure = () => setAvailable(element.clientWidth);
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [proportional]);
+  // 文本列按剩余空间分配，短列不参与比例计算。避免固定表格把多余宽度集中给首列。
+  const fixed = proportional ? columns!.reduce((sum, column) => sum + (typeof column.width === 'number' ? column.width : 0), 0) : 0;
+  const textWidth = Math.max(available, minTableWidth ?? 0) - fixed;
+  const measuredColumns = proportional ? columns!.map((column) =>
+    String(column.width).endsWith('%') ? { ...column, width: textWidth * parseFloat(String(column.width)) / 100 } : column) : columns;
   return <section className="governance-panel">
     {toolbar && <div className="governance-tools">{toolbar}</div>}
     {error && <Alert type="error" showIcon message={error} action={onRetry && <Button onClick={onRetry}>重试</Button>} />}
-    <div className="governance-table-scroll">
-      <Table<T> rowKey={(row) => String((row as { id: unknown }).id)} columns={columns}
+    <div className="governance-table-scroll" ref={tableScroll}>
+      <Table<T> rowKey={(row) => String((row as { id: unknown }).id)} columns={measuredColumns}
         className={minTableWidth ? 'governance-compact-table' : undefined}
         size={minTableWidth ? 'small' : undefined} tableLayout={minTableWidth ? 'fixed' : undefined}
         dataSource={rows || []} loading={loading} pagination={false} scroll={{ x: minTableWidth ?? 'max-content' }} />
