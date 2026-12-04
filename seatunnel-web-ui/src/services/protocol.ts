@@ -60,8 +60,17 @@ export async function deleteData(path: string) {
 }
 
 export const protocolOptions = () => getData<Protocol[]>(protocolBase + '/options');
+export type ProtocolDirection = 'SOURCE' | 'SINK' | 'TRANSFORM' | 'ENV';
+export interface ProtocolComponent {
+  code: string;
+  name: string;
+  direction: 'TRANSFORM' | 'ENV';
+  defaultVersion: string;
+  modes: string[];
+}
 export interface ProtocolCatalog {
   protocols: Protocol[];
+  components: ProtocolComponent[];
   dataSourceCount: number;
   batch: number;
   streaming: number;

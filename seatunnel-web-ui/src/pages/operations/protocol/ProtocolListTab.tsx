@@ -1,37 +1,48 @@
-import type { Protocol } from '@/services/protocol';
-import { Button, Input, Select, Space, Tag } from 'antd';
+import type { Protocol, ProtocolComponent } from '@/services/protocol';
+import { Button, Input, Segmented, Select, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { GovernanceCellText, GovernanceTable } from '../governance/shared';
-import { categories, type OpenManual } from './catalog';
+import { categories, categoryOf, compatibleVersion, modesOf, typeLabels, type Direction, type OpenManual } from './catalog';
 
-export default function ProtocolListTab({ protocols, loading, onDocs }: {
-  protocols: Protocol[]; loading: boolean; onDocs: OpenManual;
+type Row = { id: string; name: string; code: string; identifier: string; version: string; modes: string[]; category?: string };
+
+export default function ProtocolListTab({ protocols, components, loading, onDocs, direction, onDirection }: {
+  protocols: Protocol[]; components: ProtocolComponent[]; loading: boolean; onDocs: OpenManual;
+  direction: Direction; onDirection: (value: Direction) => void;
 }) {
   const [category, setCategory] = useState<string>();
   const [keyword, setKeyword] = useState('');
-  const [direction, setDirection] = useState<string>();
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(10);
   const query = keyword.trim().toLowerCase();
-  const matches = protocols.filter((p) => (!category || category === p.category)
-    && `${p.name} ${p.code} ${p.connectorName || ''} ${p.dataSourceTypes.join(' ')}`.toLowerCase().includes(query)
-    && (!direction || (direction === 'BOTH' ? p.supportSource && p.supportSink : direction === 'SOURCE' ? p.supportSource && !p.supportSink : !p.supportSource && p.supportSink)));
-  return <GovernanceTable<Protocol> minTableWidth={1100} loading={loading} rows={matches.slice((page - 1) * size, page * size)} total={matches.length} page={page} pageSize={size}
-    onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} toolbar={<Space wrap>
+  const connector = direction === 'SOURCE' || direction === 'SINK';
+  const rows: Row[] = connector ? protocols
+    .filter((p) => direction === 'SOURCE' ? p.supportSource : p.supportSink)
+    .map((p) => ({
+      id: String(p.id), code: p.code, name: p.name, identifier: p.dataSourceTypes.join(' / '),
+      version: compatibleVersion(p), modes: modesOf(p), category: categoryOf(p),
+    })) : components.filter((p) => p.direction === direction).map((p) => ({
+      id: p.code, code: p.code, name: p.name, identifier: p.name.split(' ')[0], version: p.defaultVersion, modes: p.modes,
+    }));
+  const matches = rows.filter((row) => (!connector || !category || category === row.category)
+    && `${row.name} ${row.code} ${row.identifier}`.toLowerCase().includes(query));
+  const visiblePage = Math.min(page, Math.max(1, Math.ceil(matches.length / size)));
+  return <GovernanceTable<Row> minTableWidth={760} loading={loading} rows={matches.slice((visiblePage - 1) * size, visiblePage * size)}
+    total={matches.length} page={visiblePage} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }}
+    toolbar={<Space wrap>
+      <Segmented<Direction> aria-label="配置类型" value={direction}
+        options={Object.entries(typeLabels).map(([value, label]) => ({ value: value as Direction, label }))}
+        onChange={(value) => { onDirection(value); setPage(1); }} />
+      {connector && <Select allowClear aria-label="数据源分类" placeholder="全部数据源分类" value={category} style={{ width: 180 }}
+        options={categories.map(({ key, label }) => ({ value: key, label }))} onChange={(value) => { setCategory(value); setPage(1); }} />}
       <Input.Search aria-label="搜索协议" placeholder="协议名称或关键字" value={keyword} onChange={(e) => { setKeyword(e.target.value); setPage(1); }} />
-      <Select allowClear aria-label="协议分类" placeholder="全部分类" value={category} style={{ width: 180 }} options={Object.entries(categories).map(([value, label]) => ({ value, label }))} onChange={(v) => { setCategory(v); setPage(1); }} />
-      <Select allowClear aria-label="协议方向" placeholder="全部方向" value={direction} style={{ width: 160 }} onChange={(v) => { setDirection(v); setPage(1); }}
-        options={[{ value: 'SOURCE', label: '仅 Source' }, { value: 'SINK', label: '仅 Sink' }, { value: 'BOTH', label: '双向' }]} /></Space>}
+    </Space>}
     columns={[
-      { title: '协议名称', dataIndex: 'name', width: '24%', render: (name) => <GovernanceCellText>{name}</GovernanceCellText> },
-      { title: '数据源类型', width: '20%', render: (_, p) => <GovernanceCellText>{p.dataSourceTypes.join(' / ') || '—'}</GovernanceCellText> },
-      { title: '连接器', dataIndex: 'connectorName', width: '14%', render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
-      { title: '传输方式', dataIndex: 'transportType', width: '11%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
-      { title: '方向', width: 116, render: (_, p) => <>{p.supportSource && <Tag>Source</Tag>}{p.supportSink && <Tag>Sink</Tag>}</> },
-      { title: '兼容版本', width: '18%', render: (_, p) => <GovernanceCellText>{String(p.parameters?.compatibleVersions || p.defaultVersion || '—')}</GovernanceCellText> },
-      { title: '任务模式', width: '13%', render: (_, p) => <GovernanceCellText>{((p.parameters?.supportedModes || []) as string[]).join(' / ') || '—'}</GovernanceCellText> },
-      { title: '现网数据源', dataIndex: 'dataSourceCount', width: 92, align: 'center' },
-      { title: '现网任务', dataIndex: 'taskCount', width: 84, align: 'center' },
-      { title: '操作', width: 116, fixed: 'right', render: (_, p) => <Button type="link" onClick={() => onDocs(p.code, p.supportSource ? 'SOURCE' : 'SINK')}>查看配置手册</Button> },
+      { title: '协议名称', dataIndex: 'name', width: '22%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+      { title: '数据源/组件标识', dataIndex: 'identifier', width: '16%', render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
+      { title: '类型', width: '10%', render: () => <Tag>{typeLabels[direction]}</Tag> },
+      { title: '兼容版本', dataIndex: 'version', width: '24%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+      { title: '任务模式', width: '14%', render: (_, row) => <GovernanceCellText>{row.modes.join(' / ') || '—'}</GovernanceCellText> },
+      { title: '操作', width: '14%', render: (_, row) => <Button type="link" onClick={() => onDocs(row.code, direction)}>查看配置手册</Button> },
     ]} />;
 }

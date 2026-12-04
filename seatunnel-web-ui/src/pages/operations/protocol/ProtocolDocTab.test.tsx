@@ -23,3 +23,17 @@ test('loads sink documentation directly without requesting Source', async () => 
   await waitFor(() => expect(getData).toHaveBeenCalledWith('/api/v1/protocols/5/params?direction=SINK'));
   expect(getData).not.toHaveBeenCalledWith('/api/v1/protocols/5/params?direction=SOURCE');
 });
+
+test('shows Env settings without connector direction controls', async () => {
+  (getData as jest.Mock).mockResolvedValue({
+    direction: 'ENV', parameters: [{ paramName: 'checkpoint.interval', paramDesc: '两次保存任务进度之间的毫秒数' }],
+    hoconExample: 'env { checkpoint.interval = 30000 }',
+  });
+  render(React.createElement(ProtocolDocTab, {
+    component: { code: 'ENV', name: 'Env 全局运行环境', direction: 'ENV', defaultVersion: '3.0.0', modes: ['批量', '实时'] },
+    direction: 'ENV',
+  }));
+  expect(await screen.findByText('两次保存任务进度之间的毫秒数')).toBeTruthy();
+  expect(screen.queryByText('Source（来源配置）')).toBeNull();
+  expect(getData).toHaveBeenCalledWith('/api/v1/protocols/components/ENV/params');
+});

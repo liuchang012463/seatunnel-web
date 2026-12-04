@@ -39,4 +39,9 @@ public class ProtocolController {
             @RequestParam("direction") String direction) {
         users.requireCurrentUser(); return Result.buildSuc(protocols.params(id, direction));
     }
+    @GetMapping("/components/{code}/params")
+    public Result<ProtocolService.Document> componentParams(@PathVariable("code") String code) {
+        users.requireCurrentUser();
+        return Result.buildSuc(ProtocolComponentManuals.params(code));
+    }
 }

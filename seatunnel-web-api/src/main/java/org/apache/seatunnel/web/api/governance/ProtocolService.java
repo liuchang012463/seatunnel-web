@@ -39,7 +39,8 @@ public class ProtocolService {
         var sources = inventory.dataSourceCounts(); var tasks = inventory.taskCounts();
         return builtInProtocols().stream().map(row -> view(row, sources, tasks)).toList();
     }
-    public record Catalog(List<ProtocolVO> protocols, long dataSourceCount, long batch, long streaming, long edge) {}
+    public record Catalog(List<ProtocolVO> protocols, long dataSourceCount, long batch, long streaming, long edge,
+                          List<ProtocolComponentManuals.Component> components) {}
 
     public Catalog catalog() {
         var rows = builtInProtocols();
@@ -48,7 +49,7 @@ public class ProtocolService {
         var tasks = inventory.taskInventory(codes);
         return new Catalog(rows.stream().map(row -> view(row, sources, tasks.byProtocol())).toList(),
                 sources.values().stream().mapToLong(Long::longValue).sum(),
-                tasks.batch(), tasks.streaming(), tasks.edge());
+                tasks.batch(), tasks.streaming(), tasks.edge(), ProtocolComponentManuals.components());
     }
     private List<ProtocolEntity> builtInProtocols() {
         return protocols.selectList(new QueryWrapper<ProtocolEntity>().eq("built_in", true).orderByAsc("id"));
