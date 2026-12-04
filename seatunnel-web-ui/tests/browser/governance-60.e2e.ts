@@ -8,8 +8,8 @@ const authPath = api + '/security/client-auth';
 const key = { id: '91', name: '验收链路密钥', keyCode: 'edge-acceptance-' + 'key'.repeat(12), algorithm: 'AES-256-GCM',
   usageScene: 'TRANSPORT', version: 1, fingerprintSm3: 'a'.repeat(64), referencedJobCount: 1, status: 'ENABLED' };
 const otherKey = { ...key, id: '92', name: '手动覆盖密钥' };
-const credential = { id: '81', name: '带默认密钥的凭证', nodeType: 'EDGE', encryptionKeyId: key.id,
-  tokenFingerprint: 'b'.repeat(32), status: 'AUTHORIZED', referencedJobCount: 1 };
+const credential = { id: '81', name: '带默认密钥的凭证', encryptionKeyId: key.id,
+  maskedToken: '••••••62a9', tokenFingerprint: 'b'.repeat(32), status: 'AUTHORIZED', referencedJobCount: 1 };
 const noKeyCredential = { ...credential, id: '82', name: '无默认密钥的凭证', encryptionKeyId: null };
 const task = { id: '71', name: '验收云边任务', endpoint: 'gateway.example:9999', status: 'STARTING', encryptionKeyId: key.id,
   createUserId: 1, sinkConfigJson: JSON.stringify({ targetTableName: 'long_target_table_name_for_edge_events' }), sinkType: 'MYSQL' };
@@ -52,51 +52,77 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
     supportSource: true, supportSink: i >= 4, dataSourceCount: 0, taskCount: 0,
     parameters: { compatibleVersions: 'SeaTunnel 3.0.0 / V2 Connector', supportedModes: ['STREAMING'] },
   }));
-  await fixture(page, api + '/protocols/options?summary=true', { protocols, dataSourceCount: 12, batch: 8, streaming: 3, edge: 1 });
+  const components = [
+    { code: 'FIELDMAPPER', name: 'FieldMapper 字段映射', direction: 'TRANSFORM' },
+    { code: 'SQL', name: 'Sql SQL 转换', direction: 'TRANSFORM' },
+    { code: 'ENV', name: 'Env 全局运行环境', direction: 'ENV' },
+  ].map((component) => ({ ...component, defaultVersion: '3.0.0', modes: ['批量', '实时'] }));
+  await fixture(page, api + '/protocols/options?summary=true', { protocols, components, dataSourceCount: 12, batch: 8, streaming: 3, edge: 1 });
+  await fixture(page, api + '/protocols/components/ENV/params', { direction: 'ENV', parameters: [], hoconExample: 'env { parallelism = 1 }' });
   await fixture(page, api + '/protocols/1/params?direction=SOURCE', { direction: 'SOURCE', parameters: [], hoconExample: 'source { EdgeSocket {} }' });
   await fixture(page, api + '/protocols/5/params?direction=SINK', { direction: 'SINK', parameters: [], hoconExample: 'sink { Jdbc {} }' });
   await fixture(page, api + '/protocols/5/params?direction=SOURCE', { direction: 'SOURCE', parameters: [], hoconExample: 'source { Jdbc {} }' });
   await fixture(page, keysPath + '?*', { records: [key], total: 1 });
+  await fixture(page, api + '/security/overview', { cryptoSelfCheckStatus: 'READY', staticEncryptionEnabled: true,
+    activeKeyCount: 1, expiringKeyCount: 0, configuredTaskPercentage: 100, configuredTaskCount: 1, totalTaskCount: 1 });
   await fixture(page, authPath + '?*', { records: [credential], total: 1 });
+  await fixture(page, authPath + '/81/token', { token: 'browser-test-fixture-62a9' });
   await fixture(page, authPath + '/81/config', { hocon: 'source { EdgeSocket {} }', agentYaml: 'transport: {}' });
 
   await page.goto('/operations/protocol');
-  const topology = page.getByRole('region', { name: '多协议接入与转换交互图' });
+  const topology = page.getByRole('region', { name: '多协议接入与转换拓扑' });
   await expect(topology.getByText('Source 接入协议（18）')).toBeVisible();
   await expect(topology.getByText('Sink 写出协议（14）')).toBeVisible();
-  await expect(topology.getByText('选择协议节点查看接入详情')).toBeVisible();
-  const [source, first, engine, second, sink] = await topology.locator(':scope > *').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
-  expect(source.right).toBeLessThan(first.left);
-  expect(first.right).toBeLessThan(engine.left);
-  expect(engine.right).toBeLessThan(second.left);
-  expect(second.right).toBeLessThan(sink.left);
-  expect(first.top).toBe(second.top);
+  const source = topology.locator('[data-side="SOURCE"]');
+  const sink = topology.locator('[data-side="SINK"]');
+  await expect(source.getByRole('button')).toHaveCount(18);
+  await expect(sink.getByRole('button')).toHaveCount(14);
+  const [sourceRect, engineRect, sinkRect] = await topology.locator('.protocol-topology-side, .protocol-core')
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+  expect(sourceRect.right).toBeLessThan(engineRect.left);
+  expect(engineRect.right).toBeLessThan(sinkRect.left);
+  await topology.getByRole('button', { name: '边缘接入 (1)', exact: true }).click();
+  await expect(source.locator('[data-dimmed="false"]')).toHaveCount(1);
+  await expect(sink.locator('[data-dimmed="false"]')).toHaveCount(0);
   await expect(page.getByRole('table')).toHaveCount(0);
-  await topology.getByRole('group', { name: 'Source 接入协议' }).getByRole('button', { name: 'EdgeSocket', exact: true }).click();
-  await topology.getByRole('button', { name: '查看配置手册' }).click();
+  await topology.getByRole('button', { name: '打开配置手册' }).click();
   const manual = page.getByRole('dialog', { name: 'EdgeSocket 配置手册' });
-  await expect(manual.getByText('source { EdgeSocket {} }')).toBeVisible();
+  await expect(manual.locator('pre')).toHaveText('source { EdgeSocket {} }');
   await expect(manual.getByRole('link', { name: '去创建云边协同任务' })).toHaveAttribute('href', '/sync/cloud-edge/create');
-  await page.keyboard.press('Escape');
+  await manual.locator('.ant-modal-close').click();
   await expect(manual).toBeHidden();
-  await expectActionsFit(page, '现网任务');
+  await topology.getByRole('button', { name: /Env 全局运行环境/ }).click();
+  const envManual = page.getByRole('dialog', { name: 'Env 全局运行环境 配置手册' });
+  await expect(envManual.locator('pre')).toHaveText('env { parallelism = 1 }');
+  await envManual.locator('.ant-modal-close').click();
+  await page.getByRole('tab', { name: '协议列表与配置手册' }).click();
+  await expectActionsFit(page, '类型');
+  await expect(page.getByRole('columnheader')).toHaveCount(6);
   await page.getByRole('searchbox', { name: '搜索协议' }).fill('DAMENG');
   const row = page.getByRole('row').filter({ hasText: '达梦 DM8' });
   await row.getByRole('button', { name: '查看配置手册' }).click();
-  await expect(page.getByRole('dialog').getByText('source { Jdbc {} }')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('pre')).toHaveText('source { Jdbc {} }');
   await page.getByText('Sink（去向配置）', { exact: true }).click();
-  await expect(page.getByRole('dialog').getByText('sink { Jdbc {} }')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('pre')).toHaveText('sink { Jdbc {} }');
   await page.goto('/operations/protocol?tab=docs&protocol=DAMENG&direction=SINK');
-  await expect(page.getByRole('dialog', { name: '达梦 DM8 配置手册' }).getByText('sink { Jdbc {} }')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '达梦 DM8 配置手册' }).locator('pre')).toHaveText('sink { Jdbc {} }');
 
   await page.goto('/operations/security');
   await expectActionsFit(page, '状态');
+  await expect(page.getByRole('region', { name: '安全合规概览' })).toBeVisible();
   await page.getByRole('button', { name: /更\s*多/ }).click();
   await page.getByRole('menuitem', { name: '轮换' }).click();
   await expect(page.getByRole('dialog', { name: '生成新版本并停用旧密钥？' })).toBeVisible();
   await page.getByRole('button', { name: /取\s*消/ }).click();
   await page.getByRole('tab', { name: /采集端身份鉴权/ }).click();
   await expectActionsFit(page, '状态');
+  await expect(page.getByRole('region', { name: '安全合规概览' })).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: '节点类型' })).toHaveCount(0);
+  await expect(page.getByText(credential.maskedToken)).toBeVisible();
+  await page.getByRole('button', { name: '显示 Token' }).click();
+  await expect(page.getByText('browser-test-fixture-62a9')).toBeVisible();
+  await page.getByRole('button', { name: '隐藏 Token' }).click();
+  await expect(page.getByText(credential.maskedToken)).toBeVisible();
   await page.getByRole('button', { name: '查看配置' }).click();
   await expect(page.getByRole('dialog', { name: 'EdgeSocket 双端配置' })).toBeVisible();
 
@@ -113,6 +139,18 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
   await expectActionsFit(page, '运行状态');
 });
 }
+
+test('keeps a client token masked for a non-admin user', async ({ page }) => {
+  await fixture(page, api + '/users/currentUser', { id: 2, userid: '2', userName: '验收普通用户', access: 'user' });
+  await fixture(page, keysPath + '?*', { records: [key], total: 1 });
+  await fixture(page, authPath + '?*', { records: [credential], total: 1 });
+  await page.goto('/operations/security');
+  await page.getByRole('tab', { name: /采集端身份鉴权/ }).click();
+  await expect(page.getByText(credential.maskedToken)).toBeVisible();
+  await expect(page.getByRole('button', { name: '显示 Token' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '复制 Token' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '新增采集端' })).toHaveCount(0);
+});
 
 test('polls task status silently and stops while a dialog, hidden document or the edge tab is active', async ({ page }) => {
   let rows = [task];
@@ -219,13 +257,19 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await page.getByRole('button', { name: '新建边缘配置' }).click();
   const agent = page.getByRole('dialog', { name: '新建边缘配置' });
   await agent.getByRole('textbox', { name: '边缘配置名称' }).fill(managedConfig.name);
-  await select(page, agent.getByRole('combobox', { name: '接收引擎集群' }), '验收引擎集群');
+  await expect(agent.getByTitle('验收引擎集群', { exact: true })).toBeVisible();
   await expect(agent.getByRole('textbox', { name: '对外地址 endpoint' })).toHaveValue(managedConfig.endpoint);
   await expect(agent.getByRole('spinbutton', { name: '监听端口' })).toHaveValue('9999');
-  const authSelect = agent.getByRole('combobox', { name: '采集端凭证' });
+  const authSelect = agent.getByRole('combobox', { name: '采集端凭证（Auth Token）' });
+  await expect(agent.getByTitle(credential.name, { exact: true })).toBeVisible();
+  await expect(agent.getByText('帧格式', { exact: true })).toBeHidden();
+  await agent.getByText('高级配置', { exact: true }).click();
   const keySelect = agent.getByRole('combobox', { name: '传输加密密钥' });
-  await select(page, authSelect, credential.name);
   await expect(agent.getByTitle(key.name, { exact: true })).toBeVisible();
+  const remark = agent.getByRole('textbox', { name: '备注' });
+  await remark.scrollIntoViewIfNeeded();
+  await expect(remark).toBeInViewport();
+  await expect(agent.getByRole('button', { name: '保存边缘配置' })).toBeInViewport();
   await select(page, keySelect, otherKey.name);
   await expect(agent.getByTitle(otherKey.name, { exact: true })).toBeVisible();
   await select(page, authSelect, noKeyCredential.name);
