@@ -24,6 +24,25 @@ import static org.hamcrest.Matchers.containsString;
 class SeaTunnelRestClientUploadTest {
 
     @Test
+    void encodesJobNamesExactlyOnceAcrossSubmitMethods() {
+        RestTemplate restTemplate = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);
+        SeaTunnelClientResolver resolver = mock(SeaTunnelClientResolver.class);
+        when(resolver.resolveBaseApiUrl(7L)).thenReturn("http://engine.test");
+        SeaTunnelRestClient client = new SeaTunnelRestClient(restTemplate, resolver);
+        String name = "云边 #79 & +";
+        String encoded = "%E4%BA%91%E8%BE%B9%20%2379%20%26%20%2B";
+        for (String path : new String[]{"/submit-job?format=hocon&", "/submit-job?format=json&", "/submit-job/upload?"}) {
+            server.expect(requestTo("http://engine.test" + path + "jobId=601&jobName=" + encoded))
+                    .andExpect(method(HttpMethod.POST)).andRespond(withSuccess("{\"jobId\":\"601\"}", MediaType.APPLICATION_JSON));
+        }
+        client.submitJobText(7L, "env {}", "hocon", "601", name, null);
+        client.submitJobJson(7L, Map.of(), "601", name, null);
+        client.submitJobUpload(7L, new byte[0], "job.conf", "601", name, null);
+        server.verify();
+    }
+
+    @Test
     void uploadsCompleteUtf8ConfigWith450TablesAndEngineThreeSavepointId() {
         RestTemplate restTemplate = new RestTemplate();
         MockRestServiceServer server = MockRestServiceServer.createServer(restTemplate);

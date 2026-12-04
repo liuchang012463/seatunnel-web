@@ -228,6 +228,10 @@ public class SeaTunnelRestClient {
         }
     }
 
+    private <T> T postSubmit(URI requestUri, Object body, HttpHeaders headers, Class<T> responseType) {
+        return restTemplate.exchange(requestUri, HttpMethod.POST, new HttpEntity<>(body, headers), responseType).getBody();
+    }
+
     private RuntimeException wrap(Exception e, String hint) {
         if (e instanceof HttpStatusCodeException) {
             HttpStatusCodeException he = (HttpStatusCodeException) e;
@@ -732,13 +736,11 @@ public class SeaTunnelRestClient {
 
             appendSubmitJobParams(builder, jobId, jobName, isStartWithSavePoint);
 
-            return post(
-                    clientId,
-                    builder.build(true).toUriString(),
+            return postSubmit(
+                    builder.build(true).toUri(),
                     configText == null ? "" : configText,
                     textHeaders(clientId),
-                    Map.class,
-                    "POST /submit-job(text) failed"
+                    Map.class
             );
         } catch (Exception e) {
             throw wrap(e, "POST /submit-job(text) failed");
@@ -756,13 +758,11 @@ public class SeaTunnelRestClient {
 
             appendSubmitJobParams(builder, jobId, jobName, isStartWithSavePoint);
 
-            return post(
-                    clientId,
-                    builder.build(true).toUriString(),
+            return postSubmit(
+                    builder.build(true).toUri(),
                     configJsonObject,
                     jsonHeaders(clientId),
-                    Map.class,
-                    "POST /submit-job(json) failed"
+                    Map.class
             );
         } catch (Exception e) {
             throw wrap(e, "POST /submit-job(json) failed");
@@ -816,7 +816,7 @@ public class SeaTunnelRestClient {
             }
 
             ResponseEntity<Map> response = jobSubmitRestTemplate.exchange(
-                    builder.build(true).toUriString(),
+                    builder.build(true).toUri(),
                     HttpMethod.POST,
                     request,
                     Map.class
@@ -985,7 +985,9 @@ public class SeaTunnelRestClient {
         }
 
         if (!isBlank(jobName)) {
-            builder.queryParam("jobName", jobName.trim());
+            // A job name is one query value even if it contains spaces, Chinese or delimiters.
+            // Submit with a URI so RestTemplate does not encode this value a second time.
+            builder.queryParam("jobName", UriUtils.encode(jobName.trim(), StandardCharsets.UTF_8));
         }
 
         if (isStartWithSavePoint != null) {

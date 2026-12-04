@@ -3,10 +3,16 @@ import { cloudBase, downloadArtifact, edgeBase, listEngineOptions, readPackage, 
 import { deleteData, getData, postData, putData, type Id } from '@/services/protocol';
 import { listCredentialOptions, listKeyOptions, type ClientCredential, type SecurityKey } from '@/services/security';
 import { useAccess, useModel } from '@umijs/max';
-import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Switch, Typography } from 'antd';
+import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Switch, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceTable, useLoad, usePanelAction } from '../operations/governance/shared';
 import EdgeConnectionCheck from './EdgeConnectionCheck';
+
+function newEdgeId(prefix: string) {
+  // getRandomValues also works when the intranet is accessed directly over HTTP.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return prefix + '-' + Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 export default function EdgeAccessTab({ tasks, configs, taskId, agentId, createRequested, loading, onChanged, onCloseRoute }: {
   tasks: CloudTask[]; configs: EdgeConfig[]; taskId?: Id; agentId?: Id; createRequested: boolean;
@@ -23,16 +29,16 @@ export default function EdgeAccessTab({ tasks, configs, taskId, agentId, createR
   const closeEditor = () => { setEdit(undefined); if (taskId || agentId || createRequested) onCloseRoute(); };
   const canEdit = (row: EdgeConfig) => access.canAdmin || String(row.createUserId) === String(initialState?.currentUser?.userid);
   return <div className="edge-access-content">
-    <section className="edge-package-bar">
-      {hosted.data ? <Space wrap><strong>SeaTunnel Edge Agent {hosted.data.version}</strong><span>{hosted.data.fileName}</span><span>{(hosted.data.fileSize / 1024 / 1024).toFixed(2)} MB</span>
-        <Typography.Text copyable={{ text: hosted.data.sha256 }}>SHA-256：{hosted.data.sha256}</Typography.Text>
-        <Button onClick={() => action.run(() => downloadArtifact(edgeBase + '/package/download', hosted.data!.fileName))}>下载 Edge Agent 部署包</Button></Space>
-        : <span>可直接下载 agent.yaml，上传部署包后支持一键打包下载。</span>}
-      {access.canAdmin && <Button onClick={() => setUploading(true)}>上传/替换部署包</Button>}
-      {hosted.error && <Alert type="error" message={hosted.error} action={<Button onClick={hosted.reload}>重试</Button>} />}
-    </section>
     <GovernanceTable<EdgeConfig> minTableWidth={1020} rows={configs.slice((page - 1) * size, page * size)} total={configs.length} page={page} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} loading={loading}
-        error={action.error} onRetry={onChanged} toolbar={<Button type="primary" onClick={() => setEdit(null)}>新建边缘配置</Button>} columns={[
+        error={action.error} onRetry={onChanged} toolbar={<div className="edge-access-tools">
+          <Button type="primary" onClick={() => setEdit(null)}>新建边缘配置</Button>
+          <Space>
+            <Button onClick={() => { setFile(undefined); setUploading(true); }} loading={hosted.loading}>Edge Agent 发行包管理</Button>
+            <Tag color={hosted.error ? 'error' : hosted.data ? 'success' : undefined}>
+              {hosted.error ? '读取失败' : hosted.loading ? '读取中' : hosted.data ? '已托管' : '未上传'}
+            </Tag>
+          </Space>
+        </div>} columns={[
           { title: '配置名称', dataIndex: 'name', width: '19%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
           { title: '关联云边任务', width: '19%', render: (_, row) => <GovernanceCellText>{tasks.filter((t) => String(t.edgeAgentConfigId) === String(row.id) || String(t.id) === String(row.cloudEdgeTaskId)).map((t) => t.name).join('、') || '—'}</GovernanceCellText> },
           { title: '接入地址', dataIndex: 'endpoint', width: '19%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
@@ -62,9 +68,19 @@ export default function EdgeAccessTab({ tasks, configs, taskId, agentId, createR
         {preview.check && <EdgeConnectionCheck id={preview.check} />}
       </Space>
     </Drawer>}
-    {uploading && <Modal open title="上传 Edge Agent 3.0.0 发行包" okText="上传并托管" cancelText="取消" onCancel={() => setUploading(false)} confirmLoading={action.busy} onOk={() => action.run(async () => {
+    {uploading && <Modal open title="Edge Agent 发行包管理" okText={hosted.data ? '上传并替换' : '上传并托管'} cancelText="关闭" onCancel={() => setUploading(false)}
+      confirmLoading={action.busy} okButtonProps={{ disabled: !file }} footer={access.canAdmin ? undefined : <Button onClick={() => setUploading(false)}>关闭</Button>} onOk={() => action.run(async () => {
       if (!file) throw new Error('请选择 tar.gz 或 zip 发行包'); await uploadPackage(file); hosted.reload(); setUploading(false); setFile(undefined);
-    })}><p>选择包含 bin/seatunnel-edge-agent.sh 与 Agent JAR 的 3.0.0 发行包，最大 500MB。</p><input aria-label="选择 Edge Agent 部署包" type="file" accept=".tar.gz,.zip" onChange={(e) => setFile(e.target.files?.[0])} />
+    })}>
+      {hosted.data && <Space direction="vertical" className="edge-package-info"><strong>SeaTunnel Edge Agent {hosted.data.version}</strong>
+        <span>{hosted.data.fileName} · {(hosted.data.fileSize / 1024 / 1024).toFixed(2)} MB</span>
+        <Typography.Text copyable={{ text: hosted.data.sha256 }}>SHA-256：{hosted.data.sha256}</Typography.Text>
+        <Button onClick={() => action.run(() => downloadArtifact(edgeBase + '/package/download', hosted.data!.fileName))}>下载 Edge Agent 部署包</Button>
+      </Space>}
+      {!hosted.data && !hosted.error && <p>尚未托管发行包。</p>}
+      {hosted.error && <Alert type="error" message={hosted.error} action={<Button onClick={hosted.reload}>重试</Button>} />}
+      {access.canAdmin && <><p>选择包含 bin/seatunnel-edge-agent.sh 与 Agent JAR 的 3.0.0 发行包，最大 500MB。</p>
+        <input aria-label="选择 Edge Agent 部署包" type="file" accept=".tar.gz,.zip" onChange={(e) => setFile(e.target.files?.[0])} /></>}
       {action.error && <Alert type="error" message={action.error} />}</Modal>}
   </div>;
 }
@@ -79,6 +95,10 @@ function AgentEditor({ row, tasks, taskId, onClose, onSaved }: { row: EdgeConfig
   const engines = useLoad(listEngineOptions);
   const lastSuggested = useRef<string>();
   const worker = useRef<string>();
+  const credentialKey = (id?: Id) => {
+    const defaultKey = credentials.find((c) => String(c.id) === String(id))?.encryptionKeyId;
+    return keys.find((k) => String(k.id) === String(defaultKey))?.id ?? null;
+  };
   const updateEndpoint = (port?: number) => {
     const current = form.getFieldValue('endpoint');
     if (current && current !== lastSuggested.current) return;
@@ -89,12 +109,34 @@ function AgentEditor({ row, tasks, taskId, onClose, onSaved }: { row: EdgeConfig
   };
   const task = tasks.find((t) => String(t.id) === String(selected));
   const defaults = useMemo(() => row ? { ...row, inputPaths: JSON.parse(row.inputPathsJson), ...(row.retryOptionsJson ? JSON.parse(row.retryOptionsJson) : {}) }
-    : { cloudEdgeTaskId: taskId, inputPaths: [''], manualConnection: !taskId, packetMode: 'PACKET', deliveryGuarantee: 'BEST_EFFORT', walSqlitePath: 'data/wal.db', agentId: 'agent-' + crypto.randomUUID(), inputId: 'input-' + crypto.randomUUID() }, []);
-  useEffect(() => { Promise.all([listKeyOptions(), listCredentialOptions()]).then(([k, c]) => { setKeys((k || []).filter((v) => v.algorithm === 'AES-256-GCM')); setCredentials(c || []); }).catch((e) => action.setError(String(e))); }, []);
+    : { cloudEdgeTaskId: taskId, inputPaths: [''], manualConnection: !taskId, packetMode: 'PACKET', deliveryGuarantee: 'BEST_EFFORT', walSqlitePath: 'data/wal.db', agentId: newEdgeId('agent'), inputId: newEdgeId('input') }, []);
+  useEffect(() => {
+    let live = true;
+    Promise.all([listKeyOptions(), listCredentialOptions()]).then(([k, c]) => {
+      if (!live) return;
+      const availableKeys = (k || []).filter((v) => v.algorithm === 'AES-256-GCM');
+      const availableCredentials = c || [];
+      setKeys(availableKeys);
+      setCredentials(availableCredentials);
+      if (!row && !legacy && !form.getFieldValue('clientAuthId')) {
+        // 没有专门的默认凭证标记，优先用已关联可用加密密钥的授权凭证。
+        const keyFor = (credential: ClientCredential) => availableKeys.find((key) => String(key.id) === String(credential.encryptionKeyId));
+        const credential = availableCredentials.find((item) => keyFor(item)) ?? availableCredentials[0];
+        if (credential) form.setFieldsValue({ clientAuthId: credential.id, encryptionKeyId: keyFor(credential)?.id ?? null });
+      }
+    }).catch((error) => { if (live) action.setError(String(error)); });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (!row && !legacy && engines.data?.length === 1 && !form.getFieldValue('clientId')) {
+      form.setFieldValue('clientId', engines.data[0].value);
+    }
+  }, [engines.data, form, legacy, row]);
   useEffect(() => {
     if (legacy || !clusterId) return;
     const unchanged = String(row?.clientId) === String(clusterId);
     let live = true;
+    worker.current = undefined;
     Promise.all([
       getData<{ host: string; role: string }[]>(`/api/v1/devops/client/${clusterId}/nodes`),
       unchanged ? Promise.resolve(row?.port) : getData<number>(`${cloudBase}/recommend-port?clientId=${clusterId}`),
@@ -103,7 +145,11 @@ function AgentEditor({ row, tasks, taskId, onClose, onSaved }: { row: EdgeConfig
       const workers = [...new Set((nodes || []).filter((node) => ['WORKER', 'MASTER_AND_WORKER'].includes(node.role?.toUpperCase())).map((node) => node.host))];
       const hosts = [...new Set((nodes || []).map((node) => node.host))];
       worker.current = workers.length === 1 ? workers[0] : hosts.length === 1 ? hosts[0] : undefined;
-      if (!unchanged) { form.setFieldValue('port', port); updateEndpoint(port); }
+      if (!unchanged) {
+        const effectivePort = form.isFieldTouched('port') ? form.getFieldValue('port') : port;
+        form.setFieldValue('port', effectivePort);
+        updateEndpoint(effectivePort);
+      }
     }).catch((error) => { if (live) action.setError(String(error)); });
     return () => { live = false; };
   }, [clusterId, legacy]);
@@ -124,38 +170,53 @@ function AgentEditor({ row, tasks, taskId, onClose, onSaved }: { row: EdgeConfig
   }, [allValues]);
   return <Modal open width={1180} title={row ? '编辑边缘配置' : '新建边缘配置'} onCancel={onClose} okText="保存边缘配置" cancelText="取消" confirmLoading={action.busy} onOk={() => form.submit()}>
     <div className="edge-config-editor"><Form form={form} layout="vertical" initialValues={defaults} onFinish={(values) => action.run(() => row ? putData(`${edgeBase}/configs/${row.id}`, body(values)) : postData(edgeBase + '/configs', body(values)))}>
-      <Form.Item name="name" label="边缘配置名称" rules={[{ required: true, message: '请输入边缘配置名称' }]}><Input maxLength={128} showCount /></Form.Item>
+      <Form.Item name="name" label="边缘配置名称" tooltip="给这台边缘采集设备起一个便于识别的名称，如“机房日志节点-01”。"
+        rules={[{ required: true, message: '请输入边缘配置名称' }]}><Input maxLength={128} showCount /></Form.Item>
       {legacy ? <>
         <Form.Item name="cloudEdgeTaskId" label="关联云边协同任务" tooltip="继承既有任务的 endpoint、Token 与 AES 密钥。" rules={[{ required: !manual }]}><Select disabled={manual} options={tasks.map((t) => ({ value: t.id, label: t.name }))} /></Form.Item>
         {!manual && task && <Space direction="vertical"><span>接入地址 {task.endpoint}</span><span>安全模式 {task.encryptionKeyId ? 'Token + AES-256-GCM' : 'Token'} · {task.packetMode}</span></Space>}
       </> : <>
         <Form.Item name="manualConnection" hidden valuePropName="checked"><Switch /></Form.Item>
-        <Form.Item name="clientId" label="接收引擎集群" rules={[{ required: true }]}><Select loading={engines.loading} options={engines.data || []} /></Form.Item>
+        <div className="edge-receiver-fields">
+          <Form.Item name="clientId" label="接收引擎集群" tooltip="选择接收这台边缘设备数据的中心 SeaTunnel 引擎。"
+            rules={[{ required: true }]}><Select loading={engines.loading} options={engines.data || []}
+              onChange={() => form.setFields([{ name: 'port', touched: false }])} /></Form.Item>
+          <Form.Item name="port" label="监听端口" tooltip="中心引擎用这个端口接收数据，系统会推荐一个可用端口。"
+            rules={[{ required: true }]}><InputNumber min={1} max={65535} onChange={(value) => updateEndpoint(value ?? undefined)} /></Form.Item>
+        </div>
         {engines.error && <Alert type="error" message={engines.error} action={<Button onClick={engines.reload}>重试</Button>} />}
-        <Form.Item name="port" label="监听端口" rules={[{ required: true }]}><InputNumber min={1} max={65535} onChange={(value) => updateEndpoint(value ?? undefined)} /></Form.Item>
       </>}
-      {manual && <><Form.Item name="endpoint" label="对外地址 endpoint" rules={[{ required: true }]}><Input placeholder="worker.example:9999" /></Form.Item>
-        <Form.Item name="clientAuthId" label="采集端凭证" rules={[{ required: true }]}><Select options={credentials.map((c) => ({ value: c.id, label: c.name }))} onChange={(id) => {
-          const defaultKeyId = credentials.find((c) => c.id === id)?.encryptionKeyId;
-          const key = keys.find((k) => String(k.id) === String(defaultKeyId));
-          form.setFieldValue('encryptionKeyId', packet === 'RAW' ? null : key?.id ?? null);
-        }} /></Form.Item>
-        <Form.Item name="packetMode" label="帧格式"><Select options={['PACKET','RAW'].map((value) => ({ value, label: value }))} onChange={(value) => { if (value === 'RAW') form.setFieldValue('encryptionKeyId', null); }} /></Form.Item>
-        <Form.Item name="encryptionKeyId" label="传输加密密钥"><Select allowClear disabled={packet === 'RAW'} options={keys.map((k) => ({ value: k.id, label: k.name }))} /></Form.Item></>}
+      {manual && <>
+        <Form.Item name="endpoint" label="对外地址 endpoint" tooltip="系统会根据集群和端口推荐地址。若边缘端经公网或 NAT 访问，可改为边缘设备能连通的 IP:端口。"
+          rules={[{ required: true }]}><Input placeholder="worker.example:9999" /></Form.Item>
+        <Form.Item name="clientAuthId" label="采集端凭证（Auth Token）" tooltip="边缘端连接时出示这个令牌，只有获授权的设备才能接入。凭证关联的 AES-256-GCM 密钥会自动带入。"
+          rules={[{ required: true }]}><Select options={credentials.map((c) => ({ value: c.id, label: c.name }))}
+            onChange={(id) => form.setFieldValue('encryptionKeyId', packet === 'RAW' ? null : credentialKey(id))} /></Form.Item>
+      </>}
+      <Form.Item label="边缘采集路径（input.paths）" required tooltip="填写边缘设备上要采集的日志或文本文件绝对路径，支持通配符，例如 /mnt/lc/seatunnel-web/seatunnel-web-logs/*.log。">
       <Form.List name="inputPaths" rules={[{ validator: async (_, paths) => { if (!paths?.length) throw new Error('请至少添加一个采集路径'); } }]}>{(fields, { add, remove }, { errors }) => <>
-        <label>边缘采集路径 input.paths</label>{fields.map((field) => <Space key={field.key} className="edge-input-path" align="baseline"><Form.Item name={field.name} rules={[{ required: true, whitespace: true, message: '请输入边缘终端本地文件路径' }]}><Input aria-label={`采集路径 ${field.name + 1}`} placeholder="/var/log/app/*.log" maxLength={2048} /></Form.Item><Button onClick={() => remove(field.name)}>移除</Button></Space>)}
+        {fields.map((field) => <Space key={field.key} className="edge-input-path" align="baseline"><Form.Item name={field.name} rules={[{ required: true, whitespace: true, message: '请输入边缘终端本地文件路径' }]}><Input aria-label={`采集路径 ${field.name + 1}`} placeholder="/var/log/app/*.log" maxLength={2048} /></Form.Item><Button onClick={() => remove(field.name)}>移除</Button></Space>)}
         <Form.ErrorList errors={errors} /><Button onClick={() => add('')}>添加采集路径</Button>
-      </>}</Form.List>
+      </>}</Form.List></Form.Item>
       <AdvancedConfig open={advanced} onOpenChange={setAdvanced}>
         {legacy && <Form.Item name="manualConnection" label="手动指定接入参数" valuePropName="checked" tooltip="外部独立部署云端作业时，可手动选择地址、凭证与密钥。"><Switch /></Form.Item>}
-        <Form.Item name="deliveryGuarantee" label="离线缓存与可靠性" tooltip="BEST_EFFORT 使用 SQLite WAL 离线缓存并重试；NON 不写盘，失败记录丢弃，资源占用最低。"><Select options={[{ value: 'BEST_EFFORT', label: 'WAL 离线缓存（BEST_EFFORT）' }, { value: 'NON', label: '极简低功耗（NON）' }]} /></Form.Item>
-        <Form.Item name="agentId" label="Agent 标识" tooltip="标识边缘 Agent 实例，同一设备重启或升级时请保留。"><Input maxLength={128} /></Form.Item>
-        <Form.Item name="inputId" label="Input 标识" tooltip="标识采集输入，用于恢复读取位点；重启时与 WAL 数据库一起保留。"><Input maxLength={128} /></Form.Item>
-        {delivery === 'BEST_EFFORT' && <Form.Item name="walSqlitePath" label="WAL 缓存路径"><Input maxLength={512} /></Form.Item>}
-        <Form.Item name="max-attempts" label="最大重试次数" tooltip="留空使用 Agent 内置退避策略。"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="backoff-ms" label="初始退避（毫秒）"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="backoff-max-ms" label="最大退避（毫秒）"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="remark" label="备注"><Input.TextArea maxLength={512} showCount /></Form.Item>
+        {manual && <>
+          <Form.Item name="packetMode" label="帧格式" tooltip="默认 PACKET 支持数据包校验和 AES-256-GCM 加密。只有调试纯明文文本时才选 RAW。">
+            <Select options={['PACKET', 'RAW'].map((value) => ({ value, label: value }))}
+              onChange={(value) => form.setFieldValue('encryptionKeyId', value === 'RAW' ? null : credentialKey(form.getFieldValue('clientAuthId')))} />
+          </Form.Item>
+          <Form.Item name="encryptionKeyId" label="传输加密密钥" tooltip="把边缘到云端的网络传输内容加密。默认跟随上方凭证，一般不必修改。">
+            <Select allowClear disabled={packet === 'RAW'} options={keys.map((k) => ({ value: k.id, label: k.name }))} />
+          </Form.Item>
+        </>}
+        <Form.Item name="deliveryGuarantee" label="离线缓存模式" tooltip="有缓存时，暂时发不出的数据先保存在边缘设备，恢复后再重试。极简模式不写盘，发送失败的数据会丢弃。"><Select options={[{ value: 'BEST_EFFORT', label: 'WAL 离线缓存（BEST_EFFORT）' }, { value: 'NON', label: '极简低功耗（NON）' }]} /></Form.Item>
+        <Form.Item name="agentId" label="Agent 标识" tooltip="这台采集程序的编号，同一设备重启或升级时请保持不变。"><Input maxLength={128} /></Form.Item>
+        <Form.Item name="inputId" label="Input 标识" tooltip="这组采集文件的编号，Agent 用它记住读到哪里。重启时与缓存文件一起保留。"><Input maxLength={128} /></Form.Item>
+        {delivery === 'BEST_EFFORT' && <Form.Item name="walSqlitePath" label="WAL 缓存路径" tooltip="边缘设备保存读取进度和未发数据的位置。要选 Agent 有写权限的路径。"><Input maxLength={512} /></Form.Item>}
+        <Form.Item name="max-attempts" label="最大重试次数" tooltip="发送一批数据失败后最多重试几次。留空使用 Agent 默认设置。"><InputNumber min={1} /></Form.Item>
+        <Form.Item name="backoff-ms" label="初始退避（毫秒）" tooltip="第一次失败后，等待多久才再次尝试发送。"><InputNumber min={1} /></Form.Item>
+        <Form.Item name="backoff-max-ms" label="最大退避（毫秒）" tooltip="连续失败时等待时间会延长，最长不超过填写的时间。"><InputNumber min={1} /></Form.Item>
+        <Form.Item name="remark" label="备注" tooltip="可记录设备位置或用途，不会写进发给 Agent 的配置。"><Input.TextArea maxLength={512} showCount /></Form.Item>
       </AdvancedConfig>
       {action.error && <Alert role="alert" type="error" showIcon message={action.error} />}
     </Form><section className="edge-yaml-preview"><strong>config/agent.yaml</strong>{previewError && <Alert type="error" message={previewError} />}<pre className="governance-code">{yaml}</pre></section></div>

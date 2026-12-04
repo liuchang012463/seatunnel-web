@@ -1,12 +1,15 @@
 .cloud-edge-page { min-height: 0; }
 .edge-access-content { display: flex; flex-direction: column; gap: 16px; flex: 1; height: 100%; min-height: 0; }
-.edge-package-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px; border: 1px solid var(--st-color-border); border-radius: 6px; background: var(--st-color-bg-panel); font-size: 14px;
-  .ant-typography { overflow-wrap: anywhere; }
-}
+.edge-access-tools { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.edge-package-info .ant-typography { overflow-wrap: anywhere; }
 .cloud-edge-address { display: flex; .ant-space-item:last-child { flex: 1; } }
-.edge-config-editor { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; min-height: 0; max-height: 70vh;
-  > form, > section { overflow: auto; min-height: 0; padding-right: 8px; }
+.edge-config-editor {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr);
+  gap: 24px; height: min(70vh, 680px); overflow: hidden;
+  > form, > section { overflow: auto; min-height: 0; padding: 2px 8px 3px 2px; }
   .ant-collapse { margin-top: 16px; }
+  .edge-receiver-fields { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 0 12px; }
+  .edge-input-path .ant-form-item { margin-bottom: 6px; }
 }
 .edge-input-path { display: flex; .ant-space-item:first-child { flex: 1; } }
 .edge-yaml-preview { display: flex; flex-direction: column; gap: 12px; .governance-code { flex: 1; white-space: pre-wrap; font-size: 14px; } }
