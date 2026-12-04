@@ -92,6 +92,8 @@ const hiddenRoutes = [
   ['/sync/stream-link-up/:id/config/single', './stream-link-up/config/single', '/sync/stream-link-up'],
   ['/sync/stream-link-up/:id/config/multi', './stream-link-up/config/multi', '/sync/stream-link-up'],
   ['/sync/stream-link-up/:id/config/script', './stream-link-up/config/script', '/sync/stream-link-up'],
+  ['/sync/cloud-edge/create', './cloud-edge/TaskWizard', '/sync/cloud-edge'],
+  ['/sync/cloud-edge/:id/detail', './cloud-edge/TaskWizard', '/sync/cloud-edge'],
 ].map(([path, existing, parentPath]) => ({
   path,
   component: existing,

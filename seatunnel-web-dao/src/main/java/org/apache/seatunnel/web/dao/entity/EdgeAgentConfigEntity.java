@@ -9,6 +9,10 @@ public class EdgeAgentConfigEntity {
     private String agentId;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long cloudEdgeTaskId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long clientId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer port;
     private String endpoint;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long clientAuthId;

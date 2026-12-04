@@ -1,6 +1,4 @@
 .cloud-edge-page { min-height: 0; }
-.cloud-edge-guide { padding: 12px 16px; border: 1px solid var(--st-color-border); border-radius: 6px; background: var(--st-color-bg-panel); font-size: 14px; }
-.cloud-edge-guide-toggle { align-self: flex-start; }
 .edge-access-content { display: flex; flex-direction: column; gap: 16px; flex: 1; height: 100%; min-height: 0; }
 .edge-package-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px; border: 1px solid var(--st-color-border); border-radius: 6px; background: var(--st-color-bg-panel); font-size: 14px;
   .ant-typography { overflow-wrap: anywhere; }
@@ -12,3 +10,29 @@
 }
 .edge-input-path { display: flex; .ant-space-item:first-child { flex: 1; } }
 .edge-yaml-preview { display: flex; flex-direction: column; gap: 12px; .governance-code { flex: 1; white-space: pre-wrap; font-size: 14px; } }
+
+.cloud-edge-wizard { min-height: 0; }
+.cloud-edge-wizard > .ant-steps { flex: none; }
+.cloud-edge-wizard-scroll { flex: 1; min-height: 0; overflow: auto; }
+.cloud-edge-wizard .governance-panel { padding: 16px; }
+.cloud-edge-wizard h3 { margin: 0; font-size: 16px; }
+.cloud-edge-wizard [hidden] { display: none; }
+.cloud-edge-grid, .cloud-edge-writes, .cloud-edge-canvas { display: grid; gap: 12px; }
+.cloud-edge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cloud-edge-writes { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.cloud-edge-writes .governance-panel { min-width: 0; min-height: min(480px, 60vh); }
+.cloud-edge-writes .governance-code { flex: 1; max-height: none; }
+.cloud-edge-canvas {
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  > .governance-panel { min-width: 0; min-height: 300px; }
+  > .governance-panel > .ant-btn { align-self: flex-start; }
+  > span[aria-hidden] { align-self: center; color: var(--st-color-accent); text-align: center; font-size: 20px; }
+}
+.cloud-edge-wizard .cloud-edge-mode-card {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  gap: 8px; height: auto; min-height: 80px; padding: 12px; text-align: left;
+}
+.cloud-edge-wizard-actions {
+  display: flex; justify-content: flex-end; flex: none; gap: 8px; padding: 12px;
+  border: 1px solid var(--st-color-line); border-radius: 6px; background: var(--st-color-bg-panel);
+}

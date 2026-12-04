@@ -28,6 +28,9 @@ public class EdgeAccessController {
     @DeleteMapping("/configs/{id}") public Result<Void> delete(@PathVariable("id") Long id) { configs.delete(id); return Result.buildSuc(); }
     @PostMapping("/preview") public Result<String> preview(@RequestBody EdgeAgentConfigEntity input) { return Result.buildSuc(configs.preview(input)); }
     @GetMapping("/configs/{id}/preview") public Result<String> preview(@PathVariable("id") Long id) { return Result.buildSuc(configs.preview(id)); }
+    @GetMapping("/configs/{id}/connection") public Result<CloudEdgeTaskService.ConnectionObservation> connection(@PathVariable("id") Long id) {
+        return Result.buildSuc(configs.observeConnection(id));
+    }
     @GetMapping("/configs/{id}/agent-yaml") public void yaml(@PathVariable("id") Long id,HttpServletResponse response) throws IOException {
         String yaml=configs.download(id); attachment(response,"agent.yaml","application/yaml;charset=UTF-8");
         response.getOutputStream().write(yaml.getBytes(StandardCharsets.UTF_8));

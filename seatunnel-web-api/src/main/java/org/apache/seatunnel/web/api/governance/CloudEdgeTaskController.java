@@ -20,11 +20,16 @@ public class CloudEdgeTaskController {
             @RequestParam(value="status",required=false) String status) { return Result.buildSuc(tasks.list(keyword,status)); }
     @GetMapping("/recommend-port") public Result<Integer> recommend(@RequestParam("clientId") Long clientId) { return Result.buildSuc(tasks.recommendPort(clientId)); }
     @GetMapping("/clusters/{id}") public Result<java.util.Map<String,String>> cluster(@PathVariable("id") Long id) { return Result.buildSuc(tasks.clusterInfo(id)); }
+    @GetMapping("/{id}") public Result<CloudEdgeTaskEntity> get(@PathVariable("id") Long id) {
+        users.requireCurrentUser(); var task = tasks.get(id); tasks.owner(task.getCreateUserId()); return Result.buildSuc(task);
+    }
     @PostMapping public Result<CloudEdgeTaskEntity> create(@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.save(null,input)); }
     @PutMapping("/{id}") public Result<CloudEdgeTaskEntity> update(@PathVariable("id") Long id,@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.save(id,input)); }
     @PostMapping("/{id}/start") public Result<CloudEdgeTaskEntity> start(@PathVariable("id") Long id) { return Result.buildSuc(tasks.start(id)); }
     @PostMapping("/{id}/stop") public Result<CloudEdgeTaskEntity> stop(@PathVariable("id") Long id) { return Result.buildSuc(tasks.stop(id)); }
     @GetMapping("/{id}/hocon") public Result<String> hocon(@PathVariable("id") Long id) { return Result.buildSuc(tasks.preview(id)); }
+    @PostMapping("/hocon") public Result<String> previewNew(@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.previewDraft(null,input)); }
+    @PostMapping("/{id}/hocon") public Result<String> previewEdit(@PathVariable("id") Long id,@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.previewDraft(id,input)); }
     @GetMapping("/{id}/logs") public Result<String> logs(@PathVariable("id") Long id) { return Result.buildSuc(tasks.logs(id)); }
     @GetMapping("/{id}/metrics") public Result<org.apache.seatunnel.web.api.metrics.streaming.model.StreamingParsedJobMetrics> metrics(@PathVariable("id") Long id) {
         return Result.buildSuc(tasks.metrics(id));

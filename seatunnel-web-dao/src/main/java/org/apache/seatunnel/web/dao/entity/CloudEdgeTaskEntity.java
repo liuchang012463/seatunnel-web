@@ -7,6 +7,8 @@ public class CloudEdgeTaskEntity {
     @TableId(type = IdType.AUTO) private Long id;
     private String name;
     private Long clientId;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long edgeAgentConfigId;
     private String syncMode;
     private Integer port;
     private String endpoint;

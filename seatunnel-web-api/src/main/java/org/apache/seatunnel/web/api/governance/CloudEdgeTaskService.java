@@ -66,6 +66,8 @@ public class CloudEdgeTaskService {
         users.requireCurrentUser(); required(clusters.selectById(clientId),"引擎集群不存在");
         var used = new HashSet<>(tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>().eq("client_id",clientId))
                 .stream().map(CloudEdgeTaskEntity::getPort).toList());
+        agents.selectList(new QueryWrapper<EdgeAgentConfigEntity>().eq("client_id",clientId))
+                .forEach(agent -> used.add(agent.getPort()));
         for(int port=9999;port<=65535;port++) { if(!used.contains(port)) { return port; } }
         throw conflict("没有可用监听端口");
     }
@@ -73,19 +75,62 @@ public class CloudEdgeTaskService {
         users.requireCurrentUser(); var cluster=required(clusters.selectById(clientId),"引擎集群不存在");
         return Map.of("deployMode",cluster.getDeployMode()==null?"":cluster.getDeployMode());
     }
+    List<CloudEdgeTaskEntity> boundTasks(Long agentId) {
+        return tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>().eq("edge_agent_config_id", agentId));
+    }
+    boolean portInUse(Long clientId, Integer port) {
+        return !tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>().eq("client_id", clientId).eq("port", port)).isEmpty();
+    }
+
+    private void applyAgent(CloudEdgeTaskEntity row, boolean lock) {
+        if (row.getEdgeAgentConfigId() == null) { return; }
+        var query = new QueryWrapper<EdgeAgentConfigEntity>().eq("id", row.getEdgeAgentConfigId());
+        if (lock) { query.last("FOR UPDATE"); }
+        var agent = required(agents.selectList(query)
+                .stream().findFirst().orElse(null), "边缘配置不存在");
+        owner(agent.getCreateUserId());
+        row.setClientId(required(agent.getClientId(), "请选择已绑定引擎集群的边缘配置"));
+        row.setPort(agent.getPort());
+        row.setEndpoint(agent.getEndpoint());
+        row.setClientAuthId(agent.getClientAuthId());
+        row.setEncryptionKeyId(agent.getEncryptionKeyId());
+        row.setPacketMode(agent.getPacketMode());
+    }
     @Transactional
     public CloudEdgeTaskEntity save(Long id, CloudEdgeTaskEntity input) {
         users.requireCurrentUser();
         var row = id==null ? new CloudEdgeTaskEntity() : get(id);
         if(id!=null) { owner(row.getCreateUserId()); requireStopped(row); }
         BeanUtils.copyProperties(input,row,"id","deleted","status","engineJobId","createUserId","createTime","updateTime");
+        if (id == null) { required(row.getEdgeAgentConfigId(), "请选择边缘接入配置"); }
+        validate(row, true);
+        builder.build(row,true); // 与实际提交使用相同 Sink 验证与 Doris 任务范围约束。
+        if(id==null) { row.setCreateUserId(users.getCurrentUserId()); row.setStatus("CREATED"); tasks.insert(row); }
+        else { tasks.updateById(row); }
+        syncRef("CLOUD_EDGE",row.getId(),row.getClientAuthId(),row.getEncryptionKeyId());
+        for (var agent : agents.selectList(new QueryWrapper<EdgeAgentConfigEntity>().eq("cloud_edge_task_id",row.getId()).eq("manual_connection",false))) {
+            agent.setEndpoint(row.getEndpoint()); agent.setClientAuthId(row.getClientAuthId());
+            agent.setEncryptionKeyId(row.getEncryptionKeyId()); agent.setPacketMode(row.getPacketMode());
+            agents.updateById(agent); syncRef("EDGE_AGENT",agent.getId(),agent.getClientAuthId(),agent.getEncryptionKeyId());
+        }
+        log.info("云边任务保存: id={}, edgeAgentConfigId={}, clientId={}, port={}, operator={}",
+                row.getId(),row.getEdgeAgentConfigId(),row.getClientId(),row.getPort(),users.getCurrentUserId());
+        return row;
+    }
+    private void validate(CloudEdgeTaskEntity row, boolean lockAgent) {
+        // 云端始终使用已保存的边缘接入参数，不能被向导请求体覆盖。
+        applyAgent(row, lockAgent);
         if(trim(row.getName())==null || row.getName().length()>128) { throw invalid("请输入不超过 128 字的任务名称"); }
         required(clusters.selectById(row.getClientId()),"请选择引擎集群");
         if(row.getPort()==null) { row.setPort(recommendPort(row.getClientId())); }
         validateEndpoint(row.getEndpoint());
         if(row.getPort()<1 || row.getPort()>65535) { throw invalid("监听端口必须在 1–65535 之间"); }
         var existing = tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>().eq("client_id",row.getClientId()).eq("port",row.getPort()));
-        if(existing.stream().anyMatch(t -> !Objects.equals(t.getId(),id))) { throw conflict("该集群监听端口已被其他云边任务使用"); }
+        if(existing.stream().anyMatch(t -> !Objects.equals(t.getId(),row.getId()))) { throw conflict("该集群监听端口已被其他云边任务使用"); }
+        if (row.getEdgeAgentConfigId() == null && !agents.selectList(new QueryWrapper<EdgeAgentConfigEntity>()
+                .eq("client_id", row.getClientId()).eq("port", row.getPort())).isEmpty()) {
+            throw conflict("该集群监听端口已被边缘配置保留");
+        }
         credentials.transportToken(required(row.getClientAuthId(),"请选择采集端凭证"));
         if(row.getEncryptionKeyId()!=null) { credentials.requireTransportKey(row.getEncryptionKeyId()); }
         row.setPacketMode(row.getPacketMode()==null?"PACKET":row.getPacketMode());
@@ -101,17 +146,6 @@ public class CloudEdgeTaskService {
         row.setCheckpointInterval(row.getCheckpointInterval()==null?30:row.getCheckpointInterval());
         if(row.getCheckpointInterval()<1 || row.getCheckpointInterval()>86400) { throw invalid("检查点间隔必须在 1–86400 秒之间"); }
         validateOptions(row);
-        builder.build(row,true); // 与实际提交使用相同 Sink 验证与 Doris 任务范围约束。
-        if(id==null) { row.setCreateUserId(users.getCurrentUserId()); row.setStatus("CREATED"); tasks.insert(row); }
-        else { tasks.updateById(row); }
-        syncRef("CLOUD_EDGE",row.getId(),row.getClientAuthId(),row.getEncryptionKeyId());
-        for (var agent : agents.selectList(new QueryWrapper<EdgeAgentConfigEntity>().eq("cloud_edge_task_id",row.getId()).eq("manual_connection",false))) {
-            agent.setEndpoint(row.getEndpoint()); agent.setClientAuthId(row.getClientAuthId());
-            agent.setEncryptionKeyId(row.getEncryptionKeyId()); agent.setPacketMode(row.getPacketMode());
-            agents.updateById(agent); syncRef("EDGE_AGENT",agent.getId(),agent.getClientAuthId(),agent.getEncryptionKeyId());
-        }
-        log.info("云边任务保存: id={}, clientId={}, port={}, operator={}",row.getId(),row.getClientId(),row.getPort(),users.getCurrentUserId());
-        return row;
     }
     static void validateEndpoint(String endpoint) {
         if(endpoint==null || endpoint.length()>512 || !endpoint.matches("(?:[a-zA-Z0-9_.-]+|\\[[0-9a-fA-F:]+\\]):[0-9]{1,5}")) { throw invalid("请填写边缘端可达的 host:port 地址"); }
@@ -143,6 +177,43 @@ public class CloudEdgeTaskService {
         ref.setClientAuthId(credential); ref.setSecurityKeyId(key); references.upsertRef(ref);
     }
     public String preview(Long id) { users.requireCurrentUser(); return builder.build(get(id),true); }
+    public String previewDraft(Long id, CloudEdgeTaskEntity input) {
+        users.requireCurrentUser();
+        if (id != null) { owner(get(id).getCreateUserId()); }
+        else { required(input.getEdgeAgentConfigId(), "请选择边缘接入配置"); }
+        input.setId(id);
+        validate(input, false);
+        return builder.build(input, true);
+    }
+    public record ConnectionObservation(String state, String jobId, Long receivedRows, String endpoint) {}
+
+    public ConnectionObservation observeConnection(EdgeAgentConfigEntity agent) {
+        credentials.transportToken(agent.getClientAuthId());
+        if (agent.getEncryptionKeyId() != null) { credentials.requireTransportKey(agent.getEncryptionKeyId()); }
+        var linked = agent.getCloudEdgeTaskId() == null ? boundTasks(agent.getId()) : List.of(get(agent.getCloudEdgeTaskId()));
+        Long clientId = agent.getClientId();
+        if (clientId == null && !linked.isEmpty()) { clientId = linked.getFirst().getClientId(); }
+        if (clientId == null) { return new ConnectionObservation("NO_ENGINE", null, null, agent.getEndpoint()); }
+        try {
+            if (engine.overview(clientId, Map.of()) == null) { throw invalid("引擎集群未返回在线状态"); }
+        } catch (Exception ex) {
+            log.debug("边缘连接预检未能连接引擎: agentId={}, clientId={}", agent.getId(), clientId);
+            throw invalid("无法连接接收引擎集群");
+        }
+        for (var task : linked) {
+            if (task.getEngineJobId() == null || !"RUNNING".equals(task.getStatus())) { continue; }
+            var snapshot = metrics(task.getId());
+            if (!"RUNNING".equalsIgnoreCase(snapshot.getJobStatus()) || snapshot.getPipelineMetrics() == null
+                    || snapshot.getPipelineMetrics().isEmpty()) {
+                return new ConnectionObservation("NO_METRICS", task.getEngineJobId(), null, agent.getEndpoint());
+            }
+            // 不把 TCP accept 日志或历史累计值当成当前鉴权成功。
+            long total = snapshot.getPipelineMetrics().values().stream()
+                    .map(pipeline -> pipeline.getReadRowCount()).filter(Objects::nonNull).mapToLong(Long::longValue).sum();
+            return new ConnectionObservation("RUNNING", task.getEngineJobId(), total, agent.getEndpoint());
+        }
+        return new ConnectionObservation("NO_RUNNING_TASK", null, null, agent.getEndpoint());
+    }
     public org.apache.seatunnel.web.api.metrics.streaming.model.StreamingParsedJobMetrics metrics(Long id) {
         users.requireCurrentUser(); var task=get(id);
         if(task.getEngineJobId()==null) { return new org.apache.seatunnel.web.api.metrics.streaming.model.StreamingParsedJobMetrics(); }
