@@ -37,7 +37,7 @@ export default function ProtocolPage() {
     <Tabs className="governance-tabs" activeKey={tab}
       onChange={(key) => history.push(queryPath(pathname, { tab: key === 'docs' ? key : undefined }))} items={[
         { key: 'overview', label: '协议全景', children: <ProtocolOverviewTab catalog={result.data} loading={result.loading} failed={!!result.error} onDocs={manualPath} /> },
-        { key: 'docs', label: '协议列表与配置手册', children:
+        { key: 'docs', label: '协议列表', children:
           <ProtocolListTab protocols={protocols} components={components} loading={result.loading} direction={direction} onDirection={changeDirection} onDocs={manualPath} /> },
       ]} />
     <Modal className="protocol-manual-modal" open={!!(protocol || component)} centered width="min(1200px, 88vw)"

@@ -142,19 +142,29 @@ function KeyTestDrawer({ row, onClose }: { row: SecurityKey; onClose: () => void
   const action = usePanelAction(() => {});
   const needsIv = operation === 'DECRYPT' && row.algorithm !== 'SM2' && row.cipherMode !== 'ECB';
   const needsSignature = operation.endsWith('VERIFY');
-  return <Drawer open title={'算法自检：' + row.name} width={620} onClose={onClose}>
-    <div className="governance-stack">
-      <Select aria-label="自检操作" value={operation} options={operations.map((value) => ({ value, label: names[value] }))}
-        onChange={(value) => { setOperation(value); setExtra(''); setResult(undefined); }} />
-      <Input.TextArea aria-label="测试数据" placeholder={operation === 'DECRYPT' ? '输入 Base64 密文' : '输入脱敏测试文本'}
-        rows={4} showCount maxLength={16384} value={input} onChange={(event) => setInput(event.target.value)} />
-      {(needsIv || needsSignature) && <Input aria-label={needsIv ? 'IV' : '签名或摘要'} value={extra}
-        placeholder={needsIv ? '输入 Base64 IV' : '粘贴签名、摘要或 HMAC'}
-        onChange={(event) => setExtra(event.target.value)} />}
-      <Button type="primary" loading={action.busy} disabled={!input || ((needsIv || needsSignature) && !extra)} onClick={() =>
+  const extraLabel = needsIv ? 'Base64 IV' : row.algorithm === 'SM3' ? '待校验的摘要'
+    : row.algorithm === 'HMAC-SM3' ? '待校验的 HMAC' : '待校验的签名';
+  const missing = !input ? '请输入测试数据。' : (needsIv || needsSignature) && !extra.trim() ? `请输入${extraLabel}。` : '';
+  return <Drawer open title={'算法自检 · ' + row.name} width="min(680px, 72vw)" onClose={onClose}
+    footer={<div className="security-self-test-footer">
+      <span className="security-field-note" aria-live="polite">{missing}</span>
+      <Button type="primary" loading={action.busy} disabled={!!missing} onClick={() =>
         action.run(async () => setResult(await postData<KeyTestResult>(keysBase + '/' + row.id + '/test', {
-          operation, input, iv: needsIv ? extra : undefined, signature: needsSignature ? extra : undefined,
+          operation, input, iv: needsIv ? extra.trim() : undefined, signature: needsSignature ? extra.trim() : undefined,
         })))}>执行自检</Button>
+    </div>}>
+    <div className="security-self-test">
+      <label className="security-self-test-field">自检操作<Select aria-label="自检操作" value={operation} options={operations.map((value) => ({ value, label: names[value] }))}
+        onChange={(value) => { setOperation(value); setExtra(''); setResult(undefined); }} />
+      </label>
+      <label className="security-self-test-field">测试数据
+        <Input.TextArea aria-label="测试数据" aria-describedby="security-test-count" placeholder={operation === 'DECRYPT' ? '输入 Base64 密文' : '输入脱敏测试文本'}
+          rows={5} maxLength={16384} value={input} onChange={(event) => setInput(event.target.value)} />
+        <span className="security-field-note security-test-count" id="security-test-count">{input.length} / 16384</span>
+      </label>
+      {(needsIv || needsSignature) && <label className="security-self-test-field">{extraLabel}（必填）
+        <Input aria-label={extraLabel} value={extra} placeholder={`输入${extraLabel}`} onChange={(event) => setExtra(event.target.value)} />
+      </label>}
       {action.error && <Alert showIcon type="error" message={action.error} />}
       {result && <>
         <Space><StatusChip tone={result.passed ? 'success' : 'error'} label={result.message} />{result.elapsedMillis} ms</Space>

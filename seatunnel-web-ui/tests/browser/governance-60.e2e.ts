@@ -95,9 +95,13 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
   const envManual = page.getByRole('dialog', { name: 'Env 全局运行环境 配置手册' });
   await expect(envManual.locator('pre')).toHaveText('env { parallelism = 1 }');
   await envManual.locator('.ant-modal-close').click();
-  await page.getByRole('tab', { name: '协议列表与配置手册' }).click();
+  await page.getByRole('tab', { name: '协议列表', exact: true }).click();
   await expectActionsFit(page, '类型');
   await expect(page.getByRole('columnheader')).toHaveCount(6);
+  await select(page, page.getByRole('combobox', { name: '配置类型' }), 'Env');
+  await expect(page.getByRole('combobox', { name: '数据源分类' })).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: 'Env 全局运行环境' })).toBeVisible();
+  await select(page, page.getByRole('combobox', { name: '配置类型' }), 'Source');
   await page.getByRole('searchbox', { name: '搜索协议' }).fill('DAMENG');
   const row = page.getByRole('row').filter({ hasText: '达梦 DM8' });
   await row.getByRole('button', { name: '查看配置手册' }).click();
@@ -290,11 +294,10 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await agent.getByRole('textbox', { name: '采集路径 1' }).fill('/var/log/test.log');
   await expect(agent.getByText(/token: "\*{6}"/)).toBeVisible();
   await agent.getByRole('button', { name: '保存边缘配置' }).click();
-  await expect(page.getByRole('row').filter({ hasText: managedConfig.name })).toBeVisible();
-
-  await page.getByRole('tab', { name: '云边协同任务' }).click();
-  await page.getByRole('button', { name: '新建云边协同任务' }).click();
-  await expect(page).toHaveURL(/\/sync\/cloud-edge\/create$/);
+  const deploy = page.getByRole('dialog', { name: /边缘部署/ });
+  await expect(deploy).toBeVisible();
+  await deploy.getByRole('link', { name: '创建并启动云边任务' }).click();
+  await expect(page).toHaveURL(/\/sync\/cloud-edge\/create\?edgeConfigId=72$/);
   const wizard = page.getByRole('form', { name: '新建云边协同任务' });
   await expect(page.getByText(/持续引接边缘端采集的新记录/)).toBeHidden();
   await wizard.getByRole('img', { name: '查看云边同步模式说明' }).focus();
@@ -303,9 +306,9 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await select(page, wizard.getByRole('combobox', { name: '去向类型' }), 'MySQL');
   await expect(wizard.getByRole('textbox', { name: '任务名称' })).toHaveValue('边缘接入-至-MySQL任务');
   await wizard.getByRole('button', { name: '下一步' }).click();
-  await select(page, wizard.getByRole('combobox', { name: '边缘接入配置' }), managedConfig.name);
+  await expect(wizard.getByTitle(managedConfig.name, { exact: true })).toBeVisible();
   await expect(wizard.getByText('监听端口 9999')).toBeVisible();
-  await wizard.getByRole('button', { name: '测试连接', exact: true }).click();
+  await wizard.getByRole('button', { name: '检查接入配置', exact: true }).click();
   await expect(wizard.getByText(/引擎与凭证校验通过/)).toBeVisible();
   await wizard.getByRole('button', { name: '检查引擎节点' }).click();
   await select(page, wizard.getByRole('combobox', { name: '目标数据源' }), '验收目标库');
@@ -322,10 +325,37 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await wizard.getByRole('combobox', { name: '目标表' }).fill('edge_events');
   await expect(wizard.getByLabel('脱敏 HOCON')).toContainText('token = "******"');
   await wizard.getByRole('button', { name: '保存并启动' }).click();
-  await expect(page).toHaveURL(/\/sync\/cloud-edge\?tab=tasks$/);
+  await expect(page).toHaveURL(/\/sync\/cloud-edge\?deploy=72$/);
   expect(started).toBe(true);
   expect(taskDraft).toMatchObject({ edgeAgentConfigId: managedConfig.id, sinkDatasourceId: '61', syncMode: 'INCREMENTAL' });
   expect(taskDraft).not.toHaveProperty('clientAuthId');
-  await expect(page.getByText('运行中', { exact: true })).toBeVisible();
+  await expect(deploy.getByText('运行中', { exact: true })).toBeVisible();
   expect(warnings).toEqual([]);
+});
+
+test('uses native downloads after preflight and leaves a failed attempt retryable', async ({ page }) => {
+  const row = { id: '72', name: '下载验收', endpoint: 'worker.example:9999', inputPathsJson: '["/var/log/test.log"]', createUserId: 1 };
+  await fixture(page, configsPath, [row]);
+  await fixture(page, tasksPath, []);
+  let ready = false;
+  let attachments = 0;
+  await page.route('**' + configsPath + '/72/bundle?prepare=true', (route) =>
+    route.fulfill({ json: ready ? { code: 0, data: true } : { code: 10001, message: '发行包不可用' } }));
+  await page.route('**' + configsPath + '/72/bundle', (route) => {
+    attachments++;
+    return route.fulfill({ contentType: 'application/gzip',
+      headers: { 'Content-Disposition': 'attachment; filename="edge-agent-72.tar.gz"' }, body: 'archive-fixture' });
+  });
+  await page.goto('/sync/cloud-edge?deploy=72');
+  const dialog = page.getByRole('dialog', { name: /边缘部署/ });
+  const download = dialog.getByRole('button', { name: '下载部署包' });
+  await download.click();
+  await expect(dialog.getByRole('alert')).toHaveText('发行包不可用');
+  expect(attachments).toBe(0);
+  ready = true;
+  const event = page.waitForEvent('download');
+  await download.click();
+  expect((await event).suggestedFilename()).toBe('edge-agent-72.tar.gz');
+  expect(attachments).toBe(1);
+  await expect(dialog.getByRole('status')).toContainText('已交给浏览器下载');
 });

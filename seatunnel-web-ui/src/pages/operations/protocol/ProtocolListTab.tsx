@@ -1,6 +1,6 @@
 import { LIST_PAGINATION } from '@/config/pagination';
 import type { Protocol, ProtocolComponent } from '@/services/protocol';
-import { Button, Input, Segmented, Select, Space, Tag } from 'antd';
+import { Button, Input, Select, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { GovernanceCellText, GovernanceTable } from '../governance/shared';
 import { categories, categoryOf, compatibleVersion, modesOf, typeLabels, type Direction, type OpenManual } from './catalog';
@@ -33,9 +33,12 @@ export default function ProtocolListTab({ protocols, components, loading, onDocs
   return <GovernanceTable<Row> minTableWidth={760} loading={loading} rows={matches.slice((visiblePage - 1) * size, visiblePage * size)}
     total={matches.length} page={visiblePage} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }}
     toolbar={<Space wrap>
-      <Segmented<Direction> aria-label="配置类型" value={direction}
+      <Select<Direction> aria-label="配置类型" value={direction} style={{ width: 150 }}
         options={Object.entries(typeLabels).map(([value, label]) => ({ value: value as Direction, label }))}
-        onChange={(value) => { onDirection(value); setPage(1); }} />
+        onChange={(value) => {
+          if (value === 'TRANSFORM' || value === 'ENV') setCategory(undefined);
+          onDirection(value); setPage(1);
+        }} />
       {connector && <Select allowClear aria-label="数据源分类" placeholder="全部数据源分类" value={category} style={{ width: 180 }}
         options={categories.map(({ key, label }) => ({ value: key, label }))} onChange={(value) => { setCategory(value); setPage(1); }} />}
       <Input.Search aria-label="搜索协议" placeholder="协议名称或关键字" value={keyword} onChange={(e) => { setKeyword(e.target.value); setPage(1); }} />

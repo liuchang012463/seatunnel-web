@@ -51,19 +51,19 @@ export default function ClientAuthTab({ onChanged }: { onChanged: () => void }) 
   const [deleting, setDeleting] = useState<{ row: ClientCredential; refs: Reference[] }>();
   const changed = () => { list.reload(); onChanged(); }; const action = usePanelAction(changed);
   return <>
-    <GovernanceTable<ClientCredential> minTableWidth={890} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
+    <GovernanceTable<ClientCredential> minTableWidth={950} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
       onPage={list.change} loading={list.loading} error={action.error || list.error} onRetry={list.reload} toolbar={<Space wrap>
         <Input.Search aria-label="搜索采集端" value={keyword} placeholder="采集端名称或标识" onChange={(e) => setKeyword(e.target.value)} onSearch={(value) => list.search({ keyword: value })} />
         <Select allowClear aria-label="采集端状态筛选" placeholder="全部状态" style={{ width: 160 }} options={['AUTHORIZED', 'REVOKED', 'EXPIRED'].map((value) => ({ value, label: { AUTHORIZED: '已授权', REVOKED: '已吊销', EXPIRED: '已过期' }[value] }))} onChange={(status) => list.search({ keyword, status })} />
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增采集端</Button>}
       </Space>} columns={[
-        { title: '采集端名称', dataIndex: 'name', width: '25%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
-        { title: 'Auth Token', width: '32%', render: (_, row) => <TokenCell key={row.tokenFingerprint} row={row} admin={!!access.canAdmin} /> },
-        { title: 'IP 白名单', dataIndex: 'ipWhitelist', width: '21%', render: (value) => <GovernanceCellText>{value || '未限制'}</GovernanceCellText> },
-        { title: '有效期', dataIndex: 'expireTime', width: '22%', render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
-        { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
-        { title: '状态', dataIndex: 'status', width: 80, render: (status) => <GovernanceStatus status={status} /> },
-        { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>
+        { title: '采集端名称', dataIndex: 'name', width: '46%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: 'Auth Token', width: 195, render: (_, row) => <TokenCell key={row.tokenFingerprint} row={row} admin={!!access.canAdmin} /> },
+        { title: 'IP 白名单', dataIndex: 'ipWhitelist', width: '54%', render: (value) => <GovernanceCellText>{value || '未限制'}</GovernanceCellText> },
+        { title: '有效期', dataIndex: 'expireTime', width: 157, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: '关联任务', width: 80, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
+        { title: '状态', dataIndex: 'status', width: 92, render: (status) => <GovernanceStatus status={status} /> },
+        { title: '操作', width: access.canAdmin ? 200 : 142, fixed: 'right', render: (_, row) => <Space size={8}>
           <Button type="link" onClick={() => setEdit(row)}>{access.canAdmin ? '编辑' : '详情'}</Button>
           <Button type="link" onClick={() => action.run(async () => setSnippet(await getData(clientsBase + '/' + row.id + '/config')))}>查看配置</Button>
           {access.canAdmin && <GovernanceMoreActions items={[
