@@ -71,9 +71,9 @@ export function usePaged<T>(path: string) {
 }
 
 export function GovernanceTable<T extends object>({
-  columns, rows, loading, error, toolbar, page, pageSize, total, onPage, onRetry, minTableWidth,
+  columns, rows, loading, error, toolbar, afterToolbar, page, pageSize, total, onPage, onRetry, minTableWidth,
 }: {
-  columns: TableProps<T>['columns']; rows?: T[]; loading?: boolean; error?: string; toolbar?: ReactNode;
+  columns: TableProps<T>['columns']; rows?: T[]; loading?: boolean; error?: string; toolbar?: ReactNode; afterToolbar?: ReactNode;
   page?: number; pageSize?: number; total?: number; onPage?: (page: number, size: number) => void; onRetry?: () => void;
   minTableWidth?: number;
 }) {
@@ -96,6 +96,7 @@ export function GovernanceTable<T extends object>({
     String(column.width).endsWith('%') ? { ...column, width: textWidth * parseFloat(String(column.width)) / 100 } : column) : columns;
   return <section className="governance-panel">
     {toolbar && <div className="governance-tools">{toolbar}</div>}
+    {afterToolbar}
     {error && <Alert type="error" showIcon message={error} action={onRetry && <Button onClick={onRetry}>重试</Button>} />}
     <div className="governance-table-scroll" ref={tableScroll}>
       <Table<T> rowKey={(row) => String((row as { id: unknown }).id)} columns={measuredColumns}

@@ -44,6 +44,12 @@ public class ClientAuthController {
         return Result.buildSuc(clients.get(id));
     }
 
+    @GetMapping("/{id}/token")
+    public ResponseEntity<Result<ClientAuthService.RevealedToken>> token(@PathVariable("id") Long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Result.buildSuc(clients.revealToken(id, admin())));
+    }
+
     @PostMapping
     public ResponseEntity<Result<ClientAuthIssuedVO>> create(@Valid @RequestBody ClientAuthUpsertDTO request) {
         return issued(clients.create(request, admin()));

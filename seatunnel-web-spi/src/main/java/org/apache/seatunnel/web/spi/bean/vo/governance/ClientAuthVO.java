@@ -17,5 +17,6 @@ public record ClientAuthVO(
         long referencedJobCount,
         String tokenFingerprint,
         Integer defaultPort,
-        Long encryptionKeyId) {
+        Long encryptionKeyId,
+        String maskedToken) {
 }

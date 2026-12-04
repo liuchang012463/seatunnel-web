@@ -9,7 +9,7 @@ export interface SecurityKey {
   fingerprintSm3?: string; version: number; expireTime?: string; status: string; remark?: string; referencedJobCount: number; tokenFingerprint?: string; defaultPort?: number; encryptionKeyId?: Id;
 }
 export interface ClientCredential {
-  id: Id; appId: string; name: string; nodeType: string; authType: string; ipWhitelist?: string;
+  id: Id; appId: string; name: string; authType: string; ipWhitelist?: string; maskedToken?: string;
   expireTime?: string; status: string; lastVerifyTime?: string; remark?: string; referencedJobCount: number; tokenFingerprint?: string; defaultPort?: number; encryptionKeyId?: Id;
 }
 export interface IssuedCredential { id: Id; appId: string; appSecret: string }
@@ -24,4 +24,5 @@ export interface IssuedKey { key: SecurityKey; secretKeyBase64?: string }
 
 export const listKeyOptions = () => getData<SecurityKey[]>(keysBase + '/options');
 export const listCredentialOptions = () => getData<ClientCredential[]>(clientsBase + '/options');
+export const readClientToken = async (id: Id) => (await getData<{ token: string }>(`${clientsBase}/${id}/token`)).token;
 export const securityOverview = () => getData<SecurityOverview>(securityBase + '/overview');

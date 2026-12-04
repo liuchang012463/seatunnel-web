@@ -8,6 +8,7 @@ import { Alert, App, Button, DatePicker, Drawer, Form, Input, Modal, Select, Spa
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceStatus, GovernanceTable, ReferenceDrawer, usePaged, usePanelAction } from '../governance/shared';
+import ComplianceOverviewBar from './ComplianceOverviewBar';
 
 const algorithms = ['SM4', 'SM2', 'SM3', 'HMAC-SM3', 'AES-256-GCM'];
 const modes = ['GCM', 'CBC', 'ECB', 'CTR'];
@@ -16,7 +17,7 @@ const usages = [
   { value: 'INTEGRITY', label: '完整性校验' }, { value: 'GENERAL', label: '通用' },
 ];
 
-export default function SecurityKeyTab({ onChanged }: { onChanged: () => void }) {
+export default function SecurityKeyTab({ onChanged, revision }: { onChanged: () => void; revision: number }) {
   const access = useAccess(); const impact = useSecurityImpact();
   const { modal } = App.useApp();
   const [issued, setIssued] = useState<IssuedKey>();
@@ -32,7 +33,7 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
   const action = usePanelAction(changed);
   return <>
     {issued?.secretKeyBase64 && <Modal open title="AES-256-GCM 密钥已签发" onCancel={() => setIssued(undefined)} footer={<Button onClick={() => setIssued(undefined)}>已保存并关闭</Button>}><p>Base64 密钥仅在本次签发时展示。</p><Input.TextArea readOnly value={issued.secretKeyBase64} /><Button onClick={() => navigator.clipboard.writeText(issued.secretKeyBase64!)}>复制 Base64 密钥</Button></Modal>}
-    <GovernanceTable<SecurityKey> minTableWidth={1020} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
+    <GovernanceTable<SecurityKey> minTableWidth={940} rows={list.data?.records} total={list.data?.total} page={list.page} pageSize={list.size}
       onPage={list.change} loading={list.loading} error={action.error || list.error} onRetry={list.reload}
       toolbar={<Space wrap>
         <Input.Search aria-label="搜索密钥" placeholder="密钥名称或标识" value={keyword}
@@ -45,17 +46,18 @@ export default function SecurityKeyTab({ onChanged }: { onChanged: () => void })
           onChange={(value) => { setStatus(value); list.search({ keyword, algorithm, status: value }); }} />
         {access.canAdmin && <Button type="primary" onClick={() => setEdit(null)}>新增密钥</Button>}
       </Space>}
+      afterToolbar={<ComplianceOverviewBar revision={revision} />}
       columns={[
-        { title: '密钥名称', dataIndex: 'name', width: '19%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
-        { title: '密钥标识', dataIndex: 'keyCode', width: '21%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '密钥名称', dataIndex: 'name', width: '29%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
+        { title: '密钥标识', dataIndex: 'keyCode', width: '28%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
         { title: '算法 / 模式', width: 112, render: (_, row) => <GovernanceCellText>{row.algorithm + (row.cipherMode && row.algorithm === 'SM4' ? ' / ' + row.cipherMode : '')}</GovernanceCellText> },
         { title: '用途', dataIndex: 'usageScene', width: 76, render: (value) => usages.find((item) => item.value === value)?.label || value },
-        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', width: '37%', render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
+        { title: 'SM3 指纹', dataIndex: 'fingerprintSm3', width: '43%', render: (value) => <GovernanceCellText>{value || '—'}</GovernanceCellText> },
         { title: '版本', dataIndex: 'version', width: 52, render: (value) => 'v' + value },
-        { title: '有效期', dataIndex: 'expireTime', width: '23%', render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
+        { title: '有效期', dataIndex: 'expireTime', width: 156, render: (value) => <GovernanceCellText>{value || '长期'}</GovernanceCellText> },
         { title: '关联任务', width: 76, align: 'center', render: (_, row) => <Button type="link" onClick={() => setLinked(row)}>{row.referencedJobCount}</Button> },
         { title: '状态', dataIndex: 'status', width: 80, render: (value) => <GovernanceStatus status={value} /> },
-        { title: '操作', width: 156, fixed: 'right', render: (_, row) => <Space size={0}>
+        { title: '操作', width: 168, fixed: 'right', render: (_, row) => <Space size={0}>
           <Button type="link" onClick={() => setEdit(row)}>{access.canAdmin ? '编辑' : '详情'}</Button>
           {access.canAdmin && <>
           {row.status === 'ENABLED' && row.algorithm !== 'TLCP' && <Button type="link" onClick={() => setTest(row)}>算法自检</Button>}

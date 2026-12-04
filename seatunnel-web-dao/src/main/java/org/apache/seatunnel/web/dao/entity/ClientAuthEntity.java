@@ -24,6 +24,7 @@ public class ClientAuthEntity {
     private String nodeType;
     private String authType;
     private String tokenFingerprint;
+    private String tokenSuffix;
     private Integer defaultPort;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long encryptionKeyId;

@@ -78,6 +78,7 @@ public class ClientAuthService {
         String secret = crypto.randomSecret();
         row.setEncryptedSecret(GovernanceSecrets.protect(secret));
         row.setTokenFingerprint(crypto.tokenFingerprint(secret));
+        row.setTokenSuffix(tokenSuffix(secret));
         clients.insert(row);
         log.info("采集端凭证签发: id={}, operator={}", row.getId(), operator);
         return new ClientAuthIssuedVO(row.getId(), row.getAppId(), secret);
@@ -99,6 +100,7 @@ public class ClientAuthService {
         String secret = crypto.randomSecret();
         row.setEncryptedSecret(GovernanceSecrets.protect(secret));
         row.setTokenFingerprint(crypto.tokenFingerprint(secret));
+        row.setTokenSuffix(tokenSuffix(secret));
         clients.updateById(row);
         log.info("采集端凭证重置: id={}, operator={}", id, operator);
         return new ClientAuthIssuedVO(id, row.getAppId(), secret);
@@ -190,7 +192,8 @@ public class ClientAuthService {
     }
 
     private void setMetadata(ClientAuthEntity row, ClientAuthUpsertDTO request) {
-        String nodeType = upper(request.nodeType());
+        String nodeType = trim(request.nodeType()) == null
+                ? (row.getNodeType() == null ? "EDGE" : row.getNodeType()) : upper(request.nodeType());
         if (!NODE_TYPES.contains(nodeType)) {
             throw invalid("请选择正确的采集端类型");
         }
@@ -215,7 +218,25 @@ public class ClientAuthService {
         return new ClientAuthVO(row.getId(), row.getAppId(), row.getName(), row.getNodeType(), row.getAuthType(),
                 row.getIpWhitelist(), row.getExpireTime(), status, row.getLastVerifyTime(), row.getRemark(),
                 count ? references.count(ReferenceType.CLIENT_AUTH, row.getId()) : 0,
-                row.getTokenFingerprint(), row.getDefaultPort(), row.getEncryptionKeyId());
+                row.getTokenFingerprint(), row.getDefaultPort(), row.getEncryptionKeyId(),
+                "••••••" + (row.getTokenSuffix() == null ? "" : row.getTokenSuffix()));
+    }
+
+    private static String tokenSuffix(String token) {
+        return token.length() > 4 ? token.substring(token.length() - 4) : null;
+    }
+
+    public record RevealedToken(String token) {
+        @Override
+        public String toString() { return "RevealedToken[redacted]"; }
+    }
+
+    /** 只在管理员读取单条凭证时解密，不从列表或选项接口返回明文。 */
+    RevealedToken revealToken(Long id, Integer operator) {
+        var row = find(id, false);
+        String token = GovernanceSecrets.reveal(row.getEncryptedSecret());
+        log.info("安全审计: action=EDGE_TOKEN_REVEAL, clientAuthId={}, operator={}", id, operator);
+        return new RevealedToken(token);
     }
 
     /** 历史 HMAC 凭据的随机秘密可安全升级为不透明 Token，不重新生成或暴露材料。 */

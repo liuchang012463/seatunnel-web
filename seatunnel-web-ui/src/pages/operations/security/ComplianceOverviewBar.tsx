@@ -11,7 +11,7 @@ export default function ComplianceOverviewBar({ revision }: { revision: number }
     action={<Button onClick={overview.reload}>重试</Button>} />;
   if (!overview.data) return <Spin aria-label="加载安全概览" />;
   const stats = overview.data;
-  return <section aria-label="安全合规概览" className="governance-overview">
+  return <section aria-label="安全合规概览" className="governance-overview security-key-overview">
     <Card size="small" title="密码引擎与凭据保护">
       <Space wrap><StatusChip tone={stats.cryptoSelfCheckStatus === 'READY' ? 'success' : 'error'}
         label={stats.cryptoSelfCheckStatus === 'READY' ? '算法引擎就绪' : '国密自检失败'} />
@@ -20,8 +20,6 @@ export default function ComplianceOverviewBar({ revision }: { revision: number }
     </Card>
     <Card size="small"><Statistic title="启用中密钥数" value={stats.activeKeyCount} />
       <div>30 天内到期：{stats.expiringKeyCount}</div></Card>
-    <Card size="small"><Statistic title="已授权采集端数" value={stats.authorizedClientCount} />
-      <div>已吊销：{stats.revokedClientCount}</div></Card>
     <Card size="small"><Statistic title="任务加密配置率" value={stats.configuredTaskPercentage} suffix="%" />
       <div>{stats.configuredTaskCount} / {stats.totalTaskCount}</div></Card>
   </section>;
