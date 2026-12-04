@@ -227,13 +227,19 @@ public class S3CompatibleFileResourceStorageProvider implements FileResourceStor
     }
 
     private S3ConnectionParam writeConnectionParam() {
+        return backendConnectionForBucket(bucket());
+    }
+
+    /** Reuse server-side storage credentials for a separate application-owned bucket. */
+    public S3ConnectionParam backendConnectionForBucket(String bucket) {
+        validateConfiguredProvider();
         S3ConnectionParam param = new S3ConnectionParam();
         param.setEndpoint(required(
                 StringUtils.defaultIfBlank(properties.getEndpoint(), legacyEndpoint()),
                 "SEATUNNEL_WEB_FILE_RESOURCE_STORAGE_ENDPOINT",
                 "SEATUNNEL_WEB_FILE_UPLOAD_MINIO_ENDPOINT"));
         param.setRegion(StringUtils.defaultIfBlank(properties.getRegion(), "us-east-1"));
-        param.setBucket(bucket());
+        param.setBucket(bucket);
         param.setBasePath("/");
         param.setCredentialMode(credentialMode());
         param.setPathStyleAccess(properties.isPathStyleAccess());

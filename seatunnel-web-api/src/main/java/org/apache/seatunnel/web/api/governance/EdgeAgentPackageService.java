@@ -11,7 +11,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -29,8 +34,8 @@ import static org.apache.seatunnel.web.api.governance.GovernanceSupport.*;
 public class EdgeAgentPackageService {
     private static final long MAX_UPLOAD=500L*1024*1024, MAX_EXPANDED=2L*1024*1024*1024;
     private final EdgeAgentPackageDao packages;
+    private final EdgeAgentReleaseStorage releaseStorage;
     @Value("${edge-agent.package-path:}") private String packagePath;
-    @Value("${edge-agent.storage-dir:./data/edge-agent-packages}") private String storageDir;
 
     public EdgeAgentPackageEntity current() {
         var active=packages.selectList(new QueryWrapper<EdgeAgentPackageEntity>().eq("active",true).orderByDesc("id").last("LIMIT 1"));
@@ -47,18 +52,26 @@ public class EdgeAgentPackageService {
         if(name==null || !name.matches("[A-Za-z0-9_.-]+\\.(?:tar\\.gz|zip)") || name.contains("..")) { throw invalid("部署包文件名只允许字母数字及 ._-，格式为 tar.gz 或 zip"); }
         if(upload.isEmpty() || upload.getSize()>MAX_UPLOAD) { throw invalid("部署包大小必须在 0–500MB 之间"); }
         if(version==null || !version.matches("3\\.0\\.0(?:[-.][A-Za-z0-9_.-]+)?")) { throw invalid("请选择版本匹配的 SeaTunnel 3.0.0 Edge Agent 包"); }
-        Path directory=Path.of(storageDir).toAbsolutePath().normalize(); Files.createDirectories(directory);
-        Path target=directory.resolve(UUID.randomUUID()+"-"+name);
-        boolean stored=false;
+        Path target=Files.createTempFile("edge-agent-release-", ".upload");
         try {
-            try(var input=upload.getInputStream();var output=Files.newOutputStream(target,StandardOpenOption.CREATE_NEW)) { copyLimited(input,output,MAX_UPLOAD); }
-            inspect(target,name); // 上传时验证路径、链接、展开大小与发行包结构。
+            try(var input=upload.getInputStream();var output=Files.newOutputStream(target)) { copyLimited(input,output,MAX_UPLOAD); }
+            inspect(target,name,true);
             var metadata=metadata(target,name,version,user);
+            String location=releaseStorage.upload(version + "/" + UUID.randomUUID() + "/" + name, target);
+            metadata.setStoragePath(location);
+            // Only publish a replacement when both storage and the database commit succeed.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) return;
+                    try { releaseStorage.delete(location); }
+                    catch (RuntimeException error) { log.warn("清理未发布的 Edge Agent 对象失败: {}", location); }
+                }
+            });
             for(var old:packages.selectList(new QueryWrapper<EdgeAgentPackageEntity>().eq("active",true))) { old.setActive(false); packages.updateById(old); }
-            packages.insert(metadata); stored=true;
+            packages.insert(metadata);
             log.info("Edge Agent 部署包已托管: id={}, size={}, sha256={}, operator={}",metadata.getId(),metadata.getFileSize(),metadata.getSha256(),user);
             return metadata;
-        } finally { if(!stored) { Files.deleteIfExists(target); } }
+        } finally { Files.deleteIfExists(target); }
     }
     private EdgeAgentPackageEntity metadata(Path path,String name,String version,Integer user) throws IOException {
         var row=new EdgeAgentPackageEntity(); row.setName("SeaTunnel Edge Agent"); row.setVersion(version);
@@ -72,7 +85,17 @@ public class EdgeAgentPackageService {
         return row;
     }
     public void download(EdgeAgentPackageEntity hosted,OutputStream output) throws IOException {
-        try(var input=Files.newInputStream(Path.of(hosted.getStoragePath()))) { input.transferTo(output); }
+        String location=hosted.getStoragePath();
+        if (EdgeAgentReleaseStorage.handles(location)) { releaseStorage.download(location, output); }
+        else { try(var input=Files.newInputStream(Path.of(location))) { input.transferTo(output); } }
+    }
+    void requireReadable(EdgeAgentPackageEntity hosted) {
+        String location=hosted.getStoragePath();
+        if (EdgeAgentReleaseStorage.handles(location)) {
+            releaseStorage.requireReadable(location, hosted.getFileSize());
+        } else if (!Files.isReadable(Path.of(location))) {
+            throw invalid("本机旧发行包已不可用，请在发行包管理中重新上传");
+        }
     }
     private record Entry(String name,long size,int mode,boolean directory) {}
     @FunctionalInterface private interface Visitor { void accept(Entry entry,InputStream input) throws IOException; }
@@ -109,9 +132,15 @@ public class EdgeAgentPackageService {
             }
         } else { throw invalid("仅支持 tar.gz 或 zip 发行包"); }
     }
-    private String inspect(Path path,String filename) throws IOException {
+    private String inspect(Path path,String filename,boolean uploading) throws IOException {
         String[] root={null}; boolean[] jar={false};
         walk(path,filename,(entry,input) -> {
+            if (uploading && !entry.directory()) {
+                if (entry.name().endsWith("README-deploy.txt")) {
+                    throw invalid("请选择标准发行包，不能上传已生成的边缘部署包");
+                }
+                if (entry.name().endsWith("config/agent.yaml")) { requireTemplateYaml(input); }
+            }
             if(entry.name().endsWith("bin/seatunnel-edge-agent.sh")) {
                 String prefix=entry.name().substring(0,entry.name().length()-"bin/seatunnel-edge-agent.sh".length());
                 if(root[0]!=null && !root[0].equals(prefix)) { throw invalid("部署包包含多个 Agent 根目录"); } root[0]=prefix;
@@ -121,12 +150,40 @@ public class EdgeAgentPackageService {
         if(root[0]==null || !jar[0]) { throw invalid("部署包缺少 bin/seatunnel-edge-agent.sh 或 Agent JAR"); }
         return root[0];
     }
+    private static void requireTemplateYaml(InputStream input) throws IOException {
+        // Reject credentials in the standard bundle's configuration before it enters object storage.
+        var bytes=input.readNBytes(65_537);
+        if (bytes.length > 65_536) { throw invalid("标准发行包的 agent.yaml 超过 64 KB"); }
+        Object value;
+        try { value=new Yaml(new SafeConstructor(new LoaderOptions())).load(new ByteArrayInputStream(bytes)); }
+        catch (RuntimeException error) { throw invalid("标准发行包的 agent.yaml 格式不正确"); }
+        if (value instanceof Map<?,?> config && config.get("output") instanceof Map<?,?> output) {
+            for (String key:List.of("token","aes-secret-key-base64")) {
+                Object material=output.get(key);
+                if (material != null && !material.toString().isBlank()) {
+                    throw invalid("标准发行包不能含有 Token 或加密密钥，请上传未配置的原始包");
+                }
+            }
+        }
+    }
     public void bundle(EdgeAgentPackageEntity hosted,String yaml,OutputStream output) throws IOException {
-        Path path=Path.of(hosted.getStoragePath()); String prefix=inspect(path,hosted.getFileName());
+        if (!EdgeAgentReleaseStorage.handles(hosted.getStoragePath())) {
+            bundle(Path.of(hosted.getStoragePath()), hosted.getFileName(), yaml, output);
+            return;
+        }
+        // Stage only the standard release. The credential-bearing archive is never persisted.
+        Path staged=Files.createTempFile("edge-agent-release-", ".download");
+        try {
+            try (var file=Files.newOutputStream(staged)) { download(hosted, file); }
+            bundle(staged, hosted.getFileName(), yaml, output);
+        } finally { Files.deleteIfExists(staged); }
+    }
+    private void bundle(Path path,String filename,String yaml,OutputStream output) throws IOException {
+        String prefix=inspect(path,filename,false);
         try(var archive=new TarArchiveOutputStream(new GZIPOutputStream(output))) {
             archive.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
             Set<String> written=new HashSet<>();
-            walk(path,hosted.getFileName(),(entry,input) -> {
+            walk(path,filename,(entry,input) -> {
                 if(!entry.name().startsWith(prefix)) { return; }
                 String name=entry.name().substring(prefix.length());
                 if(name.isBlank() || name.equals("config/agent.yaml") || name.equals("README-deploy.txt")) { return; }

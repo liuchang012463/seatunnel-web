@@ -31,13 +31,22 @@ public class EdgeAccessController {
     @GetMapping("/configs/{id}/connection") public Result<CloudEdgeTaskService.ConnectionObservation> connection(@PathVariable("id") Long id) {
         return Result.buildSuc(configs.observeConnection(id));
     }
-    @GetMapping("/configs/{id}/agent-yaml") public void yaml(@PathVariable("id") Long id,HttpServletResponse response) throws IOException {
-        String yaml=configs.download(id); attachment(response,"agent.yaml","application/yaml;charset=UTF-8");
-        response.getOutputStream().write(yaml.getBytes(StandardCharsets.UTF_8));
+    @GetMapping(value={"/configs/{id}/agent-yaml","/configs/{id}/bundle"},params="prepare=true")
+    public Result<Boolean> prepareConfigDownload(@PathVariable("id") Long id,HttpServletResponse response,
+            jakarta.servlet.http.HttpServletRequest request) {
+        configs.checkDownload(id);
+        if (request.getRequestURI().endsWith("/bundle")) { packages.requireReadable(requirePackage()); }
+        response.setHeader("Cache-Control","no-store");
+        return Result.buildSuc(true);
     }
-    @GetMapping("/configs/{id}/bundle") public void bundle(@PathVariable("id") Long id,HttpServletResponse response) throws IOException {
-        String yaml=configs.download(id); var hosted=packages.current();
-        if(hosted==null) { throw GovernanceSupport.invalid("请先上传 Edge Agent 部署包"); }
+    @GetMapping(value="/configs/{id}/agent-yaml",params="!prepare") public void yaml(@PathVariable("id") Long id,HttpServletResponse response) throws IOException {
+        String yaml=configs.download(id); attachment(response,"agent.yaml","application/yaml;charset=UTF-8");
+        byte[] bytes = yaml.getBytes(StandardCharsets.UTF_8);
+        response.setContentLength(bytes.length); response.getOutputStream().write(bytes);
+    }
+    @GetMapping(value="/configs/{id}/bundle",params="!prepare") public void bundle(@PathVariable("id") Long id,HttpServletResponse response) throws IOException {
+        String yaml=configs.download(id); var hosted=requirePackage();
+        packages.requireReadable(hosted);
         attachment(response,"edge-agent-"+id+".tar.gz","application/gzip");
         packages.bundle(hosted,yaml,response.getOutputStream());
     }
@@ -46,10 +55,22 @@ public class EdgeAccessController {
             @RequestParam(value="version",defaultValue="3.0.0") String version) throws IOException {
         GovernanceSupport.requireAdmin(users); return Result.buildSuc(packages.upload(file,version,users.getCurrentUserId()));
     }
-    @GetMapping("/package/download") public void download(HttpServletResponse response) throws IOException {
-        users.requireCurrentUser(); var hosted=packages.current();
-        if(hosted==null) { throw GovernanceSupport.invalid("请先上传 Edge Agent 部署包"); }
-        attachment(response,hosted.getFileName(),"application/octet-stream"); packages.download(hosted,response.getOutputStream());
+    @GetMapping(value="/package/download",params="prepare=true")
+    public Result<Boolean> prepareReleaseDownload(HttpServletResponse response) {
+        users.requireCurrentUser(); packages.requireReadable(requirePackage());
+        response.setHeader("Cache-Control","no-store");
+        return Result.buildSuc(true);
+    }
+    @GetMapping(value="/package/download",params="!prepare") public void download(HttpServletResponse response) throws IOException {
+        users.requireCurrentUser(); var hosted=requirePackage(); packages.requireReadable(hosted);
+        attachment(response,hosted.getFileName(),"application/octet-stream");
+        response.setContentLengthLong(hosted.getFileSize());
+        packages.download(hosted,response.getOutputStream());
+    }
+    private EdgeAgentPackageEntity requirePackage() {
+        var hosted=packages.current();
+        if(hosted==null) { throw GovernanceSupport.invalid("请先在发行包管理中上传 Edge Agent 发行包"); }
+        return hosted;
     }
     private static void attachment(HttpServletResponse response,String name,String type) {
         response.setContentType(type); response.setHeader("Cache-Control","no-store");

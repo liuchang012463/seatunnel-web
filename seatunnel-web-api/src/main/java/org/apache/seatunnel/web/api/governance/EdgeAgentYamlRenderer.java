@@ -13,7 +13,9 @@ public class EdgeAgentYamlRenderer {
     public String render(EdgeAgentConfigEntity config, String token, String secret, List<String> paths) {
         Map<String,Object> root = new LinkedHashMap<>();
         root.put("agent",Map.of("id",config.getAgentId(),"delivery-guarantee",config.getDeliveryGuarantee()));
-        root.put("input",Map.of("type","file","id",config.getInputId(),"paths",paths));
+        Map<String,Object> input = new LinkedHashMap<>(Map.of("type","file","id",config.getInputId(),"paths",paths));
+        if (Boolean.TRUE.equals(config.getReadFromBeginning())) { input.put("read-from-beginning",true); }
+        root.put("input",input);
         Map<String,Object> output = new LinkedHashMap<>();
         output.put("type","transport"); output.put("endpoint",config.getEndpoint());
         output.put("auth-type","token"); output.put("token",token); output.put("packet-mode",config.getPacketMode());

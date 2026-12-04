@@ -103,6 +103,7 @@ public class EdgeAgentConfigService {
         row.setPacketMode(row.getPacketMode()==null?"PACKET":row.getPacketMode());
         CloudEdgeTaskService.validateSecurity(row.getPacketMode(),row.getEncryptionKeyId());
         row.setDeliveryGuarantee(row.getDeliveryGuarantee()==null?"BEST_EFFORT":row.getDeliveryGuarantee());
+        row.setReadFromBeginning(Boolean.TRUE.equals(row.getReadFromBeginning()));
         if(!Set.of("BEST_EFFORT","NON").contains(row.getDeliveryGuarantee())) { throw invalid("离线缓存模式无效"); }
         row.setAgentId(trim(row.getAgentId())==null?"agent-"+UUID.randomUUID():row.getAgentId());
         row.setInputId(trim(row.getInputId())==null?"input-"+UUID.randomUUID():row.getInputId());
@@ -134,8 +135,19 @@ public class EdgeAgentConfigService {
         inherit(row);
         return tasks.observeConnection(row);
     }
+    private EdgeAgentConfigEntity requireDownloadAccess(Long id) {
+        var row=get(id);
+        tasks.owner(row.getCreateUserId());
+        return inherit(row);
+    }
+    void checkDownload(Long id) {
+        var row=requireDownloadAccess(id);
+        credentials.transportToken(row.getClientAuthId());
+        if (row.getEncryptionKeyId()!=null) { credentials.requireTransportKey(row.getEncryptionKeyId()); }
+        paths(row);
+    }
     String download(Long id) {
-        var row=inherit(get(id)); tasks.owner(row.getCreateUserId());
+        var row=requireDownloadAccess(id);
         String yaml=renderer.render(row,credentials.transportToken(row.getClientAuthId()),
                 row.getEncryptionKeyId()==null?null:credentials.transportSecret(row.getEncryptionKeyId()),paths(row));
         log.info("边缘明文部署配置下载: id={}, operator={}",id,users.getCurrentUserId());

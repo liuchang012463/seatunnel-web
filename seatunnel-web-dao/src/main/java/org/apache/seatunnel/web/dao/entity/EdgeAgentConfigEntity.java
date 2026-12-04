@@ -23,6 +23,7 @@ public class EdgeAgentConfigEntity {
     private String deliveryGuarantee;
     private String inputId;
     private String inputPathsJson;
+    private Boolean readFromBeginning;
     private String walSqlitePath;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String retryOptionsJson;
