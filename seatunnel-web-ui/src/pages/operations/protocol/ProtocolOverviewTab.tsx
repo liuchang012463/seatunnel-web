@@ -16,6 +16,9 @@ const baselines = [
   { name: '文件对象与 API 服务', tone: 'transform', keys: ['FILE_TRANSFER', 'API'] },
   { name: '边缘接入', tone: 'edge', keys: [] },
 ] as const;
+const sinkCategoryLabels: Record<string, string> = {
+  RELATIONAL: '关系', OLAP: '分析', MESSAGE_QUEUE: '消息', FILE_TRANSFER: '文件',
+};
 
 function Corners() {
   return <><i className="protocol-corner-bl" aria-hidden="true" /><i className="protocol-corner-br" aria-hidden="true" /></>;
@@ -99,8 +102,8 @@ export default function ProtocolOverviewTab({ catalog, loading, failed, onDocs }
         title={p.name} onClick={() => setActive({ code: p.code, direction })}>
         <i aria-hidden="true" /><span className="protocol-node-name">{p.code === 'S3' ? 'S3 / MinIO' : p.code === 'EDGESOCKET' ? 'EdgeSocket' : p.name}</span>
         <span className="protocol-mode">{direction === 'SINK'
-          ? ({ RELATIONAL: '关系', OLAP: 'OLAP', MESSAGE_QUEUE: '消息', FILE_TRANSFER: '文件' } as Record<string, string>)[categoryOf(p)] || modesOf(p)[0]
-          : categoryOf(p) === 'EDGE' ? '边缘实时' : modesOf(p).includes('文件同步') ? '文件' : modesOf(p).length > 1 ? '批 / 流' : modesOf(p)[0]}</span>
+          ? sinkCategoryLabels[categoryOf(p)] || modesOf(p)[0]
+          : categoryOf(p) === 'EDGE' ? '边缘实时' : modesOf(p).includes('文件同步') ? '文件' : modesOf(p).length > 1 ? '批流' : modesOf(p)[0]}</span>
       </button>)}
     </div>
   </section>;
