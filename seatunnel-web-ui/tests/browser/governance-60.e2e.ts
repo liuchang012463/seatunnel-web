@@ -34,12 +34,13 @@ async function expectActionsFit(page: Page, status?: string) {
 
 async function select(page: Page, field: Locator, option: string) {
   await field.press('ArrowDown');
-  await page.locator('.ant-select-dropdown:visible').getByText(option, { exact: true }).click();
+  await page.locator('.ant-select-dropdown:visible .ant-select-item-option').getByText(option, { exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await fixture(page, api + '/users/currentUser', { id: 1, userid: '1', userName: '验收管理员', access: 'admin' });
+  await fixture(page, api + '/edge-access/package', null);
 });
 
 test('keeps protocol and security actions visible at 1440 px and opens their details', async ({ page }) => {
@@ -66,6 +67,11 @@ test('keeps protocol and security actions visible at 1440 px and opens their det
   expect(engine.right).toBeLessThan(second.left);
   expect(second.right).toBeLessThan(sink.left);
   expect(first.top).toBe(second.top);
+  const cards = topology.getByRole('group', { name: 'Source 接入协议' });
+  expect(await cards.evaluate((element) => {
+    const fifthRow = element.querySelectorAll('button')[9].getBoundingClientRect();
+    return fifthRow.bottom <= element.getBoundingClientRect().bottom && element.scrollHeight > element.clientHeight;
+  })).toBe(true);
   await expectActionsFit(page, '现网任务');
   await topology.getByRole('button', { name: /^EdgeSocket/ }).click();
   await topology.getByRole('button', { name: '查看 HOCON 配置手册' }).click();
