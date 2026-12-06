@@ -22,6 +22,7 @@ import org.apache.seatunnel.web.api.offlineimport.SqlImportPlan;
 import org.apache.seatunnel.web.api.offlineimport.SqlSchemaMapper;
 import org.apache.seatunnel.web.api.offlineimport.SqlScriptImportRunner;
 import org.apache.seatunnel.web.api.offlineimport.SqlScriptSplitter;
+import org.apache.seatunnel.web.api.fileresource.FileResourcePathUtils;
 import org.apache.seatunnel.web.api.fileresource.storage.FileResourceStorageProvider;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
 import org.apache.seatunnel.web.api.service.FileResourceService;
@@ -629,9 +630,9 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             encrypted = readDatapackResource(resource, offlineImportProperties.getDatapackCsvMaxFileBytes());
             selections = datapackPackageInspector.extractCsvs(encrypted, password, fingerprint, fileNames);
 
-            // One upload lets the resource service clean up a partially failed batch.
-            String uniquePath = "/offline-datapack-" + UUID.randomUUID();
-            List<FileResourceVO> resources = fileResourceService.upload(
+            // Materialize the whole batch without publishing user upload history or MQ events.
+            String uniquePath = FileResourcePathUtils.datapackDirectory(UUID.randomUUID());
+            List<FileResourceVO> resources = fileResourceService.uploadInternalResources(
                     uniquePath,
                     selections.stream().map(csv -> new DatapackCsvMultipartFile(csv.fileName(), csv.content()))
                             .toArray(MultipartFile[]::new),
@@ -651,8 +652,8 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
                 result.setNullValue(selection.nullValue());
                 results.add(result);
             }
-            log.info("Materialized datapack CSV resources packageResourceId={}, ownerId={}, fileCount={}",
-                    fileResourceId, currentUserProvider.getCurrentUserId(), results.size());
+            log.info("Materialized internal datapack CSV resources packageResourceId={}, ownerId={}, fileCount={}, path={}",
+                    fileResourceId, currentUserProvider.getCurrentUserId(), results.size(), uniquePath);
             return results;
         } finally {
             if (memoryBudgetAcquired) {

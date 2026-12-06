@@ -32,6 +32,9 @@ public interface FileResourceService {
 
     List<FileResourceVO> upload(String path, MultipartFile[] files, String[] relativePaths);
 
+    /** Internal datapack extraction. Creates resources without user history or upload notifications. */
+    List<FileResourceVO> uploadInternalResources(String systemDirectory, MultipartFile[] files, String[] relativePaths);
+
     FileResourceMultipartUploadVO initiateMultipartUpload(FileResourceMultipartUploadRequestDTO request);
 
     List<FileResourceMultipartPartUrlVO> presignMultipartUploadParts(

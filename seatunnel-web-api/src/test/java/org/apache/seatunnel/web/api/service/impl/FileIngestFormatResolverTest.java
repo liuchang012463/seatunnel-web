@@ -39,6 +39,8 @@ class FileIngestFormatResolverTest {
                 }
                 """;
         assertEquals("datapack", FileIngestFormatResolver.resolve(JobDefinitionMode.GUIDE_SINGLE, singleDatapackPath));
+        assertEquals("datapack", FileIngestFormatResolver.resolve(JobDefinitionMode.GUIDE_SINGLE,
+                singleDatapackPath.replace("/offline-datapack-", "/_system/datapack/offline-datapack-")));
 
         String excelContent = """
                 {"nodes":[{"data":{"nodeType":"source","config":{"fileFormatType":"excel"}}}]}

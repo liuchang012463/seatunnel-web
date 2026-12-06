@@ -25,6 +25,8 @@
                finish_time
         FROM t_seatunnel_web_file_upload_record
         WHERE owner_id = #{ownerId}
+          <!-- Keep this root-only expression in sync with FileResourcePathUtils. -->
+          AND LOWER(target_path) NOT REGEXP '^/(_system|offline-datapack-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(/|$)'
         <if test="status != null and status != ''">
             AND status = #{status}
         </if>

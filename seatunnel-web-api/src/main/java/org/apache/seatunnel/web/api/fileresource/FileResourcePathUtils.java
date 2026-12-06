@@ -6,6 +6,8 @@ import org.apache.seatunnel.web.spi.enums.Status;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Validates logical paths exposed by the file resource API.
@@ -17,6 +19,14 @@ import java.util.List;
 public final class FileResourcePathUtils {
 
     public static final int MAX_PATH_LENGTH = 1024;
+    private static final String DATAPACK_ROOT = "/_system/datapack";
+    private static final String DATAPACK_BATCH =
+            "offline-datapack-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    // Legacy uploads always used a UUID. Similar user-chosen names are ordinary files.
+    private static final Pattern SYSTEM_MANAGED =
+            Pattern.compile("(?i)^/(?:_system|" + DATAPACK_BATCH + ")(?:/|$)");
+    private static final Pattern INTERNAL_DATAPACK_DIRECTORY =
+            Pattern.compile("^" + DATAPACK_ROOT + "/" + DATAPACK_BATCH + "$");
 
     private FileResourcePathUtils() {
     }
@@ -104,6 +114,18 @@ public final class FileResourcePathUtils {
                 || ("/".equals(normalizedDirectory)
                 ? normalizedPath.startsWith("/")
                 : normalizedPath.startsWith(normalizedDirectory + "/"));
+    }
+
+    public static boolean isSystemManagedPath(String path) {
+        return SYSTEM_MANAGED.matcher(normalizePath(path)).find();
+    }
+
+    public static String datapackDirectory(UUID batchId) {
+        return DATAPACK_ROOT + "/offline-datapack-" + batchId;
+    }
+
+    public static boolean isInternalDatapackDirectory(String path) {
+        return INTERNAL_DATAPACK_DIRECTORY.matcher(normalizePath(path)).matches();
     }
 
     private static ServiceException invalid(String field) {

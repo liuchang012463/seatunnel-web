@@ -150,8 +150,12 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
     public List<FileResourceVO> list(String path) {
         Integer ownerId = currentUserId();
         String normalizedPath = FileResourcePathUtils.normalizePath(path);
+        if (FileResourcePathUtils.isSystemManagedPath(normalizedPath)) {
+            return List.of();
+        }
         return fileResourceDao.queryActiveByOwnerId(ownerId).stream()
                 .filter(resource -> resource != null
+                        && !FileResourcePathUtils.isSystemManagedPath(resource.getLogicalPath())
                         && isDirectChild(resource.getLogicalPath(), normalizedPath))
                 .map(this::toVO)
                 .filter(resource -> resource != null)
@@ -178,6 +182,7 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
         }
         Integer ownerId = currentUserId();
         String path = FileResourcePathUtils.normalizePath(request.getPath());
+        requireUserWritablePath(path);
         if ("/".equals(path)) {
             throw invalid("根目录不能重复创建");
         }
@@ -214,8 +219,10 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
             String path, MultipartFile[] files, String[] relativePaths) {
         Integer ownerId = currentUserId();
         String targetPath = FileResourcePathUtils.normalizePath(path);
+        requireUserWritablePath(targetPath);
         List<UploadItem> items = normalizeUploadItems(targetPath, files, relativePaths);
-        validateUploadItems(ownerId, items);
+        items.forEach(item -> requireUserWritablePath(item.logicalPath()));
+        validateUploadItems(ownerId, items, "/");
 
         FileUploadRecord record = new FileUploadRecord();
         record.initInsert();
@@ -232,13 +239,35 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
         record.setStatus(UPLOADING);
         record.setStartedAt(new Date());
         fileUploadRecordPersistenceService.insert(record);
+        return persistUploadedResources(ownerId, targetPath, items, record);
+    }
 
+    @Override
+    public List<FileResourceVO> uploadInternalResources(
+            String systemDirectory, MultipartFile[] files, String[] relativePaths) {
+        Integer ownerId = currentUserId();
+        String targetPath = FileResourcePathUtils.normalizePath(systemDirectory);
+        if (!FileResourcePathUtils.isInternalDatapackDirectory(targetPath)) {
+            throw invalid("内部解压目录无效");
+        }
+        List<UploadItem> items = normalizeUploadItems(targetPath, files, relativePaths);
+        validateUploadItems(ownerId, items, targetPath);
+        return persistUploadedResources(ownerId, targetPath, items, null);
+    }
+
+    private List<FileResourceVO> persistUploadedResources(
+            Integer ownerId, String targetPath, List<UploadItem> items, FileUploadRecord record) {
+        // A null record denotes system materialization, not a user upload.
         List<String> newObjectKeys = new ArrayList<>();
         List<ResourceMutation> mutations = new ArrayList<>();
         try {
             storageProvider.ensureBucket();
             for (UploadItem item : items) {
-                ensureParentDirectories(ownerId, item.logicalPath(), mutations);
+                // Internal objects are reached by ID. S3 needs no directory markers, and
+                // an old user's object named /_system must not block an extracted CSV.
+                if (record != null) {
+                    ensureParentDirectories(ownerId, item.logicalPath(), mutations);
+                }
                 String objectKey = storageProvider.objectKey(item.logicalPath());
                 FileResource existing = fileResourceDao.queryByOwnerAndLogicalPath(
                         ownerId, item.logicalPath());
@@ -267,10 +296,14 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
                     mutations.add(new ResourceMutation(resource.getId(),
                             previousStatus));
                 }
-                FileResourceUploadCommitHooks.runAfterCommit(
-                        () -> fileResourceMqNotifier.notifyUploaded(resource, record.getId()));
+                if (record != null) {
+                    FileResourceUploadCommitHooks.runAfterCommit(
+                            () -> fileResourceMqNotifier.notifyUploaded(resource, record.getId()));
+                }
             }
-            markUploadRecord(record, SUCCESS, null);
+            if (record != null) {
+                markUploadRecord(record, SUCCESS, null);
+            }
             return items.stream()
                     .map(item -> fileResourceDao.queryByOwnerAndLogicalPath(ownerId, item.logicalPath()))
                     .filter(resource -> resource != null && isActive(resource))
@@ -279,12 +312,14 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
         } catch (Exception e) {
             cleanupFailedUpload(newObjectKeys, mutations);
             String message = StringUtils.defaultIfBlank(e.getMessage(), "对象存储不可用");
-            markFailedUploadRecord(record, message);
+            if (record != null) {
+                markFailedUploadRecord(record, message);
+            }
             if (e instanceof ServiceException serviceException) {
                 throw serviceException;
             }
             log.error("Upload file resources failed, recordId={}, targetPath={}",
-                    record.getId(), targetPath, e);
+                    record == null ? null : record.getId(), targetPath, e);
             throw new ServiceException(Status.DATASOURCE_METADATA_ERROR, "文件上传失败: " + message);
         }
     }
@@ -298,10 +333,12 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
             throw invalid("分片上传文件大小必须在 1 字节到 5 TiB 之间");
         }
         Integer ownerId = currentUserId();
-        lockMultipartUploadOwner(ownerId);
         String targetPath = FileResourcePathUtils.normalizePath(request.getPath());
+        requireUserWritablePath(targetPath);
         String relativePath = FileResourcePathUtils.normalizeRelativePath(request.getRelativePath());
         String logicalPath = FileResourcePathUtils.join(targetPath, relativePath);
+        requireUserWritablePath(logicalPath);
+        lockMultipartUploadOwner(ownerId);
         validateMultipartUploadPath(ownerId, logicalPath, null);
 
         String objectKey = storageProvider.objectKey(logicalPath);
@@ -366,6 +403,7 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
     public List<FileResourceMultipartPartUrlVO> presignMultipartUploadParts(
             Long uploadRecordId, FileResourceMultipartPartsRequestDTO request) {
         FileUploadRecord record = requireOwnedMultipartUpload(uploadRecordId);
+        requireUserWritablePath(record.getLogicalPath());
         if (request == null || request.getPartNumbers() == null
                 || request.getPartNumbers().isEmpty()
                 || request.getPartNumbers().size() > MAX_PRESIGNED_PARTS_PER_REQUEST) {
@@ -530,6 +568,7 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
         FileResource resource = requireActiveResource(id);
+        requireUserWritablePath(resource.getLogicalPath());
         List<FileResource> targets = fileResourceDao.queryActiveByOwnerId(resource.getOwnerId()).stream()
                 .filter(candidate -> DIRECTORY.equalsIgnoreCase(resource.getResourceType())
                         ? FileResourcePathUtils.isSameOrDescendant(
@@ -862,6 +901,7 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
 
     private void validateMultipartUploadPath(
             Integer ownerId, String logicalPath, Long currentUploadRecordId) {
+        requireUserWritablePath(logicalPath);
         FileResource existing = fileResourceDao.queryByOwnerAndLogicalPath(ownerId, logicalPath);
         if (isActive(existing)) {
             throw invalid("文件资源已存在: " + logicalPath);
@@ -971,7 +1011,7 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
         return Math.toIntExact((size - 1) / partSize + 1);
     }
 
-    private void validateUploadItems(Integer ownerId, List<UploadItem> items) {
+    private void validateUploadItems(Integer ownerId, List<UploadItem> items, String ancestorBoundary) {
         Set<String> filePaths = new HashSet<>();
         for (UploadItem item : items) {
             if (item == null || item.file() == null || item.logicalPath() == null) {
@@ -992,6 +1032,9 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
                 FileResource parentResource = fileResourceDao.queryByOwnerAndLogicalPath(ownerId, parent);
                 if (isActive(parentResource) && FILE.equalsIgnoreCase(parentResource.getResourceType())) {
                     throw invalid("文件路径与已有文件冲突: " + parent);
+                }
+                if (parent.equals(ancestorBoundary)) {
+                    break;
                 }
                 parent = FileResourcePathUtils.parent(parent);
             }
@@ -1557,6 +1600,12 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
 
     private ServiceException invalid(String field) {
         return new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, field);
+    }
+
+    private void requireUserWritablePath(String path) {
+        if (FileResourcePathUtils.isSystemManagedPath(path)) {
+            throw invalid("不能修改系统管理的文件目录");
+        }
     }
 
     private record UploadItem(MultipartFile file, String logicalPath) {
