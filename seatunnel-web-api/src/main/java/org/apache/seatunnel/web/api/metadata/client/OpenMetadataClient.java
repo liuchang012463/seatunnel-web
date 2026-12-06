@@ -14,6 +14,11 @@ import java.util.UUID;
 /** OpenMetadata Server boundary. This interface deliberately exposes no Airflow API. */
 public interface OpenMetadataClient {
 
+    /** Reports an unavailable service scope to interactive exploration callers. */
+    default void requireExplorationServiceDomain(String serviceFqn) {
+        // Other client implementations may not configure a Domain scope.
+    }
+
     void assertFixedVersion();
 
     /** Stable partition key for metadata caches that must not cross OM configuration scopes. */

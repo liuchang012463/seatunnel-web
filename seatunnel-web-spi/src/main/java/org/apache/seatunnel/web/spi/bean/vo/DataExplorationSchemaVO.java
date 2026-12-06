@@ -9,4 +9,5 @@ public class DataExplorationSchemaVO {
     private String name;
     private String fullyQualifiedName;
     private String databaseFullyQualifiedName;
+    private Boolean hasTables;
 }

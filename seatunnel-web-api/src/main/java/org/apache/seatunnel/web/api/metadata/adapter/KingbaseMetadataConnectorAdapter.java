@@ -16,4 +16,9 @@ public class KingbaseMetadataConnectorAdapter extends CustomDatabaseMetadataConn
     protected String sourcePythonClass() {
         return "kingbase_connector.kingbase_source.KingbaseSource";
     }
+    @Override
+    protected boolean useDatasourceSchemaFilter() {
+        // Discover all schemas visible to this account; the saved SeaTunnel schema is unchanged.
+        return false;
+    }
 }

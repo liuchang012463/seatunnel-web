@@ -209,6 +209,46 @@ class OpenMetadataRestClientTest {
     }
 
     @Test
+    void sdkCollectionsInferMissingReferencesButNeverAdoptAnotherServicesFqn() throws Exception {
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/api/v1/services/databaseServices/name/st_ds_42", exchange -> respond(exchange, 200, """
+                {"id":"00000000-0000-0000-0000-000000000042","name":"st_ds_42","fullyQualifiedName":"st_ds_42",
+                 "domains":[{"id":"00000000-0000-0000-0000-000000000061","type":"domain","fullyQualifiedName":"DomainA"}]}
+                """));
+        server.createContext("/api/v1/databases/name/st_ds_42.orders", exchange -> respond(exchange, 200, """
+                {"id":"00000000-0000-0000-0000-000000000077","name":"orders","fullyQualifiedName":"st_ds_42.orders"}
+                """));
+        server.createContext("/api/v1/databaseSchemas/name/st_ds_42.orders.public", exchange -> respond(exchange, 200, """
+                {"id":"00000000-0000-0000-0000-000000000088","name":"public","fullyQualifiedName":"st_ds_42.orders.public"}
+                """));
+        server.createContext("/api/v1/databaseSchemas", exchange -> respond(exchange, 200, """
+                {"data":[
+                   {"id":"00000000-0000-0000-0000-000000000088","name":"public","fullyQualifiedName":"st_ds_42.orders.public"},
+                   {"id":"00000000-0000-0000-0000-000000000099","name":"public","fullyQualifiedName":"st_ds_99.orders.public"}
+                ],"paging":{"total":2}}
+                """));
+        server.createContext("/api/v1/tables", exchange -> respond(exchange, 200, """
+                {"data":[
+                   {"id":"00000000-0000-0000-0000-000000000098","name":"events","fullyQualifiedName":"st_ds_42.orders.public.events"},
+                   {"id":"00000000-0000-0000-0000-000000000097","name":"events","fullyQualifiedName":"st_ds_99.orders.public.events"}
+                ],"paging":{"total":2}}
+                """));
+        server.start();
+        var client = clientWithDomain("http://127.0.0.1:" + server.getAddress().getPort() + "/api", "DomainA");
+
+        assertEquals("st_ds_42", client.findDatabase("st_ds_42.orders").orElseThrow().serviceFullyQualifiedName());
+        var schema = client.listSchemas("st_ds_42.orders", 10);
+        assertEquals(1, schema.size());
+        assertEquals("st_ds_42", schema.getFirst().getServiceFullyQualifiedName());
+        assertEquals("st_ds_42.orders", schema.getFirst().getDatabaseFullyQualifiedName());
+        var tables = client.listTables("st_ds_42.orders.public", false, 10);
+        assertEquals(1, tables.size());
+        assertEquals("st_ds_42", tables.getFirst().getServiceFullyQualifiedName());
+        assertEquals("st_ds_42.orders.public", tables.getFirst().getSchemaFullyQualifiedName());
+        assertEquals("st_ds_42.orders", tables.getFirst().getDatabaseFullyQualifiedName());
+    }
+
+    @Test
     void hidesUnassignedServiceAndRejectsUpdatingAServiceInAnotherDomain() throws Exception {
         AtomicReference<String> updateMethod = new AtomicReference<>();
         AtomicReference<Integer> databaseListCalls = new AtomicReference<>(0);
@@ -230,6 +270,8 @@ class OpenMetadataRestClientTest {
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/api", "DomainA");
 
         assertTrue(client.listDatabases("source-b", 20).isEmpty());
+        assertTrue(assertThrows(MetadataIntegrationException.class,
+                () -> client.requireExplorationServiceDomain("source-b")).getMessage().contains("当前配置的 Domain"));
         JsonNode request = new ObjectMapper().readTree("{\"name\":\"source-b\",\"serviceType\":\"CustomDatabase\"}");
         assertThrows(MetadataIntegrationException.class,
                 () -> client.upsertDatabaseService(request));

@@ -82,7 +82,7 @@ public class OmReadCache {
     public OpenMetadataPage<OpenMetadataDatabase> databases(
             String serviceFqn, String scopeKey, int limit, String after,
             Supplier<OpenMetadataPage<OpenMetadataDatabase>> loader) {
-        return page(DB_PAGE_PREFIX + serviceFqn + scopeSuffix(scopeKey),
+        return page(serviceFqn, DB_PAGE_PREFIX + serviceFqn + scopeSuffix(scopeKey),
                 limit, after, OpenMetadataDatabase.class, loader);
     }
 
@@ -95,7 +95,7 @@ public class OmReadCache {
     public OpenMetadataPage<OpenMetadataDatabaseSchema> schemas(
             String databaseFqn, String scopeKey, int limit, String after,
             Supplier<OpenMetadataPage<OpenMetadataDatabaseSchema>> loader) {
-        return page(SCHEMA_PAGE_PREFIX + databaseFqn + scopeSuffix(scopeKey),
+        return page(OpenMetadataFqn.firstPart(databaseFqn), SCHEMA_PAGE_PREFIX + databaseFqn + scopeSuffix(scopeKey),
                 limit, after, OpenMetadataDatabaseSchema.class, loader);
     }
 
@@ -108,7 +108,7 @@ public class OmReadCache {
     public OpenMetadataPage<OpenMetadataTable> tables(
             String schemaFqn, String scopeKey, boolean includeColumns, int limit, String after,
             Supplier<OpenMetadataPage<OpenMetadataTable>> loader) {
-        return page(TABLE_PAGE_PREFIX + schemaFqn + scopeSuffix(scopeKey)
+        return page(OpenMetadataFqn.firstPart(schemaFqn), TABLE_PAGE_PREFIX + schemaFqn + scopeSuffix(scopeKey)
                         + ":" + (includeColumns ? "cols" : "bare"),
                 limit, after, OpenMetadataTable.class, loader);
     }
@@ -122,7 +122,7 @@ public class OmReadCache {
     public OpenMetadataPage<OpenMetadataTable> tablesByDatabase(
             String databaseFqn, String scopeKey, boolean includeColumns, int limit, String after,
             Supplier<OpenMetadataPage<OpenMetadataTable>> loader) {
-        return page(TABLE_PAGE_PREFIX + databaseFqn + scopeSuffix(scopeKey)
+        return page(OpenMetadataFqn.firstPart(databaseFqn), TABLE_PAGE_PREFIX + databaseFqn + scopeSuffix(scopeKey)
                         + ":db:" + (includeColumns ? "cols" : "bare"),
                 limit, after, OpenMetadataTable.class, loader);
     }
@@ -137,7 +137,7 @@ public class OmReadCache {
         if (store == null) {
             return loader.get();
         }
-        String epochKey = PROFILE_EPOCH_PREFIX + digest(tableServiceFqn(tableFqn));
+        String epochKey = PROFILE_EPOCH_PREFIX + digest(OpenMetadataFqn.firstPart(tableFqn));
         String key = PROFILE_PREFIX + epochOf(epochKey) + ":" + digest(scopeKey == null ? "" : scopeKey)
                 + ":" + digest(tableFqn);
         String raw = store.getString(key).orElse(null);
@@ -175,12 +175,12 @@ public class OmReadCache {
     }
 
     private <T> OpenMetadataPage<T> page(
-            String baseKey, int limit, String after, Class<T> elementType,
+            String serviceFqn, String baseKey, int limit, String after, Class<T> elementType,
             Supplier<OpenMetadataPage<T>> loader) {
         if (store == null) {
             return loader.get();
         }
-        String epochKey = EPOCH_PREFIX + digest(serviceOf(baseKey));
+        String epochKey = EPOCH_PREFIX + digest(serviceFqn);
         String key = baseKey + ":l" + limit + ":" + epochOf(epochKey)
                 + ":" + (after == null ? "first" : digest(after));
         String raw = store.getString(key).orElse(null);
@@ -216,36 +216,8 @@ public class OmReadCache {
         return value;
     }
 
-    /**
-     * Page base keys are {@code <prefix>:<parentFqn>} for structure pages;
-     * table pages append the columns flag.  The service fqn is the first
-     * dotted segment of the parent fqn.
-     */
-    private static String serviceOf(String baseKey) {
-        String withoutPrefix = baseKey.substring(baseKey.indexOf(':') + 1);
-        int scope = withoutPrefix.indexOf(":scope:");
-        if (scope >= 0) {
-            withoutPrefix = withoutPrefix.substring(0, scope);
-        }
-        int flag = withoutPrefix.indexOf(":cols");
-        if (flag >= 0) {
-            withoutPrefix = withoutPrefix.substring(0, flag);
-        }
-        int firstDot = withoutPrefix.indexOf('.');
-        return firstDot < 0 ? withoutPrefix : withoutPrefix.substring(0, firstDot);
-    }
-
     private static String scopeSuffix(String scopeKey) {
         return scopeKey == null || scopeKey.isBlank() ? "" : ":scope:" + digest(scopeKey);
-    }
-
-    /**
-     * Profiles are cached per service so a profiler run only drops that
-     * service's entries; the table fqn is {@code <service>.<db>.<schema>.<table>}.
-     */
-    private static String tableServiceFqn(String tableFqn) {
-        int firstDot = tableFqn == null ? -1 : tableFqn.indexOf('.');
-        return firstDot < 0 ? (tableFqn == null ? "" : tableFqn) : tableFqn.substring(0, firstDot);
     }
 
     static String digest(String value) {

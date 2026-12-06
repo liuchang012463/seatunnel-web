@@ -240,17 +240,19 @@ export async function fetchDataSourceMetadataAgentLogs(
 
 export async function fetchDataExplorationDatabases(
   id: string,
+  options?: RequestOptions,
 ): Promise<CommonApiResponse<DataExplorationDatabase[]>> {
-  return HttpUtils.get(`${DATA_EXPLORATION_API_PREFIX}/databases?dataSourceId=${encodeURIComponent(id)}`, METADATA_REQUEST_OPTIONS);
+  return HttpUtils.get(`${DATA_EXPLORATION_API_PREFIX}/databases?dataSourceId=${encodeURIComponent(id)}`, { ...METADATA_REQUEST_OPTIONS, ...options });
 }
 
 export async function fetchDataExplorationSchemas(
   id: string,
   databaseFqn: string,
+  options?: RequestOptions,
 ): Promise<CommonApiResponse<DataExplorationSchema[]>> {
   return HttpUtils.get(
     `${DATA_EXPLORATION_API_PREFIX}/schemas?dataSourceId=${encodeURIComponent(id)}&databaseFqn=${encodeURIComponent(databaseFqn)}`,
-    METADATA_REQUEST_OPTIONS,
+    { ...METADATA_REQUEST_OPTIONS, ...options },
   );
 }
 
@@ -260,6 +262,7 @@ export async function fetchDataExplorationTables(
   schemaFqn: string,
   pageNo = 1,
   pageSize = EXPLORATION_TABLE_PAGE_SIZE,
+  options?: RequestOptions,
 ): Promise<CommonApiResponse<DataExplorationTablePage>> {
   const query = new URLSearchParams({
     dataSourceId: id,
@@ -268,7 +271,7 @@ export async function fetchDataExplorationTables(
     pageNo: String(pageNo),
     pageSize: String(pageSize),
   });
-  return HttpUtils.get(`${DATA_EXPLORATION_API_PREFIX}/tables?${query.toString()}`, METADATA_REQUEST_OPTIONS);
+  return HttpUtils.get(`${DATA_EXPLORATION_API_PREFIX}/tables?${query.toString()}`, { ...METADATA_REQUEST_OPTIONS, ...options });
 }
 
 export async function fetchDataExplorationTable(

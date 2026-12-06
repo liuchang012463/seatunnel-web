@@ -23,4 +23,9 @@ public class DamengMetadataConnectorAdapter extends CustomDatabaseMetadataConnec
         // JDBC schema and rejects the conventional DAMENG URL segment.
         return false;
     }
+    @Override
+    protected boolean useDatasourceSchemaFilter() {
+        // Discover all schemas visible to this account; the saved SeaTunnel schema is unchanged.
+        return false;
+    }
 }

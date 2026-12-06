@@ -152,26 +152,44 @@ class OmReadCacheTest {
     }
 
     @Test
-    void structureInvalidationForcesReloadThroughNewEpoch() {
-        when(ops.get(anyString())).thenReturn(null);
+    void structureInvalidationRefreshesPreviouslyCachedEmptyPagesForExactlyOneService() {
+        java.util.Map<String, String> stored = new java.util.HashMap<>();
+        when(ops.get(anyString())).thenAnswer(invocation -> stored.get(invocation.getArgument(0)));
+        when(ops.setIfAbsent(anyString(), anyString())).thenAnswer(invocation ->
+                stored.putIfAbsent(invocation.getArgument(0), invocation.getArgument(1)) == null);
+        when(ops.increment(anyString())).thenAnswer(invocation -> Long.valueOf(stored.compute(
+                invocation.getArgument(0), (key, last) -> last == null ? "1" : Long.toString(Long.parseLong(last) + 1))));
+        doAnswer(invocation -> {
+            stored.put(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(ops).set(anyString(), anyString(), any(Duration.class));
         OmReadCache cache = newRedisCache();
         AtomicInteger loads = new AtomicInteger();
+        AtomicInteger unrelatedLoads = new AtomicInteger();
+        String service = "\"svc.with.dots\"";
+        Runnable load = () -> {
+            cache.databases(service, "domain-a", 100, null, () -> emptyPage(loads));
+            cache.schemas(service + ".db", "domain-a", 100, null, () -> emptyPage(loads));
+            cache.tables(service + ".db.public", "domain-a", true, 100, null, () -> emptyPage(loads));
+            cache.tablesByDatabase(service + ".db", "domain-a", false, 25, null, () -> emptyPage(loads));
+            cache.databases("unrelated", 100, null, () -> emptyPage(unrelatedLoads));
+        };
 
-        cache.databases("svc", 100, null, () -> {
-            loads.incrementAndGet();
-            return databasePage("db");
-        });
-        assertEquals(1, loads.get());
+        load.run();
+        load.run();
+        assertEquals(4, loads.get());
+        assertEquals(1, unrelatedLoads.get());
 
-        when(ops.increment("stweb:om:ep:" + OmReadCache.digest("svc"))).thenReturn(1L);
-        when(ops.get("stweb:om:ep:" + OmReadCache.digest("svc"))).thenReturn("1");
-        cache.invalidateService("svc", true, false);
+        cache.invalidateService(service, true, false);
+        load.run();
+        load.run();
+        assertEquals(8, loads.get());
+        assertEquals(1, unrelatedLoads.get());
+    }
 
-        cache.databases("svc", 100, null, () -> {
-            loads.incrementAndGet();
-            return databasePage("db2");
-        });
-        assertEquals(2, loads.get());
+    private static <T> OpenMetadataPage<T> emptyPage(AtomicInteger loads) {
+        loads.incrementAndGet();
+        return new OpenMetadataPage<>(List.of(), 0L, null);
     }
 
     @Test

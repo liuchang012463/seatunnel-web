@@ -407,6 +407,7 @@ export interface DataExplorationSchema {
   name: string;
   fullyQualifiedName: string;
   databaseFullyQualifiedName?: string;
+  hasTables?: boolean;
 }
 
 export interface DataExplorationTable {

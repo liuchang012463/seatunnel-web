@@ -18,6 +18,7 @@ import org.apache.seatunnel.web.api.service.DataSourceCatalogService;
 import org.apache.seatunnel.web.common.QueryResult;
 import org.apache.seatunnel.web.common.enums.DataSourceLifecycleStatus;
 import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
+import org.apache.seatunnel.web.common.enums.MetadataRunStatus;
 import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
 import org.apache.seatunnel.web.common.utils.MetadataStableName;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
@@ -151,6 +152,7 @@ public class DataExplorationService {
 
     public List<DataExplorationDatabaseVO> listDatabases(Long dataSourceId) {
         ExplorationContext context = context(dataSourceId);
+        openMetadataClient.requireExplorationServiceDomain(context.serviceFqn());
         String cacheScopeKey = openMetadataClient.cacheScopeKey();
         List<DataExplorationDatabaseVO> result = new ArrayList<>();
         for (OpenMetadataDatabase database : collectPages(
@@ -158,7 +160,7 @@ public class DataExplorationService {
                         context.serviceFqn(), cacheScopeKey, MAX_OM_PAGE_SIZE, after,
                         () -> openMetadataClient.listDatabasesPage(
                                 context.serviceFqn(), MAX_OM_PAGE_SIZE, after)))) {
-            if (database == null || !context.serviceFqn().equals(database.serviceFullyQualifiedName())) {
+            if (!ownedDatabase(context, database)) {
                 continue;
             }
             DataExplorationDatabaseVO item = new DataExplorationDatabaseVO();
@@ -166,6 +168,9 @@ public class DataExplorationService {
             item.setFullyQualifiedName(database.fullyQualifiedName());
             item.setName(lastPart(database.fullyQualifiedName()));
             result.add(item);
+        }
+        if (result.isEmpty()) {
+            reportMissingScan(context.scanStatus(), context.scanError());
         }
         return result;
     }
@@ -180,19 +185,69 @@ public class DataExplorationService {
                         database.fullyQualifiedName(), cacheScopeKey, MAX_OM_PAGE_SIZE, after,
                         () -> openMetadataClient.listSchemasPage(
                                 database.fullyQualifiedName(), MAX_OM_PAGE_SIZE, after)))) {
-            if (schema == null
-                    || !database.fullyQualifiedName().equals(schema.getDatabaseFullyQualifiedName())
-                    || !context.serviceFqn().equals(schema.getServiceFullyQualifiedName())) {
+            if (!ownedSchema(context, database, schema)) {
                 continue;
             }
             DataExplorationSchemaVO item = new DataExplorationSchemaVO();
             item.setId(schema.getId());
             item.setName(blankToDefault(schema.getName(), lastPart(schema.getFullyQualifiedName())));
             item.setFullyQualifiedName(schema.getFullyQualifiedName());
-            item.setDatabaseFullyQualifiedName(schema.getDatabaseFullyQualifiedName());
+            item.setDatabaseFullyQualifiedName(database.fullyQualifiedName());
             result.add(item);
         }
+        if (result.isEmpty()) {
+            reportMissingScan(context.scanStatus(), context.scanError());
+        } else if (result.size() > 1) {
+            markSchemasWithTables(context, database.fullyQualifiedName(), cacheScopeKey, result);
+        }
         return result;
+    }
+
+    private void markSchemasWithTables(ExplorationContext context, String databaseFqn, String scope,
+                                       List<DataExplorationSchemaVO> schemas) {
+        // One small database-wide page provides positive hints without fetching
+        // every schema's table list. Missing hints do not mean a schema is empty.
+        int sampleSize = 25;
+        try {
+            OpenMetadataPage<OpenMetadataTable> page = omReadCache.tablesByDatabase(databaseFqn, scope,
+                    false, sampleSize, null, () -> openMetadataClient.listTablesByDatabasePage(
+                            databaseFqn, false, sampleSize, null));
+            if (page != null) {
+                Set<String> nonEmpty = new HashSet<>();
+                for (OpenMetadataTable table : safe(page.data())) {
+                    if (table != null && context.serviceFqn().equals(tableService(table))
+                            && databaseFqn.equals(OpenMetadataFqn.parent(OpenMetadataFqn.parent(table.getFullyQualifiedName())))) {
+                        nonEmpty.add(tableSchema(table));
+                    }
+                }
+                for (DataExplorationSchemaVO schema : schemas) {
+                    if (nonEmpty.contains(schema.getFullyQualifiedName())) {
+                        schema.setHasTables(true);
+                    }
+                }
+            }
+        } catch (MetadataIntegrationException error) {
+            // An unavailable hint must not hide valid Schema records.
+            log.debug("Could not load exploration table hints, dataSourceId={}, code={}",
+                    context.dataSourceId(), error.getErrorCode());
+        }
+    }
+
+    private static void reportMissingScan(MetadataRunStatus status, String scanError) {
+        if (status == null || status == MetadataRunStatus.SUCCESS) {
+            return;
+        }
+        String reason = switch (status) {
+            case NEVER -> "数据源尚未完成首次元数据扫描，请先发起扫描，完成后刷新。";
+            case QUEUED, RUNNING -> "元数据扫描正在进行，完成后刷新即可查看数据库与表。";
+            case FAILED -> switch (scanError == null ? "" : scanError) {
+                case "SOURCE_CONNECTION_ERROR" -> "上次元数据扫描失败：无法连接数据源，请检查连接后重试。";
+                case "OM_PIPELINE_TRIGGER_ERROR" -> "上次元数据扫描失败：扫描任务未能启动，请检查探查引擎后重试。";
+                default -> "上次元数据扫描失败，请在数据探查任务中查看运行记录并重试。";
+            };
+            default -> "暂未确认上次扫描结果，请检查数据探查任务的运行记录后刷新。";
+        };
+        throw new MetadataIntegrationException(MetadataErrorCode.OM_SERVICE_SYNC_ERROR, reason);
     }
 
     public DataExplorationTablePageVO listTables(
@@ -224,7 +279,9 @@ public class DataExplorationService {
             }
             total[0] = Math.max(total[0], page.total());
             for (OpenMetadataTable table : safe(page.data())) {
-                if (table == null || !context.serviceFqn().equals(table.getServiceFullyQualifiedName())) {
+                if (table == null || !context.serviceFqn().equals(tableService(table))
+                        || !schemaFqn.equals(tableSchema(table))
+                        || !schemaFqn.equals(OpenMetadataFqn.parent(table.getFullyQualifiedName()))) {
                     continue;
                 }
                 if (matched[0] >= offset && selectedTables.size() < safePageSize) {
@@ -238,6 +295,11 @@ public class DataExplorationService {
                 break;
             }
             after = next;
+        }
+        // A scan can publish the database and schema before its tables. Do not
+        // confuse that intermediate empty first page with a completed empty schema.
+        if (safePageNo == 1 && matched[0] == 0) {
+            reportMissingScan(context.scanStatus(), context.scanError());
         }
         List<CompletableFuture<DataExplorationTableVO>> tableRows = selectedTables.stream()
                 .map(table -> CompletableFuture.supplyAsync(
@@ -745,10 +807,19 @@ public class DataExplorationService {
             throw invalid("databaseFqn");
         }
         OpenMetadataDatabase database = openMetadataClient.findDatabase(databaseFqn).orElse(null);
-        if (database == null || !context.serviceFqn().equals(database.serviceFullyQualifiedName())) {
+        if (!ownedDatabase(context, database) || !databaseFqn.equals(database.fullyQualifiedName())) {
             throw invalid("databaseFqn does not belong to this data source");
         }
         return database;
+    }
+
+    private boolean ownedDatabase(ExplorationContext context, OpenMetadataDatabase database) {
+        if (database == null) {
+            return false;
+        }
+        String serviceFqn = OpenMetadataFqn.firstPart(database.fullyQualifiedName());
+        return context.serviceFqn().equals(serviceFqn)
+                && context.serviceFqn().equals(blankToDefault(database.serviceFullyQualifiedName(), serviceFqn));
     }
 
     private void requireOwnedSchema(
@@ -756,15 +827,34 @@ public class DataExplorationService {
         if (schemaFqn == null || schemaFqn.isBlank()) {
             throw invalid("schemaFqn");
         }
+        // A cached catalog can outlive a Domain change. Revalidate live before exposing
+        // data for a caller-supplied Schema, even when the display pages are cached.
         boolean owned = collectPages(after -> openMetadataClient.listSchemasPage(
                         database.fullyQualifiedName(), MAX_OM_PAGE_SIZE, after)).stream()
-                .filter(Objects::nonNull)
-                .anyMatch(schema -> schemaFqn.equals(schema.getFullyQualifiedName())
-                        && database.fullyQualifiedName().equals(schema.getDatabaseFullyQualifiedName())
-                        && context.serviceFqn().equals(schema.getServiceFullyQualifiedName()));
+                .anyMatch(schema -> ownedSchema(context, database, schema) && schemaFqn.equals(schema.getFullyQualifiedName()));
         if (!owned) {
             throw invalid("schemaFqn does not belong to this data source");
         }
+    }
+
+    private boolean ownedSchema(ExplorationContext context, OpenMetadataDatabase database,
+                                OpenMetadataDatabaseSchema schema) {
+        if (schema == null) {
+            return false;
+        }
+        String schemaParent = OpenMetadataFqn.parent(schema.getFullyQualifiedName());
+        return database.fullyQualifiedName().equals(schemaParent)
+                && database.fullyQualifiedName().equals(blankToDefault(schema.getDatabaseFullyQualifiedName(), schemaParent))
+                && context.serviceFqn().equals(blankToDefault(schema.getServiceFullyQualifiedName(),
+                        OpenMetadataFqn.firstPart(schema.getFullyQualifiedName())));
+    }
+
+    private static String tableService(OpenMetadataTable table) {
+        return blankToDefault(table.getServiceFullyQualifiedName(), OpenMetadataFqn.firstPart(table.getFullyQualifiedName()));
+    }
+
+    private static String tableSchema(OpenMetadataTable table) {
+        return blankToDefault(table.getSchemaFullyQualifiedName(), OpenMetadataFqn.parent(table.getFullyQualifiedName()));
     }
 
     private OpenMetadataTable requireOwnedTable(ExplorationContext context, String tableId) {
@@ -814,14 +904,17 @@ public class DataExplorationService {
         if (binding == null
                 || binding.getDesiredState() != MetadataDesiredState.ACTIVE
                 || binding.getSyncStatus() != MetadataSyncStatus.READY) {
-            throw invalid("元数据同步尚未就绪，请稍后重试。");
+            if (binding != null && binding.getSyncStatus() == MetadataSyncStatus.ERROR) {
+                throw invalid("数据源元数据同步失败，请检查探查引擎和数据源的同步状态。");
+            }
+            throw invalid("元数据同步尚未就绪，请等待同步完成后刷新。");
         }
         String serviceFqn = binding.getOmServiceFqn();
         if (serviceFqn == null || serviceFqn.isBlank()) {
             serviceFqn = MetadataStableName.serviceFqn(dataSourceId);
         }
         openMetadataClient.assertFixedVersion();
-        return new ExplorationContext(dataSourceId, serviceFqn);
+        return new ExplorationContext(dataSourceId, serviceFqn, binding.getScanStatus(), binding.getScanLastError());
     }
 
     private static String localTablePath(OpenMetadataTable table) {
@@ -894,6 +987,6 @@ public class DataExplorationService {
         return properties;
     }
 
-    private record ExplorationContext(Long dataSourceId, String serviceFqn) {
+    private record ExplorationContext(Long dataSourceId, String serviceFqn, MetadataRunStatus scanStatus, String scanError) {
     }
 }

@@ -13,6 +13,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import {
+  Alert,
   Button,
   Drawer,
   Empty,
@@ -260,6 +261,13 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
   onClose,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [catalogRefresh, setCatalogRefresh] = useState(0);
+  const [catalogError, setCatalogError] = useState<string>();
+  const [schemaError, setSchemaError] = useState<string>();
+  const [schemaLoading, setSchemaLoading] = useState(false);
+  const [tableError, setTableError] = useState<string>();
+  const tableRequest = useRef(0);
+  const refreshCatalog = () => setCatalogRefresh((value) => value + 1);
   const [databases, setDatabases] = useState<DataExplorationDatabase[]>([]);
   const [databaseFqn, setDatabaseFqn] = useState<string>();
   const [schemas, setSchemas] = useState<DataExplorationSchema[]>([]);
@@ -302,6 +310,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
 
     let disposed = false;
     setLoading(true);
+    setCatalogError(undefined);
     setDatabases([]);
     setDatabaseFqn(undefined);
     setSchemas([]);
@@ -325,13 +334,13 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     setCompletionSessionOpen(false);
     setCompletionReviewReady(false);
 
-    fetchDataExplorationDatabases(dataSourceId)
+    fetchDataExplorationDatabases(dataSourceId, { skipErrorHandler: true })
       .then((response) => {
         if (disposed) {
           return;
         }
         if (response.code !== 0) {
-          message.error(response.message || '无法读取扫描结果');
+          setCatalogError(response.message || response.msg || '无法读取扫描结果');
           return;
         }
         const nextDatabases = response.data || [];
@@ -340,7 +349,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
       })
       .catch((error: any) => {
         if (!disposed) {
-          message.error(error?.response?.data?.message || '无法读取扫描结果');
+          setCatalogError(error?.response?.data?.msg || error?.response?.data?.message || error?.message || '无法读取扫描结果');
         }
       })
       .finally(() => {
@@ -352,16 +361,20 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     return () => {
       disposed = true;
     };
-  }, [open, dataSourceId]);
+  }, [open, dataSourceId, catalogRefresh]);
 
   useEffect(() => {
     if (!open || !dataSourceId || !databaseFqn) {
       setSchemas([]);
       setSchemaFqn(undefined);
+      setSchemaLoading(false);
+      setSchemaError(undefined);
       return;
     }
 
     let disposed = false;
+    setSchemaLoading(true);
+    setSchemaError(undefined);
     setSchemas([]);
     setSchemaFqn(undefined);
     setTablePage(undefined);
@@ -371,13 +384,13 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     setPreview(undefined);
     setTableSearch('');
 
-    fetchDataExplorationSchemas(dataSourceId, databaseFqn)
+    fetchDataExplorationSchemas(dataSourceId, databaseFqn, { skipErrorHandler: true })
       .then((response) => {
         if (disposed) {
           return;
         }
         if (response.code !== 0) {
-          message.error(response.message || '无法读取 Schema');
+          setSchemaError(response.message || response.msg || '无法读取 Schema');
           return;
         }
         const nextSchemas = response.data || [];
@@ -391,19 +404,22 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
           (item) => !['information_schema', 'mysql', 'performance_schema', 'sys']
             .includes(item.name.toLowerCase()),
         );
+        const preferredWithTables = [matchingSchema, conventionalSchema, firstBusinessSchema, ...nextSchemas]
+          .find((item) => item?.hasTables);
         const preferredSchema = pendingSchemaFqn
           && nextSchemas.some((item) => item.fullyQualifiedName === pendingSchemaFqn)
           ? pendingSchemaFqn
-          : (matchingSchema || conventionalSchema || firstBusinessSchema || nextSchemas[0])
+          : (preferredWithTables || matchingSchema || conventionalSchema || firstBusinessSchema || nextSchemas[0])
             ?.fullyQualifiedName;
         setSchemaFqn(preferredSchema);
         setPendingSchemaFqn(undefined);
       })
       .catch((error: any) => {
         if (!disposed) {
-          message.error(error?.response?.data?.message || '无法读取 Schema');
+          setSchemaError(error?.response?.data?.msg || error?.response?.data?.message || error?.message || '无法读取 Schema');
         }
-      });
+      })
+      .finally(() => { if (!disposed) setSchemaLoading(false); });
 
     return () => {
       disposed = true;
@@ -414,16 +430,21 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     if (!dataSourceId || !databaseFqn || !schemaFqn) {
       return;
     }
+    const request = ++tableRequest.current;
     setTableLoading(true);
+    setTableError(undefined);
     try {
       const response = await fetchDataExplorationTables(
         dataSourceId,
         databaseFqn,
         schemaFqn,
         pageNo,
+        EXPLORATION_TABLE_PAGE_SIZE,
+        { skipErrorHandler: true },
       );
+      if (request !== tableRequest.current) return;
       if (response.code !== 0) {
-        message.error(response.message || '无法读取表列表');
+        setTableError(response.message || response.msg || '无法读取表列表');
         return;
       }
       const nextPage = response.data || { records: [], total: 0, pageNo, pageSize: EXPLORATION_TABLE_PAGE_SIZE };
@@ -436,9 +457,11 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
       setProfile(undefined);
       setPreview(undefined);
     } catch (error: any) {
-      message.error(error?.response?.data?.message || '无法读取表列表');
+      if (request === tableRequest.current) {
+        setTableError(error?.response?.data?.msg || error?.response?.data?.message || error?.message || '无法读取表列表');
+      }
     } finally {
-      setTableLoading(false);
+      if (request === tableRequest.current) setTableLoading(false);
     }
   };
 
@@ -446,9 +469,12 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     if (!open || !dataSourceId || !databaseFqn || !schemaFqn
       || !schemas.some((item) => item.fullyQualifiedName === schemaFqn)) {
       setTablePage(undefined);
+      setTableLoading(false);
+      setTableError(undefined);
       return;
     }
     void loadTables(1);
+    return () => { tableRequest.current += 1; };
     // loadTables intentionally tracks the selected OM hierarchy only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dataSourceId, databaseFqn, schemaFqn, schemas]);
@@ -956,13 +982,22 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
     onClose();
   };
 
-  const mainContent = databases.length === 0 ? (
+  const catalogProblem = catalogError || schemaError;
+  const mainContent = catalogProblem ? (
+    <div className="exploration-drawer__empty-state">
+      <Alert showIcon type="warning" message={catalogProblem} />
+      <Button icon={<ReloadOutlined />} onClick={refreshCatalog}>刷新探查结果</Button>
+    </div>
+  ) : databases.length === 0 ? (
     <div className="exploration-drawer__empty-state">
       <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
       <strong>暂无可用的探查结果</strong>
-      <span>请先完成数据源扫描，再从目录中选择数据库。</span>
+      <span>当前没有可查看的数据库。可在扫描完成后刷新。</span>
+      <Button icon={<ReloadOutlined />} onClick={refreshCatalog}>刷新探查结果</Button>
     </div>
-  ) : erActive ? (
+  ) : schemaLoading ? (
+    <div className="exploration-drawer__empty-state"><Spin /></div>
+  ) : erActive && schemaFqn ? (
     databaseFqn && schemaFqn ? (
       <DataExplorationErDiagram
         active
@@ -984,8 +1019,8 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
   ) : !schemaFqn ? (
     <div className="exploration-drawer__empty-state">
       <div className="exploration-drawer__empty-icon"><DatabaseOutlined /></div>
-      <strong>选择一个 Schema</strong>
-      <span>从左侧目录选择模式，再查看表关系或表详情。</span>
+      <strong>{schemas.length ? '选择一个 Schema' : '当前数据库没有可查看的 Schema'}</strong>
+      {schemas.length > 0 && <span>从左侧目录选择模式，再查看表关系或表详情。</span>}
     </div>
   ) : !selectedTableId ? (
     <div className="exploration-drawer__empty-state">
@@ -1204,6 +1239,7 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                     aria-label="刷新表列表"
                     icon={<ReloadOutlined />}
                     loading={tableLoading}
+                    disabled={!schemaFqn}
                     onClick={() => void loadTables(tablePageNo)}
                   />
                 </div>
@@ -1217,7 +1253,9 @@ const DatabaseDataExplorationDrawer: React.FC<DataExplorationDrawerProps> = ({
                 <div className="exploration-drawer__table-list">
                   {tableLoading ? (
                     <div className="exploration-drawer__list-loading"><Spin size="small" /></div>
-                  ) : visibleTables.length > 0 ? visibleTables.map((table) => {
+                  ) : tableError ? (
+                    <Alert showIcon type="error" message={tableError} />
+                  ) : !schemaFqn ? null : visibleTables.length > 0 ? visibleTables.map((table) => {
                     const title = table.displayName || table.name || table.fullyQualifiedName;
                     return (
                       <button

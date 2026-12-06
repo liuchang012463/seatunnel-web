@@ -84,6 +84,25 @@ class MetadataConnectorRegistryTest {
     }
 
     @Test
+    void decodesStoredOraclePasswordForTheOpenMetadataConnector() {
+        String property = "seatunnel.web.datasource.master-key";
+        String previous = System.getProperty(property);
+        try {
+            System.setProperty(property, "test-master-key");
+            String stored = org.apache.seatunnel.plugin.datasource.api.utils.PasswordUtils.encodePassword("reader-secret");
+            DataSource source = source(8L, DbType.ORACLE, """
+                    {"url":"jdbc:oracle:thin:@//oracle.example:1521/FREEPDB1","user":"reader","password":"%s"}
+                    """.formatted(stored));
+
+            assertEquals("reader-secret", registry.require(DbType.ORACLE)
+                    .databaseServiceRequest(source, "st_ds_8").at("/connection/config/password").asText());
+        } finally {
+            if (previous == null) System.clearProperty(property);
+            else System.setProperty(property, previous);
+        }
+    }
+
+    @Test
     void convertsHistoricalPostgresJdbcRow() {
         DataSource dataSource = source(9L, DbType.JDBC,
                 "{\"url\":\"jdbc:postgresql://db.example:5432/orders\","
@@ -111,10 +130,8 @@ class MetadataConnectorRegistryTest {
                 service.at("/connection/config/connectionOptions/hostPort").asText());
         assertEquals("kingbase",
                 service.at("/connection/config/connectionOptions/database").asText());
-        assertEquals("PUBLIC",
-                service.at("/connection/config/connectionOptions/schema").asText());
-        assertEquals("^PUBLIC$",
-                service.at("/connection/config/schemaFilterPattern/includes/0").asText());
+        assertTrue(service.at("/connection/config/connectionOptions/schema").isMissingNode());
+        assertTrue(service.at("/connection/config/schemaFilterPattern").isMissingNode());
     }
 
     @Test
@@ -132,8 +149,8 @@ class MetadataConnectorRegistryTest {
         assertEquals("dm.example:5236",
                 service.at("/connection/config/connectionOptions/hostPort").asText());
         assertTrue(service.at("/connection/config/connectionOptions/database").isMissingNode());
-        assertEquals("TEST",
-                service.at("/connection/config/connectionOptions/schema").asText());
+        assertTrue(service.at("/connection/config/connectionOptions/schema").isMissingNode());
+        assertTrue(service.at("/connection/config/schemaFilterPattern").isMissingNode());
     }
 
     @Test

@@ -788,7 +788,7 @@ const DataExplorationTasksPage: React.FC = () => {
         if (!item) return null;
         const detail = item.color === 'error'
           ? (record.metadataSyncStatus === 'ERROR' ? item.detail : record.scanLastError || item.detail)
-          : undefined;
+          : 'detail' in item ? item.detail : undefined;
         return <StatusChip tone={item.color} label={item.label} detail={detail} />;
       },
     },

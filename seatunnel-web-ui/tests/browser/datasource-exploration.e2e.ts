@@ -184,6 +184,42 @@ test('单击表名打开详情，表关系并列，补全可转入后台且继�
   await polling;
 });
 
+test('刷新首次扫描结果后，自动打开有表的 Schema 并就地显示表列表错误', async ({ page }) => {
+  await fixtures(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const reply = (data: unknown) => ({ json: { code: 0, data } });
+  let scanned = false;
+  let tablesAvailable = false;
+  const tableScopes: string[] = [];
+  await page.route('**/api/v1/data-exploration/databases?*', (route) => scanned
+    ? route.fulfill(reply([{ name: 'orders', fullyQualifiedName: 'source.orders' }]))
+    : route.fulfill({ json: { code: 500, msg: '数据源尚未完成首次元数据扫描，请先发起扫描，完成后刷新。' } }));
+  await page.route('**/api/v1/data-exploration/schemas?*', (route) => route.fulfill(reply([
+    { name: 'public', fullyQualifiedName: 'source.orders.public' },
+    { name: 'sales', fullyQualifiedName: 'source.orders.sales', hasTables: true },
+  ])));
+  await page.route('**/api/v1/data-exploration/tables?*', (route) => {
+    tableScopes.push(new URL(route.request().url()).searchParams.get('schemaFqn') || '');
+    if (!tablesAvailable) return route.fulfill({ json: { code: 502, msg: '表列表暂不可用，请重试。' } });
+    return route.fulfill(reply({
+      records: [{ id: 'orders-table', name: 'sales_orders', fullyQualifiedName: 'source.orders.sales.sales_orders' }],
+      total: 1, pageNo: 1, pageSize: 20,
+    }));
+  });
+  await page.route('**/api/v1/data-exploration/er-diagram?*', (route) => route.fulfill(reply({ nodes: [], edges: [] })));
+  await page.goto('/data-exploration/results?dataSourceId=11&dbType=POSTGRE_SQL');
+  const workspace = page.locator('.exploration-drawer--inline');
+  await expect(workspace.getByRole('alert')).toContainText('尚未完成首次元数据扫描');
+  scanned = true;
+  await workspace.getByRole('button', { name: /刷新探查结果/ }).click();
+  await expect(workspace.getByRole('alert')).toContainText('表列表暂不可用');
+  expect(tableScopes).toEqual(['source.orders.sales']);
+  tablesAvailable = true;
+  await workspace.getByRole('button', { name: '刷新表列表' }).click();
+  await expect(workspace.getByRole('button', { name: /sales_orders/ })).toBeVisible();
+  expect(tableScopes).toEqual(['source.orders.sales', 'source.orders.sales']);
+});
+
 for (const format of ['MARKDOWN', 'XLSX'] as const) {
   test(`从探查任务更多菜单导出 ${format}、查看进度并下载`, async ({ page }) => {
     const markdown = format === 'MARKDOWN';
@@ -225,6 +261,7 @@ for (const format of ['MARKDOWN', 'XLSX'] as const) {
     await expect(page.getByRole('menuitem', { name: /导出/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
     if (markdown) {
+      await expect(page.getByRole('row', { name: /等待扫描样例/ })).toContainText('待扫描');
       await page.getByRole('button', { name: '更多探查操作 等待扫描样例' }).click();
       await expect(page.getByRole('menuitem', { name: '导出 Markdown' })).toHaveAttribute('aria-disabled', 'true');
       await expect(page.getByRole('menuitem', { name: '导出 XLSX 清查' })).toHaveAttribute('aria-disabled', 'true');

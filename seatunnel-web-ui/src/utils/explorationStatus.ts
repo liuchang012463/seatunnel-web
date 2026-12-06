@@ -54,7 +54,7 @@ export function explorationMetadataStatus(record: MetadataStatusInput): Explorat
   return STATUS[metadataStatusKey(record)];
 }
 
-// 任务列表只显示已确认的执行状态，没有记录时不渲染标签。
+// 列表区分元数据尚未扫描与状态未知；画像和采样单独按各自的执行记录展示。
 const TASK_STATUS = {
   READY: STATUS.READY,
   COMPLETED: { label: '已完成', color: 'success' },
@@ -68,6 +68,9 @@ export function taskMetadataStatus(record: MetadataStatusInput) {
     case 'READY': return TASK_STATUS.READY;
     case 'SCANNING':
     case 'SYNCING': return TASK_STATUS.RUNNING;
+    case 'FIRST_SCAN_PENDING': return { label: '待扫描', color: 'processing', detail: '尚未完成首次元数据扫描' } as const;
+    case 'NOT_SCANNED': return { label: '未扫描', color: 'neutral', detail: '未找到已完成的元数据扫描记录' } as const;
+    case 'UNKNOWN': return { label: '未知', color: 'warning', detail: '暂未确认元数据扫描状态' } as const;
     case 'SCAN_ERROR':
     case 'SYNC_ERROR': return { ...TASK_STATUS.FAILED, detail: STATUS[status].detail };
     default: return undefined;

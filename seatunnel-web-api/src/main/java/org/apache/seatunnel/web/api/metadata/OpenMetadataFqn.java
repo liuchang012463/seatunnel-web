@@ -29,6 +29,16 @@ public final class OpenMetadataFqn {
         }
     }
 
+    public static String firstPart(String fqn) {
+        var segments = fqn == null || fqn.isBlank() ? List.<String>of() : parts(fqn);
+        return segments.isEmpty() ? "" : segments.getFirst();
+    }
+
+    public static String parent(String fqn) {
+        var segments = fqn == null || fqn.isBlank() ? List.<String>of() : parts(fqn);
+        return segments.size() < 2 ? "" : String.join(".", segments.subList(0, segments.size() - 1));
+    }
+
     public static String unquote(String segment) {
         return segment.startsWith("\"")
                 ? segment.substring(1, segment.length() - 1).replace("\"\"", "\"") : segment;

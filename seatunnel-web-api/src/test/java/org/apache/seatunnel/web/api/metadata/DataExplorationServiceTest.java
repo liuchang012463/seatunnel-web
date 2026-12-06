@@ -14,6 +14,7 @@ import org.apache.seatunnel.web.api.metadata.client.OpenMetadataTableProfile;
 import org.apache.seatunnel.web.common.QueryResult;
 import org.apache.seatunnel.web.common.enums.DataSourceLifecycleStatus;
 import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
+import org.apache.seatunnel.web.common.enums.MetadataRunStatus;
 import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
 import org.apache.seatunnel.web.dao.entity.DataSource;
 import org.apache.seatunnel.web.dao.entity.MetadataSourceBinding;
@@ -231,6 +232,76 @@ class DataExplorationServiceTest {
         assertEquals("PRIMARY_KEY", detail.getColumns().get(0).getConstraint());
         assertFalse(detail.isProfileAvailable());
         assertNull(detail.getProfileTime());
+    }
+
+    @Test
+    void missingReferencesStillDiscoverTablesAndFlagTheSchemaContainingThem() {
+        stubReadySource();
+        String databaseFqn = "st_ds_42.orders";
+        String schemaFqn = databaseFqn + ".business";
+        var empty = schema("empty", databaseFqn + ".public");
+        var business = schema("business", schemaFqn);
+        business.setServiceFullyQualifiedName(null);
+        business.setDatabaseFullyQualifiedName(null);
+        var valid = table("orders", "orders");
+        valid.setFullyQualifiedName(schemaFqn + ".orders");
+        valid.setSchemaFullyQualifiedName(null);
+        valid.setServiceFullyQualifiedName(null);
+        var foreign = table("foreign", "foreign");
+        foreign.setFullyQualifiedName(databaseFqn + ".other.foreign");
+        foreign.setSchemaFullyQualifiedName(null);
+        when(openMetadataClient.findDatabase(databaseFqn))
+                .thenReturn(Optional.of(new OpenMetadataDatabase("db-id", databaseFqn, null)));
+        when(openMetadataClient.listSchemasPage(databaseFqn, 1000, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(empty, business), 2L, null));
+        when(openMetadataClient.listTablesByDatabasePage(databaseFqn, false, 25, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(valid), 1L, null));
+        when(openMetadataClient.listTablesPage(schemaFqn, true, 20, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(valid, foreign), 2L, null));
+
+        var schemas = service().listSchemas(42L, databaseFqn);
+        assertNull(schemas.getFirst().getHasTables());
+        assertTrue(schemas.getLast().getHasTables());
+        assertEquals(List.of("orders"), service().listTables(42L, databaseFqn, schemaFqn, 1, 20)
+                .getRecords().stream().map(DataExplorationTableVO::getId).toList());
+    }
+
+    @Test
+    void reportsWhyAnEmptyCatalogCannotYetDisplayTables() {
+        stubReadySource();
+        var binding = metadataBindingDao.queryByDataSourceId(42L);
+        when(openMetadataClient.listDatabasesPage("st_ds_42", 1000, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(), 0L, null));
+        binding.setScanStatus(MetadataRunStatus.NEVER);
+        assertTrue(assertThrows(MetadataIntegrationException.class, () -> service().listDatabases(42L))
+                .getMessage().contains("首次元数据扫描"));
+        binding.setScanStatus(MetadataRunStatus.FAILED);
+        assertTrue(assertThrows(MetadataIntegrationException.class, () -> service().listDatabases(42L))
+                .getMessage().contains("上次元数据扫描失败"));
+        binding.setScanStatus(MetadataRunStatus.SUCCESS);
+        assertTrue(service().listDatabases(42L).isEmpty());
+        verify(openMetadataClient, org.mockito.Mockito.times(3)).requireExplorationServiceDomain("st_ds_42");
+    }
+
+    @Test
+    void reportsRunningScanUntilTablesHaveBeenPublishedEvenIfTheSchemaAlreadyExists() {
+        stubReadySource();
+        String databaseFqn = "st_ds_42.orders";
+        String schemaFqn = databaseFqn + ".public";
+        var binding = metadataBindingDao.queryByDataSourceId(42L);
+        binding.setScanStatus(MetadataRunStatus.RUNNING);
+        when(openMetadataClient.findDatabase(databaseFqn))
+                .thenReturn(Optional.of(new OpenMetadataDatabase("db-id", databaseFqn, "st_ds_42")));
+        when(openMetadataClient.listSchemasPage(databaseFqn, 1000, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(schema("public", schemaFqn)), 1L, null));
+        when(openMetadataClient.listTablesPage(schemaFqn, true, 20, null))
+                .thenReturn(new OpenMetadataPage<>(List.of(), 0L, null));
+
+        assertEquals(1, service().listSchemas(42L, databaseFqn).size());
+        assertTrue(assertThrows(MetadataIntegrationException.class,
+                () -> service().listTables(42L, databaseFqn, schemaFqn, 1, 20)).getMessage().contains("扫描正在进行"));
+        binding.setScanStatus(MetadataRunStatus.SUCCESS);
+        assertTrue(service().listTables(42L, databaseFqn, schemaFqn, 1, 20).getRecords().isEmpty());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.seatunnel.web.api.metadata.OpenMetadataFqn;
 import org.apache.seatunnel.web.api.metadata.MetadataErrorCode;
 import org.apache.seatunnel.web.api.metadata.MetadataExplorationPipelinePolicy;
 import org.apache.seatunnel.web.api.metadata.MetadataIntegrationException;
@@ -408,7 +409,8 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
         validateBaseUrl();
         try {
             Database database = sdk().databases().getByName(fullyQualifiedName, "domains,service");
-            if (database != null && !isInConfiguredDomain(database, null)) {
+            if (database == null || !fullyQualifiedName.equals(database.getFullyQualifiedName())
+                    || !isInConfiguredDomain(database, OpenMetadataFqn.firstPart(fullyQualifiedName))) {
                 return Optional.empty();
             }
             return Optional.ofNullable(toDatabase(database));
@@ -418,6 +420,15 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             }
             throw sdkFailure(MetadataErrorCode.OM_SERVICE_SYNC_ERROR,
                     "OpenMetadata database lookup failed", error);
+        }
+    }
+
+    @Override
+    public void requireExplorationServiceDomain(String serviceFqn) {
+        validateBaseUrl();
+        if (!isServiceInConfiguredDomain(serviceFqn)) {
+            throw new MetadataIntegrationException(MetadataErrorCode.OM_SERVICE_SYNC_ERROR,
+                    "数据源的 OpenMetadata 服务尚未同步到当前配置的 Domain，请检查探查引擎和数据源的元数据同步状态。");
         }
     }
 
@@ -450,7 +461,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
                 // omits the service reference even though the request is filtered
                 // by service. Keep the requested service as the ownership context.
                 OpenMetadataDatabase parsed = toDatabase(database, serviceFullyQualifiedName);
-                if (parsed != null && isInConfiguredDomain(database, serviceFullyQualifiedName, true)) {
+                if (parsed != null && serviceFullyQualifiedName.equals(parsed.serviceFullyQualifiedName())
+                        && serviceFullyQualifiedName.equals(OpenMetadataFqn.firstPart(parsed.fullyQualifiedName()))
+                        && isInConfiguredDomain(database, serviceFullyQualifiedName, true)) {
                     data.add(parsed);
                 }
             }
@@ -471,12 +484,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             String databaseFullyQualifiedName, int limit, String after) {
         validateBaseUrl();
         Database parentDatabase = getDatabaseEntity(databaseFullyQualifiedName);
-        if (parentDatabase == null || !isInConfiguredDomain(parentDatabase, null)) {
-            return emptyPage();
-        }
-        String serviceFqn = referenceFqn(parentDatabase.getService());
-        boolean serviceAllowed = blank(serviceFqn) || isServiceInConfiguredDomain(serviceFqn);
-        if (!serviceAllowed) {
+        String serviceFqn = OpenMetadataFqn.firstPart(databaseFullyQualifiedName);
+        boolean serviceAllowed = isServiceInConfiguredDomain(serviceFqn);
+        if (parentDatabase == null || !serviceAllowed || !isInConfiguredDomain(parentDatabase, serviceFqn, true)) {
             return emptyPage();
         }
         int safeLimit = safeLimit(limit, 1000);
@@ -495,7 +505,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
                 // The collection response is already filtered by database. Some
                 // OpenMetadata 2.0.4 deployments omit the database reference.
                 OpenMetadataDatabaseSchema parsed = toSchema(schema, databaseFullyQualifiedName);
-                if (parsed != null && isInConfiguredDomain(schema, serviceFqn, serviceAllowed)) {
+                if (parsed != null && serviceFqn.equals(parsed.getServiceFullyQualifiedName())
+                        && databaseFullyQualifiedName.equals(OpenMetadataFqn.parent(parsed.getFullyQualifiedName()))
+                        && isInConfiguredDomain(schema, serviceFqn, serviceAllowed)) {
                     data.add(parsed);
                 }
             }
@@ -517,16 +529,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             String schemaFullyQualifiedName, boolean includeColumns, int limit, String after) {
         validateBaseUrl();
         DatabaseSchema parentSchema = getSchemaEntity(schemaFullyQualifiedName);
-        if (parentSchema == null || !isInConfiguredDomain(parentSchema, null)) {
-            return emptyPage();
-        }
-        String serviceFqn = referenceFqn(parentSchema.getService());
-        if (blank(serviceFqn) && parentSchema.getDatabase() != null) {
-            Database parentDatabase = getDatabaseEntity(referenceFqn(parentSchema.getDatabase()));
-            serviceFqn = parentDatabase == null ? null : referenceFqn(parentDatabase.getService());
-        }
-        boolean serviceAllowed = blank(serviceFqn) || isServiceInConfiguredDomain(serviceFqn);
-        if (!serviceAllowed) {
+        String serviceFqn = OpenMetadataFqn.firstPart(schemaFullyQualifiedName);
+        boolean serviceAllowed = isServiceInConfiguredDomain(serviceFqn);
+        if (parentSchema == null || !serviceAllowed || !isInConfiguredDomain(parentSchema, serviceFqn, true)) {
             return emptyPage();
         }
         int safeLimit = safeLimit(limit, 1000);
@@ -546,12 +551,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             String databaseFullyQualifiedName, boolean includeColumns, int limit, String after) {
         validateBaseUrl();
         Database parentDatabase = getDatabaseEntity(databaseFullyQualifiedName);
-        if (parentDatabase == null || !isInConfiguredDomain(parentDatabase, null)) {
-            return emptyPage();
-        }
-        String serviceFqn = referenceFqn(parentDatabase.getService());
-        boolean serviceAllowed = blank(serviceFqn) || isServiceInConfiguredDomain(serviceFqn);
-        if (!serviceAllowed) {
+        String serviceFqn = OpenMetadataFqn.firstPart(databaseFullyQualifiedName);
+        boolean serviceAllowed = isServiceInConfiguredDomain(serviceFqn);
+        if (parentDatabase == null || !serviceAllowed || !isInConfiguredDomain(parentDatabase, serviceFqn, true)) {
             return emptyPage();
         }
         int safeLimit = safeLimit(limit, 1000);
@@ -574,7 +576,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             for (org.openmetadata.schema.entity.data.Table table
                     : safeList(response == null ? null : response.getData())) {
                 OpenMetadataTable parsed = toTable(table);
-                if (parsed != null && isInConfiguredDomain(table, serviceFqn, serviceAllowed)) {
+                if (parsed != null && serviceFqn.equals(parsed.getServiceFullyQualifiedName())
+                        && serviceFqn.equals(OpenMetadataFqn.firstPart(parsed.getFullyQualifiedName()))
+                        && isInConfiguredDomain(table, serviceFqn, serviceAllowed)) {
                     data.add(parsed);
                 }
             }
@@ -1343,7 +1347,7 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
         try {
             org.openmetadata.schema.entity.data.Table table = sdk().tables().get(
                     tableId, "columns,tableConstraints,tags,domains,service", "non-deleted");
-            return table == null || !isInConfiguredDomain(table, null) ? null : toTable(table);
+            return table == null || !isInConfiguredDomain(table, OpenMetadataFqn.firstPart(table.getFullyQualifiedName())) ? null : toTable(table);
         } catch (OpenMetadataException error) {
             if (isNotFound(error)) {
                 return null;
@@ -1359,7 +1363,7 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
         try {
             org.openmetadata.schema.entity.data.Table table = sdk().tables().getByName(
                     fullyQualifiedName, "columns,tableConstraints,tags,domains,service");
-            return table == null || !isInConfiguredDomain(table, null) ? null : toTable(table);
+            return table == null || !isInConfiguredDomain(table, OpenMetadataFqn.firstPart(table.getFullyQualifiedName())) ? null : toTable(table);
         } catch (OpenMetadataException error) {
             if (isNotFound(error)) {
                 return null;
@@ -2545,6 +2549,9 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
             return null;
         }
         String serviceFqn = referenceFqn(database.getService());
+        if (serviceFqn.isBlank()) {
+            serviceFqn = OpenMetadataFqn.firstPart(database.getFullyQualifiedName());
+        }
         if (serviceFqn.isBlank() && !blank(fallbackServiceFqn)) {
             serviceFqn = fallbackServiceFqn;
         }
@@ -2571,8 +2578,11 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
         result.setFullyQualifiedName(schema.getFullyQualifiedName());
         String databaseFqn = referenceFqn(schema.getDatabase());
         result.setDatabaseFullyQualifiedName(databaseFqn.isBlank()
-                ? fallbackDatabaseFqn : databaseFqn);
-        result.setServiceFullyQualifiedName(referenceFqn(schema.getService()));
+                ? (blank(fallbackDatabaseFqn) ? OpenMetadataFqn.parent(schema.getFullyQualifiedName()) : fallbackDatabaseFqn)
+                : databaseFqn);
+        String serviceFqn = referenceFqn(schema.getService());
+        result.setServiceFullyQualifiedName(blank(serviceFqn)
+                ? OpenMetadataFqn.firstPart(schema.getFullyQualifiedName()) : serviceFqn);
         return result;
     }
 
@@ -2589,9 +2599,15 @@ public class OpenMetadataRestClient implements OpenMetadataClient {
         result.setTableType(table.getTableType() == null ? null : table.getTableType().toString());
         result.setDescription(table.getDescription());
         result.setRetentionPeriod(table.getRetentionPeriod());
-        result.setServiceFullyQualifiedName(referenceFqn(table.getService()));
-        result.setDatabaseFullyQualifiedName(referenceFqn(table.getDatabase()));
-        result.setSchemaFullyQualifiedName(referenceFqn(table.getDatabaseSchema()));
+        String serviceFqn = referenceFqn(table.getService());
+        String schemaFqn = referenceFqn(table.getDatabaseSchema());
+        String databaseFqn = referenceFqn(table.getDatabase());
+        result.setServiceFullyQualifiedName(blank(serviceFqn)
+                ? OpenMetadataFqn.firstPart(table.getFullyQualifiedName()) : serviceFqn);
+        result.setSchemaFullyQualifiedName(blank(schemaFqn)
+                ? OpenMetadataFqn.parent(table.getFullyQualifiedName()) : schemaFqn);
+        result.setDatabaseFullyQualifiedName(blank(databaseFqn)
+                ? OpenMetadataFqn.parent(result.getSchemaFullyQualifiedName()) : databaseFqn);
         // Keep SDK reference names intact: splitting FQNs loses quoted dots.
         result.setDatabaseName(table.getDatabase() == null ? null : table.getDatabase().getName());
         result.setSchemaName(table.getDatabaseSchema() == null ? null : table.getDatabaseSchema().getName());

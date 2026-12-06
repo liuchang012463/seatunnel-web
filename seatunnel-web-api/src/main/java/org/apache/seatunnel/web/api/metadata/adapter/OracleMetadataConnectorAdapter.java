@@ -2,6 +2,7 @@ package org.apache.seatunnel.web.api.metadata.adapter;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.seatunnel.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.seatunnel.web.api.metadata.MetadataErrorCode;
 import org.apache.seatunnel.web.api.metadata.MetadataIntegrationException;
 import org.apache.seatunnel.web.dao.entity.DataSource;
@@ -70,6 +71,9 @@ public class OracleMetadataConnectorAdapter extends AbstractDatabaseMetadataConn
                 username = text(source, "user");
             }
             String password = text(source, "password");
+            if (!isBlank(password)) {
+                password = PasswordUtils.decodePassword(password);
+            }
             String host = text(source, "host");
             String port = text(source, "port");
             String database = text(source, "database");
