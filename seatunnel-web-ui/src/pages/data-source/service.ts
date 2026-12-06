@@ -574,11 +574,47 @@ export async function updateDataSourceStorageManifest(
   );
 }
 
+export interface FileBrowseEntry {
+  name: string;
+  path: string;
+  type: 'DIRECTORY' | 'FILE' | 'LINK';
+}
+
+export interface FileBrowseResult {
+  rootPath: string;
+  currentPath: string;
+  parentPath?: string;
+  entries: FileBrowseEntry[];
+}
+
+export interface FileFilterPreview {
+  pattern: string;
+  fullPath: boolean;
+  samples: { name: string; matched: boolean }[];
+  error?: string;
+  patternError?: string;
+  sampleError?: string;
+}
+
 export const dataSourceCatalogApi = {
   listFiles: (id: string, path?: string): Promise<{ code: number; data: any[]; message?: string }> => {
     const query = path ? `?path=${encodeURIComponent(path)}` : '';
     return HttpUtils.get(`${apiPrefixCatalog}/files/${id}${query}`);
   },
+
+  browseFiles: (id: string, path?: string, signal?: AbortSignal) => {
+    const query = path ? `?path=${encodeURIComponent(path)}` : '';
+    return HttpUtils.get<FileBrowseResult>(
+      `${apiPrefixCatalog}/files/${encodeURIComponent(id)}/browse${query}`,
+      { signal, skipErrorHandler: true },
+    );
+  },
+
+  checkFileFilter: (body: Record<string, unknown>, signal?: AbortSignal) =>
+    HttpUtils.post<FileFilterPreview>(`${apiPrefixCatalog}/file-filter/check`, body, {
+      signal,
+      skipErrorHandler: true,
+    }),
 
   listTable: (id: string): Promise<{ code: number; data: any; message?: string }> => {
     return HttpUtils.get(`${apiPrefixCatalog}/list/${id}`);

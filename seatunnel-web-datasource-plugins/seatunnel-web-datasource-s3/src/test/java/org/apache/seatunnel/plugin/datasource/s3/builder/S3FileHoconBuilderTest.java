@@ -14,6 +14,28 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class S3FileHoconBuilderTest {
+    @Test
+    void appliesSameFilterOptionsToS3AndMinio() {
+        for (String dbType : List.of("S3", "MINIO")) {
+            Config result = new S3FileHoconBuilder().buildSourceHocon(context(
+                    Map.of("dbType", dbType, "endpoint", "http://object-store.example.com", "bucket", "files",
+                            "basePath", "/incoming", "accessKey", "access", "secretKey", "secret"),
+                    Map.of("path", "/", "fileFilterMode", "RULES",
+                            "fileFilterRules", Map.of("extensions", List.of("csv", "xlsx")),
+                            "fileFilterModifiedStart", "2026-12-01 00:00:00",
+                            "fileFilterModifiedEnd", "2026-12-02 00:00:00", "recursiveFileScan", false)));
+            assertEquals("/incoming", result.getString("path"));
+            assertEquals("2026-12-01 00:00:00", result.getString("file_filter_modified_start"));
+            assertEquals("2026-12-02 00:00:00", result.getString("file_filter_modified_end"));
+            assertFalse(result.getBoolean("recursive_file_scan"));
+            assertFalse(result.hasPath("filename_extension"));
+            String pattern = result.getString("file_filter_pattern");
+            assertTrue("a.csv".matches(pattern));
+            assertTrue("b.xlsx".matches(pattern));
+            assertFalse("b.tmp".matches(pattern));
+        }
+    }
+
 
     @Test
     void buildsStaticS3BinarySource() {

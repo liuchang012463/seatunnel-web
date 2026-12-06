@@ -121,6 +121,7 @@ const FileSyncSinkPanel: React.FC<FileSyncSinkPanelProps> = ({
       <DirectoryPickerModal
         open={pickerOpen}
         datasourceId={config.dataSourceId}
+        initialPath={config.targetPath}
         title="选择目标目录"
         onCancel={() => setPickerOpen(false)}
         onSelect={(path) => updateConfig({ targetPath: path })}

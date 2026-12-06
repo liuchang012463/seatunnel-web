@@ -8,11 +8,14 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seatunnel.web.api.exceptions.ApiException;
 import org.apache.seatunnel.web.api.service.DataSourceCatalogService;
+import org.apache.seatunnel.web.api.service.FileFilterPreview;
 import org.apache.seatunnel.web.spi.bean.entity.Result;
 import org.apache.seatunnel.web.common.QueryResult;
+import org.apache.seatunnel.web.common.utils.FileFilterOptions.InvalidPatternException;
 import org.apache.seatunnel.web.spi.bean.vo.ColumnOptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.OptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.FileEntryVO;
+import org.apache.seatunnel.web.spi.bean.vo.FileBrowseVO;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -80,6 +83,31 @@ public class DataSourceCatalogController {
             @RequestParam(value = "path", required = false) String path) {
         return Result.buildSuc(dataSourceCatalogService.listFiles(id, path));
     }
+
+    @GetMapping("/files/{id}/browse")
+    @Operation(summary = "browseRemoteFiles", description = "Browse directories within a file datasource root")
+    public Result<FileBrowseVO> browseRemoteFiles(
+            @PathVariable("id") Long id, @RequestParam(value = "path", required = false) String path) {
+        return Result.buildSuc(dataSourceCatalogService.browseFiles(id, path));
+    }
+
+    @PostMapping("/file-filter/check")
+    @Operation(summary = "checkFileFilter", description = "Compile a file filter and try Java whole-string matching")
+    public Result<FileFilterPreview.Preview> checkFileFilter(@RequestBody FileFilterCheck request) {
+        try {
+            String path = request.datasourceId() != null && request.path() != null && !request.path().isBlank()
+                    ? dataSourceCatalogService.resolveFileBrowsePath(request.datasourceId(), request.path())
+                    : request.path();
+            return Result.buildSuc(FileFilterPreview.check(
+                    request.config() == null ? Map.of() : request.config(), path, request.samples()));
+        } catch (InvalidPatternException e) {
+            return Result.buildSuc(new FileFilterPreview.Preview("", false, List.of(), null, e.getMessage(), null));
+        } catch (IllegalArgumentException e) {
+            return Result.buildSuc(new FileFilterPreview.Preview("", false, List.of(), e.getMessage(), null, null));
+        }
+    }
+
+    public record FileFilterCheck(Long datasourceId, String path, Map<String, Object> config, List<String> samples) {}
 
     /**
      * List table references by match mode.

@@ -9,6 +9,7 @@ import { dataSourceCatalogApi } from '@/pages/data-source/service';
 import FileResourceSourceCard from '@/pages/file-ingest/FileResourceSourceCard';
 import { canUseIncrementalFileSync, fileDataSourceLabel } from './support';
 import DirectoryPickerModal from './DirectoryPickerModal';
+import FileFilterPanel from './FileFilterPanel';
 import type { FileDataSourceType } from './support';
 import { splitUploadBatches, type PickedFile } from './uploadUtils';
 import './index.less';
@@ -447,6 +448,7 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
             <DirectoryPickerModal
               open={pickerOpen}
               datasourceId={config.dataSourceId}
+              initialPath={config.path}
               title="选择同步目录"
               onCancel={() => setPickerOpen(false)}
               onSelect={(path) => updateConfig({ path })}
@@ -454,6 +456,12 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
           </>
         )}
 
+        <div className="workflow-panel__divider" />
+        <FileFilterPanel
+          key={JSON.stringify([config.sourceMode, config.dataSourceId, config.path])}
+          config={config}
+          onChange={updateConfig}
+        />
         <div className="workflow-panel__divider" />
 
         <div className="workflow-panel__group">
@@ -486,22 +494,6 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
           </div>
           <p className="m-0 mt-2 text-sm text-slate-500">同步不会删除目标端已有文件。</p>
           <AdvancedConfig className="mt-3">
-            <div className="workflow-panel__field workflow-panel__field--full mt-3">
-              <div className="mb-1 text-sm text-slate-500">文件名正则</div>
-              <Input
-                value={config.fileFilterPattern}
-                placeholder=".*"
-                onChange={(event) => updateConfig({ fileFilterPattern: event.target.value })}
-              />
-            </div>
-            <div className="workflow-panel__field workflow-panel__field--full mt-3">
-              <div className="mb-1 text-sm text-slate-500">扩展名过滤</div>
-              <Input
-                value={config.filenameExtension}
-                placeholder="zip,bin"
-                onChange={(event) => updateConfig({ filenameExtension: event.target.value })}
-              />
-            </div>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div>
                 <div className="mb-1 text-sm text-slate-500">分块大小（MB）</div>

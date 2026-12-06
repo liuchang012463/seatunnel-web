@@ -27,6 +27,7 @@ import org.apache.seatunnel.web.spi.bean.dto.config.JobScheduleConfig;
 import org.apache.seatunnel.web.spi.bean.vo.ColumnOptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.OptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.FileEntryVO;
+import org.apache.seatunnel.web.spi.bean.vo.FileBrowseVO;
 import org.apache.seatunnel.web.spi.datasource.ConnectionParam;
 import org.apache.seatunnel.web.spi.enums.DbType;
 import org.apache.seatunnel.web.spi.enums.Status;
@@ -180,21 +181,42 @@ public class DataSourceCatalogServiceImpl implements DataSourceCatalogService {
 
     @Override
     public List<FileEntryVO> listFiles(Long datasourceId, String path) {
-        validateDatasourceId(datasourceId);
-        DataSource dataSource = getDataSourceOrThrow(datasourceId);
-        DataSourceCatalog catalog = getCatalog(dataSource, buildConnectionParam(dataSource));
-        if (!(catalog instanceof FileDataSourceCatalog)) {
-            throw new ServiceException(Status.DATASOURCE_METADATA_ERROR,
-                    dataSource.getDbType() + " does not support file catalog operations");
-        }
         try {
-            return ((FileDataSourceCatalog) catalog).listEntries(path);
+            return fileCatalog(datasourceId).listEntries(path);
         } catch (ServiceException e) {
             throw e;
         } catch (Exception e) {
             log.error("Failed to list remote files, datasourceId={}, path={}", datasourceId, path, e);
             throw new ServiceException(Status.DATASOURCE_METADATA_ERROR, e.getMessage());
         }
+    }
+
+    @Override
+    public FileBrowseVO browseFiles(Long datasourceId, String path) {
+        try {
+            return fileCatalog(datasourceId).browse(path);
+        } catch (ServiceException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Failed to browse file directory, datasourceId={}", datasourceId, e);
+            throw new ServiceException(Status.DATASOURCE_METADATA_ERROR, e.getMessage());
+        }
+    }
+
+    @Override
+    public String resolveFileBrowsePath(Long datasourceId, String path) {
+        return fileCatalog(datasourceId).resolveBrowsePath(path);
+    }
+
+    private FileDataSourceCatalog fileCatalog(Long datasourceId) {
+        validateDatasourceId(datasourceId);
+        DataSource dataSource = getDataSourceOrThrow(datasourceId);
+        DataSourceCatalog catalog = getCatalog(dataSource, buildConnectionParam(dataSource));
+        if (catalog instanceof FileDataSourceCatalog fileCatalog) {
+            return fileCatalog;
+        }
+        throw new ServiceException(Status.DATASOURCE_METADATA_ERROR,
+                dataSource.getDbType() + " does not support file catalog operations");
     }
 
     @Override

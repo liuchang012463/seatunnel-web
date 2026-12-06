@@ -4,6 +4,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.web.common.enums.JobDefinitionMode;
 import org.apache.seatunnel.web.common.enums.TaskExecutionMode;
 import org.apache.seatunnel.web.common.modal.JobDefinitionAnalysisResult;
+import org.apache.seatunnel.web.common.utils.FileFilterOptions;
 import org.apache.seatunnel.web.common.utils.JSONUtils;
 import org.apache.seatunnel.web.core.job.handler.JobDefinitionModeHandler;
 import org.apache.seatunnel.web.core.job.handler.JobRuntimeContextFactory;
@@ -163,6 +164,8 @@ public class GuideSingleJobDefinitionHandler implements JobDefinitionModeHandler
             requireFileDbType(source, "source");
         }
         requireFileDbType(sink, "sink");
+        // The builders repeat validation with the datasource's canonical path.
+        FileFilterOptions.sourceOptions(source, firstNonBlank(source.get("path")));
         if ("INCREMENTAL".equalsIgnoreCase(String.valueOf(source.get("syncType")))) {
             if (fileResource) {
                 throw new IllegalArgumentException("FILE_RESOURCE 文件同步只支持全量同步");

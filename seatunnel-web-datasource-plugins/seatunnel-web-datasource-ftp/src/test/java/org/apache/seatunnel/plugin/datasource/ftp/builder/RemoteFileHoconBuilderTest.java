@@ -6,6 +6,8 @@ import org.apache.seatunnel.plugin.datasource.api.hocon.HoconBuildContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,6 +15,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RemoteFileHoconBuilderTest {
+    @Test void buildsRemoteFileRuleOptionsAgainstCanonicalRoot() {
+        Config connection = ConfigFactory.parseMap(Map.of("basePath", "/tenant/inbound"));
+        Config node = ConfigFactory.parseMap(Map.of("path", "/", "fileFilterMode", "RULES",
+                "fileFilterRules", Map.of("extensions", List.of("csv", "xlsx"), "excludeDirectories", List.of("old")),
+                "fileFilterModifiedStart", "2026-12-01 00:00:00", "recursiveFileScan", false));
+        for (var builder : List.of(new FtpFileHoconBuilder(), new SftpFileHoconBuilder())) {
+            Config result = builder.buildSourceHocon(HoconBuildContext.builder()
+                    .connectionConfig(connection).nodeConfig(node).build());
+            assertEquals("/tenant/inbound", result.getString("path"));
+            assertEquals("2026-12-01 00:00:00", result.getString("file_filter_modified_start"));
+            assertFalse(result.getBoolean("recursive_file_scan"));
+            assertFalse(result.hasPath("filename_extension"));
+            Pattern pattern = Pattern.compile(result.getString("file_filter_pattern"));
+            assertTrue(pattern.matcher("/tenant/inbound/order.csv").matches());
+            assertTrue(pattern.matcher("/tenant/inbound/order.xlsx").matches());
+            assertFalse(pattern.matcher("/tenant/inbound/old/order.xlsx").matches());
+        }
+    }
+
     @Test void buildsFtpBinaryIncrementalSource() {
         Config connection = ConfigFactory.parseMap(Map.of(
                 "host", "ftp.example.com", "port", 21, "user", "sync", "password", "secret",

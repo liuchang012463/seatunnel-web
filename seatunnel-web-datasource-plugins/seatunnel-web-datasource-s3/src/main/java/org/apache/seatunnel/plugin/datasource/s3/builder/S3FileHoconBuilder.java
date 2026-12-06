@@ -7,6 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.plugin.datasource.api.hocon.DataSourceHoconBuilder;
 import org.apache.seatunnel.plugin.datasource.api.hocon.HoconBuildContext;
 import org.apache.seatunnel.plugin.datasource.s3.client.ObjectStoragePathUtils;
+import org.apache.seatunnel.web.common.utils.FileFilterOptions;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -55,8 +56,7 @@ public class S3FileHoconBuilder implements DataSourceHoconBuilder {
         put(result, node, "fileSplitSize", "file_split_size");
         put(result, node, "quoteChar", "quote_char");
         put(result, node, "escapeChar", "escape_char");
-        put(result, node, "fileFilterPattern", "file_filter_pattern");
-        put(result, node, "filenameExtension", "filename_extension");
+        result.putAll(FileFilterOptions.sourceOptions(node, path));
         put(result, node, "binaryChunkSize", "binary_chunk_size");
         put(result, node, "binaryCompleteFileMode", "binary_complete_file_mode");
         result.putIfAbsent("file_format_type", "binary");

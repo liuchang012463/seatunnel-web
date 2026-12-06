@@ -13,7 +13,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { applyNodeChanges } from 'reactflow';
-import { fetchDataSourceAll } from '@/pages/data-source/service';
+import { dataSourceCatalogApi, fetchDataSourceAll } from '@/pages/data-source/service';
 import { seatunnelClientApi } from '@/pages/client/api';
 import { WORKFLOW_BACK_BUTTON_CLASS } from '@/pages/common/workflow/backButtonClass';
 import { fileUploadApi, seatunnelJobDefinitionApi } from '../../api';
@@ -32,6 +32,7 @@ import {
   groupFileSyncCheckListByNode,
 } from './checks';
 import { connectorForFileType } from './support';
+import { getFileFilterCheck, getFileFilterMode, normalizeLegacyFileFilter } from './fileFilter';
 import FileSyncCanvas from './FileSyncCanvas';
 
 type PageScene = 'create' | 'edit';
@@ -534,7 +535,7 @@ export default function FileWorkflow({
     });
   }, [graph, setParams]);
 
-  const validateBeforeAction = () => {
+  const validateBeforeAction = async () => {
     if (checkStat.errors.length !== 0) {
       message.warning(`请先修复 ${checkStat.errors.length} 项配置问题，再进行预览或保存`);
       return false;
@@ -544,6 +545,19 @@ export default function FileWorkflow({
       message.warning(scheduleWarning);
       return false;
     }
+    const source = normalizeLegacyFileFilter(graph.nodes.find((node) => node.data?.nodeType === 'source')?.data?.config || {});
+    if (getFileFilterMode(source) !== 'ALL') {
+      try {
+        const { data } = await dataSourceCatalogApi.checkFileFilter(getFileFilterCheck(source));
+        if (!data || data.error || data.patternError) {
+          message.error(data?.error || data?.patternError || '无法校验文件筛选规则，请重试。');
+          return false;
+        }
+      } catch (error: any) {
+        message.error(error?.message || '无法校验文件筛选规则，请重试。');
+        return false;
+      }
+    }
     return true;
   };
 
@@ -551,7 +565,7 @@ export default function FileWorkflow({
     const currentSourceNode = graph.nodes.find((node) => node?.data?.nodeType === 'source');
     const sinkNode = graph.nodes.find((node) => node?.data?.nodeType === 'sink');
     const sinkConfig = sinkNode?.data?.config || {};
-    const configuredSource = currentSourceNode?.data?.config || {};
+    const configuredSource = normalizeLegacyFileFilter(currentSourceNode?.data?.config || {});
     const sourceConfig = String(configuredSource.syncType || '').toUpperCase() === 'INCREMENTAL'
       ? { ...configuredSource, targetPath: sinkConfig.targetPath }
       : configuredSource;
@@ -634,10 +648,9 @@ export default function FileWorkflow({
   };
 
   const handlePreview = async () => {
-    if (!validateBeforeAction()) return;
-
     setPreviewLoading(true);
     try {
+      if (!(await validateBeforeAction())) return;
       const res = await seatunnelJobDefinitionApi.buildFileSyncConfig(buildSavePayload());
       if (res?.code !== 0) throw new Error(res?.message || '预览失败');
       setPreviewContent(String(res?.data || ''));
@@ -650,7 +663,7 @@ export default function FileWorkflow({
   };
 
   const handleSave = async (combined = false) => {
-    if (!validateBeforeAction()) return;
+    if (!(await validateBeforeAction())) return;
 
     try {
       const finalPayload = buildSavePayload();

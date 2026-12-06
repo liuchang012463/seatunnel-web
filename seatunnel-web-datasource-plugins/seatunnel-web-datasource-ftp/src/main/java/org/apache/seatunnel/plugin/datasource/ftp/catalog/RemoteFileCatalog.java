@@ -2,6 +2,7 @@ package org.apache.seatunnel.plugin.datasource.ftp.catalog;
 
 import org.apache.seatunnel.plugin.datasource.api.datasource.FileDataSourceCatalog;
 import org.apache.seatunnel.plugin.datasource.ftp.client.RemoteFileClient;
+import org.apache.seatunnel.plugin.datasource.ftp.client.RemotePathUtils;
 import org.apache.seatunnel.plugin.datasource.ftp.param.RemoteFileConnectionParam;
 import org.apache.seatunnel.web.spi.bean.vo.FileEntryVO;
 import org.apache.seatunnel.web.spi.bean.vo.OptionVO;
@@ -18,6 +19,11 @@ public class RemoteFileCatalog implements FileDataSourceCatalog {
     public RemoteFileCatalog(RemoteFileConnectionParam param, RemoteFileClient client) {
         this.param = param;
         this.client = client;
+    }
+
+    @Override
+    public String resolveBrowsePath(String path) {
+        return RemotePathUtils.resolveWithinBase(param.getBasePath(), path);
     }
 
     @Override

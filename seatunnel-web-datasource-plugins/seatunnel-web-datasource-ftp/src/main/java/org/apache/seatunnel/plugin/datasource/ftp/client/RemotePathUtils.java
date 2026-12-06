@@ -29,6 +29,9 @@ public final class RemotePathUtils {
         String requested = requestedPath == null || requestedPath.trim().isEmpty()
                 ? base
                 : normalizeAbsolute(requestedPath);
+        if ("/".equals(requested)) {
+            return base;
+        }
         if (!"/".equals(base) && !requested.equals(base) && !requested.startsWith(base + "/")) {
             throw new IllegalArgumentException("Remote path is outside datasource root: " + requestedPath);
         }

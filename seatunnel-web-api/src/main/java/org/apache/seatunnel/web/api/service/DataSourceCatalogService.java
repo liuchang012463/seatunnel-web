@@ -4,6 +4,7 @@ import org.apache.seatunnel.web.common.QueryResult;
 import org.apache.seatunnel.web.spi.bean.vo.ColumnOptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.OptionVO;
 import org.apache.seatunnel.web.spi.bean.vo.FileEntryVO;
+import org.apache.seatunnel.web.spi.bean.vo.FileBrowseVO;
 
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,10 @@ public interface DataSourceCatalogService {
     List<OptionVO> listTable(Long id, String databaseName, String schemaName);
 
     List<FileEntryVO> listFiles(Long id, String path);
+
+    FileBrowseVO browseFiles(Long id, String path);
+
+    String resolveFileBrowsePath(Long id, String path);
 
     /**
      * Retrieves a list of table references from a datasource, with optional filtering based on match mode.

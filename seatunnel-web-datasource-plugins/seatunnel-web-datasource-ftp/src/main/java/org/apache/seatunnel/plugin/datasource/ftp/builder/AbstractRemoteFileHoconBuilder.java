@@ -4,6 +4,8 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import org.apache.seatunnel.plugin.datasource.api.hocon.DataSourceHoconBuilder;
 import org.apache.seatunnel.plugin.datasource.api.hocon.HoconBuildContext;
+import org.apache.seatunnel.plugin.datasource.ftp.client.RemotePathUtils;
+import org.apache.seatunnel.web.common.utils.FileFilterOptions;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -16,14 +18,16 @@ public abstract class AbstractRemoteFileHoconBuilder implements DataSourceHoconB
     private static final Set<String> INTERNAL_KEYS = new HashSet<>(Arrays.asList(
             "dataSourceId", "datasourceId", "dbType", "connectorType", "pluginName", "nodeId", "nodeName",
             "sourceDatasourceId", "targetDatasourceId", "syncType", "scheduleType"));
+    private static final Set<String> FILE_FILTER_KEYS = Set.of("file_filter_pattern",
+            "filename_extension", "file_filter_modified_start", "file_filter_modified_end", "recursive_file_scan");
 
     @Override
     public Config buildSourceHocon(HoconBuildContext context) {
         Map<String, Object> node = nodeValues(context);
         Map<String, Object> result = connectionValues(context);
-        put(result, node, "path", "path");
-        put(result, node, "fileFilterPattern", "file_filter_pattern");
-        put(result, node, "filenameExtension", "filename_extension");
+        String path = resolveNodePath(context, node, "path");
+        result.put("path", path);
+        result.putAll(FileFilterOptions.sourceOptions(node, path));
         put(result, node, "binaryChunkSize", "binary_chunk_size");
         put(result, node, "binaryCompleteFileMode", "binary_complete_file_mode");
         result.put("file_format_type", "binary");
@@ -32,7 +36,7 @@ public abstract class AbstractRemoteFileHoconBuilder implements DataSourceHoconB
             // target_path/update_strategy/compare_mode. The engine only knows
             // update_strategy=distcp|strict and compare_mode=len_mtime|checksum.
             result.put("sync_mode", "update");
-            put(result, node, "targetPath", "target_path");
+            result.put("target_path", resolveNodePath(context, node, "targetPath"));
             String updateStrategy = enumValue(node.get("updateStrategy"), "distcp");
             if (!"distcp".equals(updateStrategy) && !"strict".equals(updateStrategy)) {
                 throw new IllegalArgumentException(
@@ -60,8 +64,8 @@ public abstract class AbstractRemoteFileHoconBuilder implements DataSourceHoconB
     public Config buildSinkHocon(HoconBuildContext context) {
         Map<String, Object> node = nodeValues(context);
         Map<String, Object> result = connectionValues(context);
-        put(result, node, "targetPath", "path");
-        String target = string(result.get("path"));
+        String target = resolveNodePath(context, node, "targetPath");
+        result.put("path", target);
         result.put("tmp_path", defaultString(node.get("tmpPath"), stripTrailingSlash(target) + "-seatunnel-tmp"));
         result.put("file_format_type", "binary");
         result.put("is_enable_transaction", true);
@@ -71,6 +75,16 @@ public abstract class AbstractRemoteFileHoconBuilder implements DataSourceHoconB
     }
 
     protected abstract void appendProtocolConnection(Map<String, Object> result, Map<String, Object> connection);
+
+    private String resolveNodePath(HoconBuildContext context, Map<String, Object> node, String nodeKey) {
+        String path = string(node.get(nodeKey));
+        if (path.isEmpty()) {
+            throw new IllegalArgumentException("Missing required file option: " + nodeKey);
+        }
+        Config connection = context.getConnectionConfig();
+        String base = connection != null && connection.hasPath("basePath") ? connection.getString("basePath") : "/";
+        return RemotePathUtils.resolveWithinBase(base, path);
+    }
 
     private Map<String, Object> connectionValues(HoconBuildContext context) {
         Map<String, Object> connection = context.getConnectionConfig() == null
@@ -107,7 +121,8 @@ public abstract class AbstractRemoteFileHoconBuilder implements DataSourceHoconB
         Object extras = node.get("extraParams");
         if (extras instanceof Map) {
             ((Map<String, Object>) extras).forEach((key, value) -> {
-                if (!INTERNAL_KEYS.contains(key) && value != null && !result.containsKey(key)) {
+                if (!INTERNAL_KEYS.contains(key) && value != null && !result.containsKey(key)
+                        && !(node.containsKey("fileFilterMode") && FILE_FILTER_KEYS.contains(key))) {
                     result.put(key, value);
                 }
             });

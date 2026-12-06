@@ -2,6 +2,7 @@ package org.apache.seatunnel.plugin.datasource.s3.catalog;
 
 import org.apache.seatunnel.plugin.datasource.api.datasource.FileDataSourceCatalog;
 import org.apache.seatunnel.plugin.datasource.s3.client.ObjectStorageClient;
+import org.apache.seatunnel.plugin.datasource.s3.client.ObjectStoragePathUtils;
 import org.apache.seatunnel.plugin.datasource.s3.param.ObjectStorageConnectionParam;
 import org.apache.seatunnel.web.spi.bean.vo.FileEntryVO;
 import org.apache.seatunnel.web.spi.bean.vo.OptionVO;
@@ -18,6 +19,11 @@ public class ObjectStorageCatalog implements FileDataSourceCatalog {
     public ObjectStorageCatalog(ObjectStorageConnectionParam param, ObjectStorageClient client) {
         this.param = param;
         this.client = client;
+    }
+
+    @Override
+    public String resolveBrowsePath(String path) {
+        return ObjectStoragePathUtils.resolveWithinBase(param.getBasePath(), path);
     }
 
     @Override
