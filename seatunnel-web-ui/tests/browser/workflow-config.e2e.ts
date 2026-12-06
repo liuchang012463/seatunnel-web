@@ -38,7 +38,7 @@ test('groups run history without hiding audit capabilities', async ({ page }) =>
     await expect(dialog.getByRole('paragraph').filter({ hasText: '一次成功运行' })).toBeVisible();
     const mainTabs = dialog.getByRole('tablist').first();
     await expect(mainTabs.getByRole('tab')).toHaveText([
-      '配置与信息', '运行日志', '监控指标', '智能排错', '过程审计与回放',
+      '配置与信息', '运行日志', '报错日志', '监控指标', '智能排错', '过程审计与回放',
     ]);
     await mainTabs.getByRole('tab', { name: '过程审计与回放' }).click();
     const auditTabs = dialog.getByRole('tablist').nth(1);

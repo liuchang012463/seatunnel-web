@@ -5,6 +5,8 @@ import com.typesafe.config.ConfigFactory;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seatunnel.web.api.log.CloudEdgeLogArchive;
+import org.apache.seatunnel.web.api.log.JobLogFileReader;
+import org.apache.seatunnel.web.api.log.JobLogErrorPage;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
 import org.apache.seatunnel.web.api.utils.HoconSensitiveMaskUtil;
 import org.apache.seatunnel.web.common.enums.UserType;
@@ -285,14 +287,25 @@ public class CloudEdgeTaskService {
     private void collectLogs(CloudEdgeTaskEntity task, boolean terminal) {
         if (task.getEngineJobId() == null) { return; }
         try {
-            String snapshot = HoconSensitiveMaskUtil.maskSensitiveText(engine.jobLogs(task.getClientId(), task.getEngineJobId(), "text"));
-            if (snapshot != null) { logs.engineSnapshot(task.getId(), snapshot, terminal); }
+            logs.collect(task.getId(), task.getClientId(), task.getEngineJobId(), terminal);
         } catch (Exception ex) { log.debug("引擎日志暂不可达: taskId={}", task.getId()); }
     }
-    public String logs(Long id) {
-        users.requireCurrentUser(); var task=get(id);
-        collectLogs(task, Set.of("FINISHED", "FAILED", "CANCELED", "CANCELLED").contains(task.getStatus()));
-        try { return logs.tail(id); }
-        catch (java.io.IOException ex) { log.warn("读取云边日志失败: taskId={}", id); return "运行日志暂不可达，请稍后重试"; }
+    private void refreshLogs(Long id) {
+        users.requireCurrentUser();
+        var task = get(id);
+        if (task.getEngineJobId() != null) {
+            boolean terminal = Set.of("FINISHED", "FAILED", "CANCELED", "CANCELLED", "LOST").contains(task.getStatus());
+            logs.schedule(id, task.getClientId(), task.getEngineJobId(), terminal);
+        }
+    }
+
+    public JobLogFileReader.Page logPage(Long id, Long after, Long before) throws java.io.IOException {
+        refreshLogs(id);
+        return logs.page(id, after, before);
+    }
+
+    public JobLogErrorPage errors(Long id, Integer page) throws java.io.IOException {
+        refreshLogs(id);
+        return logs.errors(id, page);
     }
 }

@@ -686,6 +686,93 @@ class JobLogServiceTest {
     }
 
     @Test
+    void pagesEarlyAndLateArchiveFailuresWithStackFramesAndSurroundingLines() throws Exception {
+        Path logPath = tempDir.resolve("job-full-archive.log");
+        try (var writer = Files.newBufferedWriter(logPath, StandardCharsets.UTF_8)) {
+            for (int index = 1; index <= 20; index++) writer.write("[INFO] before " + index + "\r\n");
+            writer.write("[ERROR] early failure password=not-for-display\r\n");
+            writer.write("Caused by: java.sql.SQLException: bad table\r\n");
+            for (int index = 1; index <= 100; index++) writer.write("\tat example.Writer.write(Writer.java:" + index + ")\r\n");
+            for (int index = 1; index <= 20; index++) writer.write("[INFO] after " + index + "\r\n");
+            // Hundreds of tables share one archive. Fill it past the tail and frontend page caps.
+            String info = "[INFO] copied " + "x".repeat(250) + " rows\n";
+            for (int table = 0; table < 100; table++) {
+                for (int line = 0; line < 800; line++) writer.write(info);
+            }
+            writer.write("[WARN] warning with a stack\n\tat example.Warning.warn(Warning.java:1)\n");
+            writer.write("[ERROR] final failure\n");
+        }
+        assertTrue(Files.size(logPath) >= 20L * 1024 * 1024);
+        when(jobInstanceDao.queryById(89L)).thenReturn(JobInstance.builder()
+                .id(89L).jobStatus(JobStatus.FAILED).logPath(logPath.toString()).build());
+
+        var first = jobLogService.errors(89L, JobMode.BATCH, 1, 2);
+        assertEquals(4, first.total());
+        assertTrue(first.hasMore());
+        assertEquals(21, first.events().getFirst().lineNumber());
+        String firstContext = String.join("\n", first.events().getFirst().lines());
+        assertTrue(firstContext.contains("before 6"));
+        assertTrue(firstContext.contains("Caused by: java.sql.SQLException"));
+        assertTrue(!firstContext.contains("not-for-display"));
+        var last = jobLogService.errors(89L, JobMode.BATCH, 2, 2);
+        assertTrue(!last.hasMore());
+        assertTrue(last.events().getFirst().lines().stream().anyMatch(line -> line.contains("Writer.java:100")));
+        assertTrue(last.events().getFirst().lines().stream().anyMatch(line -> line.contains("after 15")));
+        assertTrue(last.events().getLast().summary().contains("final failure"));
+
+        var errors = jobLogService.search(89L, JobMode.BATCH, "", "ERROR", null, null, 1, 10);
+        assertEquals(103, errors.total());
+        assertTrue(errors.entries().get(1).raw().startsWith("Caused by:"));
+        var warnings = jobLogService.search(89L, JobMode.BATCH, null, "WARN", null, null, 1, 10);
+        assertEquals(2, warnings.total());
+        assertTrue(warnings.entries().get(1).raw().contains("Warning.java"));
+    }
+
+    @Test
+    void keepsErrorStackAcrossDeltaFramesButNotIndependentEngineRuns() throws Exception {
+        var key = new SharedJobLogStore.Key(JobMode.BATCH, 90L);
+        String archive = """
+                === SEA TUNNEL ENGINE LOG SNAPSHOT engineJobId=100 ===
+                [ERROR] root cause
+
+                === END SEA TUNNEL ENGINE LOG SNAPSHOT ===
+
+                === SEA TUNNEL ENGINE LOG SNAPSHOT delta=true fromBytes=100 engineJobId=100 ===
+                Caused by: java.sql.SQLException
+                \tat example.Writer.write(Writer.java:61)
+
+                === END SEA TUNNEL ENGINE LOG SNAPSHOT ===
+
+                === SEA TUNNEL ENGINE LOG SNAPSHOT engineJobId=101 ===
+                \tat example.Other.run(Other.java:1)
+                === END SEA TUNNEL ENGINE LOG SNAPSHOT ===
+                """;
+        store.append(key, archive.getBytes(StandardCharsets.UTF_8));
+        when(jobInstanceDao.queryById(90L)).thenReturn(JobInstance.builder()
+                .id(90L).jobStatus(JobStatus.FAILED).build());
+
+        var search = jobLogService.search(90L, JobMode.BATCH, null, "ERROR", "ENGINE", null, 1, 10);
+        assertEquals(3, search.total());
+        assertTrue(search.entries().getLast().raw().contains("Writer.java:61"));
+        var errors = jobLogService.errors(90L, JobMode.BATCH, 1, 10);
+        assertEquals(1, errors.total());
+        assertTrue(errors.events().getFirst().lines().stream().anyMatch(line -> line.contains("Writer.java:61")));
+    }
+
+    @Test
+    void includesFifteenFollowingLinesEvenWhenErrorsAreAdjacent() throws Exception {
+        var content = "[ERROR] first\n[ERROR] second\n"
+                + java.util.stream.IntStream.rangeClosed(1, 15)
+                    .mapToObj(index -> "[INFO] after " + index).collect(java.util.stream.Collectors.joining("\n"));
+        try (var reader = new java.io.BufferedReader(new java.io.StringReader(content))) {
+            var page = jobLogService.scanErrorPage(reader, 1, 2);
+            assertEquals(2, page.total());
+            assertTrue(page.events().getFirst().lines().getLast().endsWith("after 14"));
+            assertTrue(page.events().getLast().lines().getLast().endsWith("after 15"));
+        }
+    }
+
+    @Test
     void extractErrorContextCapturesSurroundingLinesAndOmitsUnrelatedNoise() throws Exception {
         Path logPath = tempDir.resolve("job-huge.log");
         StringBuilder content = new StringBuilder();

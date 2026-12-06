@@ -1,7 +1,9 @@
-import { Empty, Modal } from "antd";
+import { Empty, Modal, Tabs } from "antd";
 import React, { FC, ReactNode } from "react";
 
 import TaskLogObservability from "@/pages/batch-link-up/components/TaskLogObservability";
+
+import JobErrorLog from "@/pages/common/components/JobErrorLog";
 
 import "../../../sumary.less";
 
@@ -36,6 +38,7 @@ const RunLogDrawer: FC<RunLogDrawerProps> = ({
   jobMode = "BATCH",
   instanceStatus,
 }) => {
+  const mode = jobMode === "STREAMING" ? "STREAMING" : "BATCH";
   const title = jobName ? `运行日志 · ${jobName}` : "运行日志";
 
   return (
@@ -82,12 +85,16 @@ const RunLogDrawer: FC<RunLogDrawerProps> = ({
         {children ? (
           children
         ) : instanceId ? (
-          <TaskLogObservability
-            instanceItem={{ id: instanceId, jobStatus: instanceStatus || "UNKNOWN" }}
-            jobMode={jobMode === "STREAMING" ? "STREAMING" : "BATCH"}
-            view="logs"
-            fillHeight
-          />
+          <Tabs key={`${mode}-${instanceId}`} className="st-task-history-tabs"
+            defaultActiveKey={instanceStatus?.toUpperCase() === "FAILED" ? "errors" : "logs"}
+            items={[
+              { key: "logs", label: "运行日志", className: "st-task-history-log-tab", children:
+                <TaskLogObservability
+                  instanceItem={{ id: instanceId, jobStatus: instanceStatus || "UNKNOWN" }}
+                  jobMode={mode} view="logs" fillHeight /> },
+              { key: "errors", label: "报错日志", children:
+                <JobErrorLog instanceId={instanceId} jobMode={mode} /> },
+            ]} />
         ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前任务暂无运行实例，无法查看日志" /></div>
         )}

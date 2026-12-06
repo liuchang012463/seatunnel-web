@@ -43,6 +43,14 @@ class JobLogControllerTest {
     }
 
     @Test
+    void requiresAuthenticatedUserBeforeSearchAndErrorPaging() {
+        when(currentUserProvider.requireCurrentUser()).thenThrow(new IllegalStateException("login required"));
+        assertThrows(IllegalStateException.class, () -> controller.errors("BATCH", 1L, 1, 10));
+        assertThrows(IllegalStateException.class, () -> controller.search("BATCH", 1L, null, "ERROR", null, null, 1, 10));
+        verifyNoInteractions(jobLogService);
+    }
+
+    @Test
     void requiresAuthenticatedUserBeforeStreamingDownload() throws Exception {
         when(currentUserProvider.requireCurrentUser())
                 .thenThrow(new IllegalStateException("login required"));

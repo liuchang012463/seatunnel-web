@@ -26,10 +26,20 @@ public class OfflineImportTaskRunDaoImpl extends BaseDao<OfflineImportTaskRun, O
             return List.of();
         }
         return mybatisMapper.selectList(new LambdaQueryWrapper<OfflineImportTaskRun>()
+                .select(OfflineImportTaskRun.class,
+                        column -> !"executionLog".equals(column.getProperty()))
                 .eq(OfflineImportTaskRun::getTaskId, taskId)
                 .eq(OfflineImportTaskRun::getCreateUserId, ownerId)
                 .orderByDesc(OfflineImportTaskRun::getStartTime)
                 .orderByDesc(OfflineImportTaskRun::getId));
+    }
+
+    @Override
+    public OfflineImportTaskRun queryRun(Long taskId, Long runId, Integer ownerId) {
+        return mybatisMapper.selectOne(new LambdaQueryWrapper<OfflineImportTaskRun>()
+                .eq(OfflineImportTaskRun::getTaskId, taskId)
+                .eq(OfflineImportTaskRun::getId, runId)
+                .eq(OfflineImportTaskRun::getCreateUserId, ownerId));
     }
 
     @Override

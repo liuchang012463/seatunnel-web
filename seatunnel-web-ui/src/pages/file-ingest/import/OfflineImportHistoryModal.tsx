@@ -1,10 +1,12 @@
 import { DoubleRightOutlined, FileOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import Header from '@/components/Header';
+import VirtualLogRows, { splitLogLines } from '@/components/VirtualLogRows';
+import { ErrorLogPanel } from '@/pages/common/components/JobErrorLog';
 import { useIntl } from '@umijs/max';
 import { Alert, App, Button, Descriptions, Input, Modal, Spin, Splitter, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { HistoryItem } from '@/pages/batch-link-up/type';
 import HistoryFilterBar from '@/pages/batch-link-up/components/TaskHistoryPanel/components/HistoryFilterBar';
 import HistoryList from '@/pages/batch-link-up/components/TaskHistoryPanel/components/HistoryList';
@@ -31,59 +33,62 @@ const historyJobStatus = (status: string) => {
   return status;
 };
 
-interface OfflineImportLogPanelProps {
-  run?: OfflineImportTaskRun;
-  loading: boolean;
-  onRefresh: () => void;
+function OfflineImportLogPanel({ taskId, run }: { taskId: string; run: OfflineImportTaskRun }) {
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [content, setContent] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const viewport = useRef<HTMLDivElement>(null);
+  const runId = String(run.id);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError('');
+    void offlineImportTaskApi.runLog(taskId, runId).then((response) => {
+      if (response?.code !== 0) throw new Error(response?.msg || '读取运行日志失败');
+      if (current) setContent(response.data || '');
+    }).catch((reason) => {
+      if (current) setError(reason?.message || '读取运行日志失败');
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [taskId, runId, run.status, refresh]);
+
+  const keyword = searchKeyword.trim().toLowerCase();
+  const lines = useMemo(() => {
+    const all = splitLogLines(content);
+    return keyword ? all.filter((line) => line.toLowerCase().includes(keyword)) : all;
+  }, [content, keyword]);
+
+  return <section className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <span>留存日志 · 实例 #{runId}</span>
+      <Button icon={<ReloadOutlined />} loading={loading} onClick={() => setRefresh((value) => value + 1)}>刷新</Button>
+    </div>
+    <Input allowClear prefix={<SearchOutlined />} value={searchKeyword} onChange={(event) => {
+      if (viewport.current) viewport.current.scrollTop = 0;
+      setSearchKeyword(event.target.value);
+    }} placeholder="检索本次运行日志" suffix={keyword ? `命中 ${lines.length} 行` : undefined} />
+    {error ? <Alert type="error" showIcon message={error} /> :
+      <div ref={viewport} tabIndex={0} aria-label="离线导入运行日志"
+        className="mt-3 max-h-[360px] overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm text-slate-100">
+        {loading && !content ? <Spin /> : lines.length
+          ? <VirtualLogRows viewport={viewport} lines={lines} highlight={Boolean(keyword)} />
+          : <div className="py-12 text-center">{keyword ? '没有匹配的日志' : '该次运行暂无日志'}</div>}
+      </div>}
+  </section>;
 }
 
-const OfflineImportLogPanel: React.FC<OfflineImportLogPanelProps> = ({ run, loading, onRefresh }) => {
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const logContent = run?.executionLog || run?.errorMessage || '';
-  const logLines = useMemo(() => logContent.split(/\r?\n/), [logContent]);
-  const normalizedKeyword = searchKeyword.trim().toLowerCase();
-  const matchedLineCount = normalizedKeyword
-    ? logLines.filter((line) => line.toLowerCase().includes(normalizedKeyword)).length
-    : 0;
-
-  useEffect(() => setSearchKeyword(''), [run?.id]);
-
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="text-sm font-semibold text-slate-800">原始执行日志</div>
-          <div className="mt-1 text-sm text-slate-400">完整日志 · 当前实例 #{run?.id || '-'}</div>
-        </div>
-        <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={onRefresh}>
-          刷新
-        </Button>
-      </div>
-      <Input
-        allowClear
-        prefix={<SearchOutlined className="text-slate-400" />}
-        value={searchKeyword}
-        onChange={(event) => setSearchKeyword(event.target.value)}
-        placeholder="在当前完整日志中检索 timeout、ERROR、连接..."
-        suffix={normalizedKeyword ? <span className="text-sm text-slate-400">命中 {matchedLineCount} 行</span> : null}
-      />
-      <div className="mt-3 max-h-[360px] overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm leading-5 text-slate-100">
-        {loading && !logContent ? (
-          <div className="flex min-h-[180px] items-center justify-center"><Spin size="small" /></div>
-        ) : !run ? (
-          <div className="py-12 text-center text-slate-500">请先从左侧选择运行记录</div>
-        ) : logContent ? (
-          logLines.map((line, index) => {
-            const matched = normalizedKeyword && line.toLowerCase().includes(normalizedKeyword);
-            return <div key={index} className={matched ? 'rounded bg-cyan-950/80 text-cyan-100' : ''}>{line || ' '}</div>;
-          })
-        ) : (
-          <div className="py-12 text-center text-slate-500">该次运行暂无日志</div>
-        )}
-      </div>
-    </section>
-  );
-};
+function OfflineImportErrorLog({ taskId, runId }: { taskId: string; runId: string }) {
+  const load = useCallback(async (page: number) => {
+    const response = await offlineImportTaskApi.runErrors(taskId, runId, page);
+    if (response?.code !== 0) throw new Error(response?.msg || '读取报错日志失败');
+    return response.data;
+  }, [taskId, runId]);
+  return <ErrorLogPanel load={load} />;
+}
 
 interface OfflineImportHistoryModalProps {
   open: boolean;
@@ -339,19 +344,15 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
                       </section>
                       <div className="m-4 rounded-lg bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                         <Tabs
-                          activeKey="logs"
+                          key={String(selectedRun.id)}
+                          defaultActiveKey={selectedRun.status === 'FAILED' ? 'errors' : 'logs'}
                           className="flex min-h-0 flex-1 flex-col"
-                          items={[{
-                            key: 'logs',
-                            label: '日志',
-                            children: (
-                              <OfflineImportLogPanel
-                                run={selectedRun}
-                                loading={loading}
-                                onRefresh={() => void load()}
-                              />
-                            ),
-                          }]}
+                          items={[
+                            { key: 'logs', label: '运行日志', children:
+                              <OfflineImportLogPanel taskId={task.id} run={selectedRun} /> },
+                            { key: 'errors', label: '报错日志', children:
+                              <OfflineImportErrorLog taskId={task.id} runId={String(selectedRun.id)} /> },
+                          ]}
                         />
                       </div>
                     </div>

@@ -8,6 +8,7 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
 import org.apache.seatunnel.web.api.log.JobLogSearchResult;
+import org.apache.seatunnel.web.api.log.JobLogErrorPage;
 import org.apache.seatunnel.web.api.log.JobLogAnalysisResult;
 import org.apache.seatunnel.web.api.log.JobLogReplayResult;
 import org.apache.seatunnel.web.api.log.JobLogFaultDiagnosisResult;
@@ -90,6 +91,7 @@ public class JobLogController {
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "page", required = false) Integer page,
             @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        currentUserProvider.requireCurrentUser();
         return Result.buildSuc(jobLogService.search(
                 instanceId,
                 parseMode(jobMode),
@@ -100,6 +102,17 @@ public class JobLogController {
                 page,
                 pageSize
         ));
+    }
+
+    @GetMapping("/{jobMode}/{instanceId}/errors")
+    @Operation(summary = "pageJobInstanceErrors", description = "从完整归档分页提取报错、堆栈及上下文")
+    public Result<JobLogErrorPage> errors(
+            @PathVariable("jobMode") String jobMode,
+            @PathVariable("instanceId") Long instanceId,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "pageSize", required = false) Integer pageSize) {
+        currentUserProvider.requireCurrentUser();
+        return Result.buildSuc(jobLogService.errors(instanceId, parseMode(jobMode), page, pageSize));
     }
 
     @GetMapping("/{jobMode}/{instanceId}/analysis")

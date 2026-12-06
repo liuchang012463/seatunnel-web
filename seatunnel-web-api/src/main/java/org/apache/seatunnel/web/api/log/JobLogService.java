@@ -166,14 +166,17 @@ public class JobLogService {
         if (context == null || !context.hasEngineLogReference()) {
             return;
         }
-        Key key = key(context);
+        scheduleEngineLogCollection(key(context), () -> collectEngineLog(context));
+    }
+
+    private void scheduleEngineLogCollection(Key key, Runnable collection) {
         if (!SCHEDULED_ENGINE_COLLECTIONS.add(key)) {
             return;
         }
         try {
             ENGINE_LOG_EXECUTOR.execute(() -> {
                 try {
-                    collectEngineLog(context);
+                    collection.run();
                 } finally {
                     SCHEDULED_ENGINE_COLLECTIONS.remove(key);
                 }
@@ -181,7 +184,7 @@ public class JobLogService {
         } catch (RejectedExecutionException e) {
             SCHEDULED_ENGINE_COLLECTIONS.remove(key);
             log.warn("Engine log refresh queue is full, instanceId={}, jobMode={}",
-                    context.instanceId(), context.jobMode());
+                    key.instanceId(), key.mode());
         }
     }
 
@@ -231,46 +234,18 @@ public class JobLogService {
         List<JobLogEntry> pageEntries = new ArrayList<>(safePageSize);
         long totalMatches = 0L;
 
-        boolean inEngineSection = false;
-        long lineNumber = 0L;
-        long sequence = 0L;
+        JobLogParser.StreamParser parser = jobLogParser.stream();
         try (BufferedReader reader = document(context).reader()) {
             String rawLine;
             while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
-                lineNumber++;
-                if (rawLine.contains(ENGINE_SNAPSHOT_MARKER)) {
-                    inEngineSection = true;
+                JobLogEntry entry = parser.accept(rawLine);
+                if (entry == null || !matches(entry, normalizedKeyword, normalizedLevel, normalizedSource, normalizedCategory)) {
                     continue;
                 }
-                if (rawLine.contains(ENGINE_SNAPSHOT_END_MARKER)) {
-                    inEngineSection = false;
-                    continue;
+                if (totalMatches >= firstMatch && pageEntries.size() < safePageSize) {
+                    pageEntries.add(entry);
                 }
-
-                List<JobLogEntry> parsed = jobLogParser.parse(rawLine);
-                for (JobLogEntry item : parsed) {
-                    sequence++;
-                    String entrySource = inEngineSection ? "ENGINE" : item.source();
-                    JobLogEntry entry = new JobLogEntry(
-                            sequence,
-                            lineNumber,
-                            item.timestamp(),
-                            item.level(),
-                            entrySource,
-                            item.category(),
-                            item.eventType(),
-                            item.message(),
-                            rawLine,
-                            item.elapsedMs()
-                    );
-                    if (!matches(entry, normalizedKeyword, normalizedLevel, normalizedSource, normalizedCategory)) {
-                        continue;
-                    }
-                    if (totalMatches >= firstMatch && pageEntries.size() < safePageSize) {
-                        pageEntries.add(entry);
-                    }
-                    totalMatches++;
-                }
+                totalMatches++;
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Search job log failed, instanceId=" + instanceId, e);
@@ -290,6 +265,119 @@ public class JobLogService {
         );
     }
 
+    /** Scans the archive from the beginning, retaining only the requested error windows. */
+    public JobLogErrorPage errors(Long instanceId, JobMode mode, Integer page, Integer pageSize) {
+        JobLogContext context = resolve(instanceId, mode);
+        scheduleEngineLogCollection(context);
+        Key key = key(context);
+        boolean refreshing = SCHEDULED_ENGINE_COLLECTIONS.contains(key);
+        try {
+            LogDocument document = document(context);
+            JobLogErrorPage result;
+            try (BufferedReader reader = document.reader()) {
+                result = scanErrorPage(reader, page, pageSize);
+            }
+            // The archive is read at a fixed committed size. Offer a brief retry if collection
+            // is ongoing or published more content after this scan took its snapshot.
+            boolean pending = refreshing && (SCHEDULED_ENGINE_COLLECTIONS.contains(key)
+                    || logStore.size(key) > document.size());
+            result = new JobLogErrorPage(result.total(), result.page(), result.pageSize(), result.hasMore(),
+                    result.events(), pending);
+            if (result.total() != 0) {
+                return result;
+            }
+            String summary = resolveErrorSummary(instanceId, context.jobMode());
+            if (StringUtils.isBlank(summary)) {
+                return result;
+            }
+            String masked = boundedContextLine(formatContextLine(0, "INSTANCE", summary));
+            return new JobLogErrorPage(1, result.page(), result.pageSize(), false,
+                    result.page() == 1 ? List.of(new JobLogErrorPage.Event(0, masked, List.of(masked))) : List.of(), pending);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Read job log errors failed, instanceId=" + instanceId, e);
+        }
+    }
+
+    public JobLogErrorPage scanErrorPage(BufferedReader reader, Integer page, Integer pageSize) throws IOException {
+        int safePage = page == null ? 1 : Math.max(1, page);
+        int size = pageSize == null ? 10 : Math.clamp(pageSize, 1, 20);
+        long offset = ((long) safePage - 1) * size;
+        long total = 0;
+        long mainLine = 0;
+        String errorSource = "";
+        boolean stackOpen = false;
+        var events = new ArrayList<JobLogErrorPage.Event>(size);
+        var windows = new ArrayList<ErrorWindow>(size);
+        var previous = new ArrayDeque<JobLogEntry>(DEFAULT_ERROR_CONTEXT_LINES);
+        JobLogParser.StreamParser parser = jobLogParser.stream();
+        String rawLine;
+        while ((rawLine = readBoundedLine(reader, MAX_SEARCH_LOG_LINE_CHARS)) != null) {
+            JobLogEntry entry = parser.accept(rawLine);
+            if (entry == null) {
+                if (parser.newEngineStream() && "ENGINE".equals(errorSource)) {
+                    stackOpen = false;
+                }
+                continue;
+            }
+            // Synthetic blank lines between frames must not terminate a Java stack.
+            if (rawLine.isBlank()) {
+                continue;
+            }
+            boolean stack = parser.continuation() && stackOpen && entry.source().equals(errorSource);
+            boolean error = "ERROR".equals(entry.level())
+                    || (!parser.explicitLevel() && !parser.continuation() && isErrorTriggerLine(rawLine));
+            // A long stack continues in another bounded window. Leave room for both context buffers.
+            boolean nextSegment = stack && entry.lineNumber() - mainLine
+                    >= MAX_SINGLE_ERROR_WINDOW_LINES - 2 * DEFAULT_ERROR_CONTEXT_LINES;
+            if ((error && !stack) || nextSegment) {
+                mainLine = entry.lineNumber();
+                if (total >= offset && events.size() < size) {
+                    var context = new ArrayList<String>();
+                    var window = new ErrorWindow(mainLine, mainLine, context);
+                    for (JobLogEntry line : previous) {
+                        window.append(line.lineNumber(), contextLine(line));
+                    }
+                    events.add(new JobLogErrorPage.Event(mainLine, contextLine(entry), context));
+                    windows.add(window);
+                }
+                total++;
+            }
+            stackOpen = stack || error;
+            if (error) {
+                errorSource = entry.source();
+            }
+            String formatted = null;
+            for (var iterator = windows.iterator(); iterator.hasNext();) {
+                ErrorWindow window = iterator.next();
+                if (window.lines().size() >= MAX_SINGLE_ERROR_WINDOW_LINES
+                        || (!stack && entry.lineNumber() - window.lastTriggerLine > DEFAULT_ERROR_CONTEXT_LINES)) {
+                    iterator.remove();
+                    continue;
+                }
+                if (formatted == null) {
+                    formatted = contextLine(entry);
+                }
+                window.append(entry.lineNumber(), formatted);
+                if ((stack || error) && window.initialTriggerLine == mainLine) {
+                    window.lastTriggerLine = entry.lineNumber();
+                }
+            }
+            if (previous.size() == DEFAULT_ERROR_CONTEXT_LINES) {
+                previous.removeFirst();
+            }
+            previous.addLast(entry);
+        }
+        return new JobLogErrorPage(total, safePage, size, offset + events.size() < total, events);
+    }
+
+    private String contextLine(JobLogEntry entry) {
+        return boundedContextLine(formatContextLine(entry.lineNumber(), entry.source(), entry.raw()));
+    }
+
+    private String boundedContextLine(String line) {
+        return line.length() > 4096 ? line.substring(0, 4096) + " … [已截断]" : line;
+    }
+
     /** Reads one line without allowing a single malformed or giant line to consume unbounded memory. */
     private String readBoundedLine(BufferedReader reader, int maxChars) throws IOException {
         StringBuilder line = new StringBuilder(Math.min(1024, maxChars));
@@ -299,7 +387,7 @@ public class JobLogService {
         while ((current = reader.read()) != -1) {
             readAny = true;
             if (current == '\n') {
-                return oversized ? "[omitted oversized log line]" : line.toString();
+                return oversized ? "[omitted oversized log line]" : stripTrailingCarriageReturn(line);
             }
             if (!oversized) {
                 if (line.length() >= maxChars) {
@@ -313,7 +401,14 @@ public class JobLogService {
         if (!readAny) {
             return null;
         }
-        return oversized ? "[omitted oversized log line]" : line.toString();
+        return oversized ? "[omitted oversized log line]" : stripTrailingCarriageReturn(line);
+    }
+
+    private String stripTrailingCarriageReturn(StringBuilder line) {
+        if (!line.isEmpty() && line.charAt(line.length() - 1) == '\r') {
+            line.setLength(line.length() - 1);
+        }
+        return line.toString();
     }
 
     public JobLogAnalysisResult analyze(Long instanceId, JobMode requestedMode) {
@@ -352,7 +447,7 @@ public class JobLogService {
                                             int maxTotalLines,
                                             int maxChars) {
         int safeContext = Math.max(0, Math.min(contextLines, 50));
-        int safeMaxLines = Math.max(10, maxTotalLines);
+        int safeMaxLines = Math.clamp(maxTotalLines, 10, 1_000);
         int safeMaxChars = Math.max(512, maxChars);
 
         JobLogContext context = resolve(instanceId, requestedMode);
@@ -360,6 +455,8 @@ public class JobLogService {
         Deque<IndexedLine> preBuffer = new ArrayDeque<>(safeContext + 1);
         Deque<String> fallbackTail = new ArrayDeque<>(ERROR_FALLBACK_TAIL_LINES);
         List<ErrorWindow> windows = new ArrayList<>();
+        Deque<ErrorWindow> recentWindows = new ArrayDeque<>();
+        long omittedWindows = 0;
         ErrorWindow activeWindow = null;
         long lastCapturedLine = 0L;
         int postRemaining = 0;
@@ -380,7 +477,7 @@ public class JobLogService {
                 }
 
                 String source = inEngineSection ? "ENGINE" : "WEB";
-                String formatted = formatContextLine(lineNumber, source, rawLine);
+                String formatted = boundedContextLine(formatContextLine(lineNumber, source, rawLine));
                 if (fallbackTail.size() >= ERROR_FALLBACK_TAIL_LINES) {
                     fallbackTail.pollFirst();
                 }
@@ -389,7 +486,7 @@ public class JobLogService {
                 if (isErrorTriggerLine(rawLine)) {
                     if (activeWindow == null || activeWindow.lines().size() >= MAX_SINGLE_ERROR_WINDOW_LINES) {
                         if (activeWindow != null) {
-                            windows.add(activeWindow);
+                            omittedWindows += keepDiagnosisWindow(windows, recentWindows, activeWindow, safeMaxLines);
                         }
                         activeWindow = new ErrorWindow(lineNumber, lineNumber, new ArrayList<>());
                         for (IndexedLine buffered : preBuffer) {
@@ -411,7 +508,7 @@ public class JobLogService {
                     }
                     postRemaining--;
                     if (postRemaining == 0 || activeWindow.lines().size() >= MAX_SINGLE_ERROR_WINDOW_LINES) {
-                        windows.add(activeWindow);
+                        omittedWindows += keepDiagnosisWindow(windows, recentWindows, activeWindow, safeMaxLines);
                         activeWindow = null;
                     }
                 }
@@ -428,8 +525,9 @@ public class JobLogService {
         }
 
         if (activeWindow != null) {
-            windows.add(activeWindow);
+            omittedWindows += keepDiagnosisWindow(windows, recentWindows, activeWindow, safeMaxLines);
         }
+        windows.addAll(recentWindows);
 
         if (windows.isEmpty()) {
             List<String> tail = enforceCharBudget(new ArrayList<>(fallbackTail), safeMaxChars);
@@ -442,7 +540,21 @@ public class JobLogService {
             return tail;
         }
 
-        return flattenWindowsWithBudget(windows, safeMaxLines, safeMaxChars);
+        return flattenWindowsWithBudget(windows, safeMaxLines, safeMaxChars, omittedWindows);
+    }
+
+    private int keepDiagnosisWindow(List<ErrorWindow> head, Deque<ErrorWindow> tail, ErrorWindow window, int maxLines) {
+        // At least one line per window. The final budget trims the retained first and last windows further.
+        if (head.size() < Math.max(1, maxLines / 3)) {
+            head.add(window);
+            return 0;
+        }
+        tail.addLast(window);
+        if (tail.size() > maxLines) {
+            tail.removeFirst();
+            return 1;
+        }
+        return 0;
     }
 
     /** Returns the persisted instance error message when its archived log is absent or empty. */
@@ -466,7 +578,7 @@ public class JobLogService {
         return streaming == null ? null : streaming.getErrorMessage();
     }
 
-    private List<String> flattenWindowsWithBudget(List<ErrorWindow> windows, int maxLines, int maxChars) {
+    private List<String> flattenWindowsWithBudget(List<ErrorWindow> windows, int maxLines, int maxChars, long preOmitted) {
         List<ErrorWindow> keptHead = new ArrayList<>();
         Deque<ErrorWindow> keptTail = new ArrayDeque<>();
         int headLineBudget = Math.max(1, maxLines / 3);
@@ -502,7 +614,7 @@ public class JobLogService {
             appendWindow(result, window, prevEndLine);
             prevEndLine = window.endLine();
         }
-        int omittedWindows = tailStartIndex - splitIndex;
+        long omittedWindows = preOmitted + tailStartIndex - splitIndex;
         if (omittedWindows > 0) {
             result.add("... [已省略中间 " + omittedWindows + " 段错误日志窗口，保留首尾关键错误上下文] ...");
             prevEndLine = keptTail.peekFirst() == null ? prevEndLine : keptTail.peekFirst().startLine() - 1;
@@ -565,11 +677,15 @@ public class JobLogService {
         private long startLine;
         private long endLine;
         private final List<String> lines;
+        private final long initialTriggerLine;
+        private long lastTriggerLine;
 
         private ErrorWindow(long startLine, long endLine, List<String> lines) {
             this.startLine = startLine;
             this.endLine = endLine;
             this.lines = lines;
+            this.initialTriggerLine = startLine;
+            this.lastTriggerLine = startLine;
         }
 
         private void append(long lineNumber, String line) {
@@ -914,12 +1030,12 @@ public class JobLogService {
                 return;
             }
             // No database row lock or connection is held during the remote request.
-            staged = stageConfiguredEndpointLog(context);
+            staged = stageConfiguredEndpointLog(context.clientId(), context.engineJobId());
             if (staged == null) {
                 logStore.finishEngine(key, claim, null, claim.cursor());
                 return;
             }
-            publishEngineSnapshot(context, key, claim, staged);
+            publishEngineSnapshot(key, claim, staged, context.engineJobId(), context.isTerminal());
             log.debug("Persisted Engine log snapshot, instanceId={}, jobMode={}, bytes={}",
                     context.instanceId(), context.jobMode(), Files.size(staged));
         } catch (Exception e) {
@@ -938,12 +1054,50 @@ public class JobLogService {
         }
     }
 
-    private void publishEngineSnapshot(JobLogContext context, Key key, Claim claim, Path staged) throws IOException {
+    boolean isEngineLogRefreshPending(Key key) {
+        return SCHEDULED_ENGINE_COLLECTIONS.contains(key);
+    }
+
+    void scheduleCloudEngineLog(Key key, Long clientId, String engineJobId, boolean terminal) {
+        scheduleEngineLogCollection(key, () -> {
+            try {
+                collectCloudEngineLog(key, clientId, engineJobId, terminal, false);
+            } catch (Exception e) {
+                log.debug("Cloud Engine log refresh failed, taskId={}", key.instanceId(), e);
+            }
+        });
+    }
+
+    void collectCloudEngineLog(Key key, Long clientId, String engineJobId, boolean terminal,
+                               boolean force) throws IOException {
+        Claim claim = logStore.claimEngine(key, force, terminal, ENGINE_LOG_RETRY_INTERVAL_MS);
+        if (claim == null) return;
+        Path staged = null;
+        try {
+            staged = stageConfiguredEndpointLog(clientId, engineJobId);
+            if (staged == null) {
+                logStore.finishEngine(key, claim, null, claim.cursor());
+            } else {
+                publishEngineSnapshot(key, claim, staged, engineJobId, terminal);
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                logStore.finishEngine(key, claim, null, claim.cursor());
+            } catch (IOException releaseError) {
+                e.addSuppressed(releaseError);
+            }
+            throw e;
+        } finally {
+            deleteStagedLog(staged);
+        }
+    }
+
+    private void publishEngineSnapshot(Key key, Claim claim, Path staged, String engineJobId, boolean terminal) throws IOException {
         long size = Files.size(staged);
         String hash = sha256(staged);
         EngineCursor previous = claim.cursor();
         boolean same = size == previous.bytes() && hash.equals(previous.hash());
-        EngineCursor next = new EngineCursor(size, hash, same && context.isTerminal());
+        EngineCursor next = new EngineCursor(size, hash, same && terminal);
         if (same) {
             logStore.finishEngine(key, claim, null, next);
             return;
@@ -953,7 +1107,7 @@ public class JobLogService {
         String header = System.lineSeparator() + ENGINE_SNAPSHOT_MARKER + " sha256=" + hash
                 + " node=" + CONFIGURED_ENDPOINT_CURSOR
                 + (start > 0 ? " delta=true fromBytes=" + start : "")
-                + " engineJobId=" + context.engineJobId() + " ===" + System.lineSeparator();
+                + " engineJobId=" + engineJobId + " ===" + System.lineSeparator();
         String footer = System.lineSeparator() + ENGINE_SNAPSHOT_END_MARKER + System.lineSeparator();
         try (InputStream file = Files.newInputStream(staged)) {
             file.skipNBytes(start);
@@ -967,7 +1121,7 @@ public class JobLogService {
         return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    private Path stageConfiguredEndpointLog(JobLogContext context) throws IOException {
+    private Path stageConfiguredEndpointLog(Long clientId, String engineJobId) throws IOException {
         Path raw = Files.createTempFile("seatunnel-engine-log-", ".raw");
         Path masked = null;
         boolean keepMasked = false;
@@ -975,7 +1129,7 @@ public class JobLogService {
             masked = Files.createTempFile("seatunnel-engine-log-", ".masked");
             try (OutputStream output = Files.newOutputStream(
                     raw, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-                seaTunnelRestClient.writeMasterJobLogFile(context.clientId(), context.engineJobId(), output);
+                seaTunnelRestClient.writeMasterJobLogFile(clientId, engineJobId, output);
             }
             if (Files.size(raw) == 0L) {
                 return null;

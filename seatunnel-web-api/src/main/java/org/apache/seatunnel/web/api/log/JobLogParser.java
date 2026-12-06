@@ -33,6 +33,8 @@ public class JobLogParser {
     private static final Pattern GENERIC_LINE = Pattern.compile(
             "^(?<timestamp>\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d{3})?)\\s+(?:\\[(?<level1>[A-Za-z]+)]|(?<level2>[A-Za-z]+))\\s*[-:]?\\s*(?<message>.*)$"
     );
+    private static final Pattern BARE_LEVEL = Pattern.compile(
+            "^\\s*(?:\\[(?<bracket>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)]|(?<plain>TRACE|DEBUG|INFO|WARN|ERROR|FATAL)\\b)\\s*(?<message>.*)$");
     private static final Pattern TARGET_ASSIGNMENT = Pattern.compile(
             "(?i)(?:table|index|pipeline|source|sink|job|task|表|索引|任务)\\s*(?:name\\s*)?(?:=|:|：)\\s*([^,;\\s]+)"
     );
@@ -53,58 +55,107 @@ public class JobLogParser {
         }
 
         List<JobLogEntry> entries = new ArrayList<>();
-        String source = "WEB";
-        String previousLevel = "INFO";
-        LocalDateTime firstTimestamp = null;
-        long sequence = 0;
-        long lineNumber = 0;
+        StreamParser parser = stream();
         String[] lines = content.split("\\R", -1);
+        for (int index = 0; index < lines.length; index++) {
+            if (index == lines.length - 1 && lines[index].isEmpty()) {
+                break;
+            }
+            JobLogEntry entry = parser.accept(lines[index]);
+            if (entry != null) {
+                entries.add(entry);
+            }
+        }
+        return entries;
+    }
 
-        for (String rawLine : lines) {
+    public StreamParser stream() {
+        return new StreamParser();
+    }
+
+    // One parser per scan. Engine snapshot boundaries must not carry the last
+    // Web event's level into the first line of the next section (or vice versa).
+    public final class StreamParser {
+        private String source = "WEB";
+        private String previousLevel = "INFO";
+        private LocalDateTime firstTimestamp;
+        private long sequence;
+        private long lineNumber;
+        private boolean continuation;
+        private boolean explicitLevel;
+        private boolean newEngineStream;
+        private String engineId = "";
+        private String savedEngineLevel = "INFO";
+
+        public JobLogEntry accept(String rawLine) {
             lineNumber++;
-            if (rawLine.contains(ENGINE_MARKER)) {
-                source = "ENGINE";
-                continue;
-            }
-            if (rawLine.contains(ENGINE_END_MARKER)) {
+            newEngineStream = false;
+            if (rawLine.startsWith(ENGINE_END_MARKER)) {
+                savedEngineLevel = previousLevel;
                 source = "WEB";
-                continue;
+                previousLevel = "INFO";
+                return null;
             }
-            if (rawLine.isEmpty() && lineNumber == lines.length) {
-                continue;
+            if (rawLine.startsWith(ENGINE_MARKER)) {
+                String nextEngineId = StringUtils.defaultString(StringUtils.substringBetween(rawLine, " engineJobId=", " "));
+                // Delta frame separators are introduced by the archive, not by the Engine logger.
+                boolean delta = rawLine.contains(" delta=true fromBytes=")
+                        && !nextEngineId.isEmpty() && nextEngineId.equals(engineId);
+                newEngineStream = !delta;
+                engineId = nextEngineId;
+                source = "ENGINE";
+                previousLevel = delta ? savedEngineLevel : "INFO";
+                return null;
             }
-
-            ParsedLine parsed = parseLine(rawLine, previousLevel);
+            ParsedLine parsed = parseLine(rawLine);
+            explicitLevel = parsed.level() != null;
+            continuation = !explicitLevel && isStackLine(rawLine);
+            String level;
             if (parsed.level() != null) {
-                previousLevel = parsed.level();
+                level = parsed.level().toUpperCase(Locale.ROOT);
+                if ("FATAL".equals(level)) level = "ERROR";
+            } else if (continuation) {
+                level = previousLevel;
+            } else {
+                level = isBareException(rawLine) ? "ERROR" : "INFO";
             }
-
+            if (!rawLine.isBlank()) previousLevel = level;
             LocalDateTime timestamp = parseTimestamp(parsed.timestamp());
             if (firstTimestamp == null && timestamp != null) {
                 firstTimestamp = timestamp;
             }
-            Long elapsedMs = timestamp == null || firstTimestamp == null
-                    ? null
+            Long elapsedMs = timestamp == null ? null
                     : java.time.Duration.between(firstTimestamp, timestamp).toMillis();
-
             String message = StringUtils.defaultIfBlank(parsed.message(), rawLine);
-            String level = StringUtils.defaultIfBlank(parsed.level(), previousLevel).toUpperCase(Locale.ROOT);
             Classification classification = classify(message, level);
-            entries.add(new JobLogEntry(
-                    ++sequence,
-                    lineNumber,
-                    parsed.timestamp(),
-                    level,
-                    source,
-                    classification.category(),
-                    classification.eventType(),
-                    message,
-                    rawLine,
-                    elapsedMs
-            ));
+            return new JobLogEntry(++sequence, lineNumber, parsed.timestamp(), level, source,
+                    classification.category(), classification.eventType(), message, rawLine, elapsedMs);
         }
 
-        return entries;
+        public boolean newEngineStream() {
+            return newEngineStream;
+        }
+
+        public boolean explicitLevel() {
+            return explicitLevel;
+        }
+
+        public boolean continuation() {
+            return continuation;
+        }
+    }
+
+    private static final Pattern STACK_LINE = Pattern.compile(
+            "^\\s*(?:at\\s+\\S+\\(.*|Caused by:.*|Suppressed:.*|\\.\\.\\. \\d+ (?:more|common frames omitted))$");
+    private static final Pattern BARE_EXCEPTION = Pattern.compile(
+            "^\\s*(?:Exception in thread .*|(?:[\\w$]+\\.)*[\\w$]*(?:Exception|Error)(?::.*)?)$");
+
+    private boolean isStackLine(String line) {
+        return STACK_LINE.matcher(line).matches();
+    }
+
+    private boolean isBareException(String line) {
+        return BARE_EXCEPTION.matcher(line).matches();
     }
 
     /**
@@ -216,7 +267,7 @@ public class JobLogParser {
         return false;
     }
 
-    private ParsedLine parseLine(String rawLine, String previousLevel) {
+    private ParsedLine parseLine(String rawLine) {
         Matcher webMatcher = WEB_LINE.matcher(rawLine);
         if (webMatcher.matches()) {
             return new ParsedLine(
@@ -239,7 +290,12 @@ public class JobLogParser {
             );
         }
 
-        return new ParsedLine(null, previousLevel, rawLine);
+        Matcher bareMatcher = BARE_LEVEL.matcher(rawLine);
+        if (bareMatcher.matches()) {
+            return new ParsedLine(null, StringUtils.defaultString(bareMatcher.group("bracket"), bareMatcher.group("plain")),
+                    bareMatcher.group("message"));
+        }
+        return new ParsedLine(null, null, rawLine);
     }
 
     private LocalDateTime parseTimestamp(String value) {

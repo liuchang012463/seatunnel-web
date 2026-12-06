@@ -1,5 +1,8 @@
 package org.apache.seatunnel.web.api.governance;
 
+import org.apache.seatunnel.web.api.log.JobLogErrorPage;
+import org.apache.seatunnel.web.api.log.JobLogFileReader;
+
 import lombok.RequiredArgsConstructor;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
 import org.apache.seatunnel.web.dao.entity.CloudEdgeTaskEntity;
@@ -30,7 +33,18 @@ public class CloudEdgeTaskController {
     @GetMapping("/{id}/hocon") public Result<String> hocon(@PathVariable("id") Long id) { return Result.buildSuc(tasks.preview(id)); }
     @PostMapping("/hocon") public Result<String> previewNew(@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.previewDraft(null,input)); }
     @PostMapping("/{id}/hocon") public Result<String> previewEdit(@PathVariable("id") Long id,@RequestBody CloudEdgeTaskEntity input) { return Result.buildSuc(tasks.previewDraft(id,input)); }
-    @GetMapping("/{id}/logs") public Result<String> logs(@PathVariable("id") Long id) { return Result.buildSuc(tasks.logs(id)); }
+    @GetMapping("/{id}/logs") public Result<String> logs(@PathVariable("id") Long id) throws java.io.IOException {
+        return Result.buildSuc(tasks.logPage(id, null, null).content());
+    }
+    @GetMapping("/{id}/logs/tail") public Result<JobLogFileReader.Page> logPage(
+            @PathVariable("id") Long id, @RequestParam(value = "afterCursor", required = false) Long afterCursor,
+            @RequestParam(value = "beforeCursor", required = false) Long beforeCursor) throws java.io.IOException {
+        return Result.buildSuc(tasks.logPage(id, afterCursor, beforeCursor));
+    }
+    @GetMapping("/{id}/logs/errors") public Result<JobLogErrorPage> errors(
+            @PathVariable("id") Long id, @RequestParam(value = "page", required = false) Integer page) throws java.io.IOException {
+        return Result.buildSuc(tasks.errors(id, page));
+    }
     @GetMapping("/{id}/metrics") public Result<org.apache.seatunnel.web.api.metrics.streaming.model.StreamingParsedJobMetrics> metrics(@PathVariable("id") Long id) {
         return Result.buildSuc(tasks.metrics(id));
     }

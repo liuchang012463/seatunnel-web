@@ -1,4 +1,5 @@
 import { BellOutlined } from '@ant-design/icons';
+import JobErrorLog from './JobErrorLog';
 import { Button, Collapse, Tabs } from 'antd';
 import { history } from '@umijs/max';
 import { alarmInstancePath } from '@/pages/alarm/instanceRoute';
@@ -27,7 +28,9 @@ interface TaskHistoryDetailProps {
 export default function TaskHistoryDetail({
   instanceItem, jobMode, basic, metrics, script, schedule, tables,
 }: TaskHistoryDetailProps) {
-  const [activeTab, setActiveTab] = useState('logs');
+  const [tabSelection, setTabSelection] = useState<{ id: string; tab: string }>();
+  const id = String(instanceItem?.id ?? '');
+  const setActiveTab = (tab: string) => setTabSelection({ id, tab });
   const entry = (view: 'logs' | 'diagnosis' | (typeof auditViews)[number]['key']) => (
     <TaskLogObservability instanceItem={instanceItem} jobMode={jobMode} view={view} fillHeight={view === 'logs'}
       onMetrics={() => setActiveTab('metrics')} onDiagnosis={() => setActiveTab('diagnosis')} />
@@ -40,7 +43,7 @@ export default function TaskHistoryDetail({
   return (
     <Tabs
       className="st-task-history-tabs"
-      activeKey={activeTab}
+      activeKey={tabSelection?.id === id ? tabSelection.tab : isFailedInstance ? 'errors' : 'logs'}
       onChange={setActiveTab}
       tabBarExtraContent={isFailedInstance ? {
         right: (
@@ -67,6 +70,8 @@ export default function TaskHistoryDetail({
           ),
         },
         { key: 'logs', label: '运行日志', className: 'st-task-history-log-tab', children: entry('logs') },
+        { key: 'errors', label: '报错日志', children: id
+          ? <JobErrorLog key={id} instanceId={id} jobMode={jobMode} /> : null },
         { key: 'metrics', label: '监控指标', children: metrics },
         { key: 'diagnosis', label: '智能排错', children: entry('diagnosis') },
         {

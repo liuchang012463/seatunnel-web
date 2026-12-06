@@ -28,6 +28,8 @@ public interface OfflineImportTaskService {
 
     List<OfflineImportTaskRunVO> history(Long id);
 
+    String runLog(Long taskId, Long runId);
+
     void delete(Long id);
 
     /** Queues the task; the background worker claims it as RUNNING. */

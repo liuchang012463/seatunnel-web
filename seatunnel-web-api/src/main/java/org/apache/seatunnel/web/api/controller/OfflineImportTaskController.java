@@ -3,6 +3,12 @@ package org.apache.seatunnel.web.api.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import org.apache.seatunnel.web.api.log.JobLogErrorPage;
+import org.apache.seatunnel.web.api.log.JobLogService;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.StringReader;
 import jakarta.validation.Valid;
 import org.apache.seatunnel.web.api.service.OfflineImportTaskService;
 import org.apache.seatunnel.web.spi.bean.dto.OfflineImportTaskCreateDTO;
@@ -27,6 +33,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -77,6 +84,24 @@ public class OfflineImportTaskController {
     public Result<Boolean> offline(@PathVariable("id") Long id) {
         offlineImportTaskService.updateReleaseState(id, "OFFLINE");
         return Result.buildSuc(true);
+    }
+
+    @Resource
+    private JobLogService jobLogService;
+
+    @GetMapping("/{id}/history/{runId}/log")
+    @Operation(summary = "offlineImportTaskRunLog", description = "按需查询一次导入运行的留存日志")
+    public Result<String> runLog(@PathVariable("id") Long id, @PathVariable("runId") Long runId) {
+        return Result.buildSuc(offlineImportTaskService.runLog(id, runId));
+    }
+
+    @GetMapping("/{id}/history/{runId}/errors")
+    @Operation(summary = "offlineImportTaskRunErrors", description = "按页查看导入报错日志")
+    public Result<JobLogErrorPage> runErrors(@PathVariable("id") Long id, @PathVariable("runId") Long runId,
+                                            @RequestParam(value = "page", required = false) Integer page) throws IOException {
+        try (var reader = new BufferedReader(new StringReader(offlineImportTaskService.runLog(id, runId)))) {
+            return Result.buildSuc(jobLogService.scanErrorPage(reader, page, null));
+        }
     }
 
     @GetMapping("/{id}/history")

@@ -11,9 +11,10 @@ import {
   RobotOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Button, Empty, Input, Spin, Tag, Tooltip, message } from "antd";
+import { Button, Empty, Input, Select, Spin, Tag, Tooltip, message } from "antd";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./TaskLogObservability.less";
+import VirtualLogRows, { LOG_ROW_HEIGHT, splitLogLines } from "@/components/VirtualLogRows";
 
 import {
   jobLogApi,
@@ -146,11 +147,10 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchResult, setSearchResult] = useState<JobLogSearchResult | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
-  const [searchMoreLoading, setSearchMoreLoading] = useState(false);
+  const [searchLevel, setSearchLevel] = useState<string>();
   const [searchError, setSearchError] = useState("");
   const [olderLoading, setOlderLoading] = useState(false);
   const [newerLoading, setNewerLoading] = useState(false);
-  const [downloadLoading, setDownloadLoading] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<JobLogAnalysisResult | null>(null);
   const [replayLoading, setReplayLoading] = useState(false);
@@ -168,6 +168,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   const logRequestId = useRef(0);
   const searchRequestId = useRef(0);
   const logViewportRef = useRef<HTMLDivElement | null>(null);
+  const searchViewportRef = useRef<HTMLDivElement | null>(null);
 
   const loadLog = useCallback(async () => {
     const requestId = ++logRequestId.current;
@@ -235,7 +236,6 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
     const oldestPage = logPages[0];
     if (!instanceId || !oldestPage?.hasOlder || olderLoading) return;
     const viewport = logViewportRef.current;
-    const previousHeight = viewport?.scrollHeight ?? 0;
     const previousTop = viewport?.scrollTop ?? 0;
     const requestId = ++logRequestId.current;
     setFollowingTail(false);
@@ -253,7 +253,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
       window.requestAnimationFrame(() => {
         const currentViewport = logViewportRef.current;
         if (currentViewport) {
-          currentViewport.scrollTop = currentViewport.scrollHeight - previousHeight + previousTop;
+          currentViewport.scrollTop = previousTop + splitLogLines(page.content).length * LOG_ROW_HEIGHT;
         }
       });
     } catch (error: any) {
@@ -286,16 +286,16 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
     }
   }, [instanceId, jobMode, logPages, newerLoading]);
 
-  const loadLogSearch = useCallback(async (page: number, append = false) => {
+  const loadLogSearch = useCallback(async (page: number) => {
     const keyword = searchKeyword.trim();
-    if (!instanceId || !keyword) return;
+    if (!instanceId || (!keyword && !searchLevel)) return;
     const requestId = ++searchRequestId.current;
     setSearchError("");
-    if (append) setSearchMoreLoading(true);
-    else setSearchLoading(true);
+    setSearchLoading(true);
     try {
       const response = await jobLogApi.search(instanceId, jobMode, {
         keyword,
+        level: searchLevel,
         page,
         pageSize: LOG_SEARCH_PAGE_SIZE,
       });
@@ -305,45 +305,18 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
         return;
       }
       const result = getResponseData(response) as JobLogSearchResult;
-      setSearchResult((current) => append && current
-        ? { ...result, entries: [...current.entries, ...(result.entries || [])] }
-        : result);
+      setSearchResult(result);
+      if (searchViewportRef.current) searchViewportRef.current.scrollTop = 0;
     } catch (error: any) {
       if (requestId === searchRequestId.current) setSearchError(error?.message || "检索日志失败");
     } finally {
-      if (requestId === searchRequestId.current) {
-        setSearchLoading(false);
-        setSearchMoreLoading(false);
-      }
+      if (requestId === searchRequestId.current) setSearchLoading(false);
     }
-  }, [instanceId, jobMode, searchKeyword]);
-
-  const downloadLog = useCallback(async () => {
-    if (!instanceId) return;
-    try {
-      setDownloadLoading(true);
-      const response = await jobLogApi.download(instanceId, jobMode);
-      const blob = response?.data ?? response;
-      if (!(blob instanceof Blob)) {
-        throw new Error("服务器未返回可下载的日志文件");
-      }
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${jobMode === "STREAMING" ? "streaming-job" : "job"}-${instanceId}.log`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    } catch (error: any) {
-      message.error(error?.message || "下载日志失败");
-    } finally {
-      setDownloadLoading(false);
-    }
-  }, [instanceId, jobMode]);
+  }, [instanceId, jobMode, searchKeyword, searchLevel]);
 
   useEffect(() => {
     setSearchKeyword("");
+    setSearchLevel(undefined);
     setSearchResult(null);
     setSearchError("");
     setLogPages([]);
@@ -368,26 +341,34 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   }, [loadLog, view]);
 
   useEffect(() => {
-    if (!live || view !== "logs" || !instanceId || !followingTail || logPages.length === 0 || searchKeyword.trim()) {
+    if (!live || view !== "logs" || !instanceId || !followingTail || logPages.length === 0 || searchKeyword.trim() || searchLevel) {
       return;
     }
-    const timer = window.setTimeout(() => void pollLog(), 5_000);
-    return () => window.clearTimeout(timer);
-  }, [followingTail, instanceId, live, logPages, pollLog, searchKeyword, view]);
+    let inFlight = false;
+    const timer = window.setInterval(async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        await pollLog();
+      } finally {
+        inFlight = false;
+      }
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [followingTail, instanceId, live, logPages, pollLog, searchKeyword, searchLevel, view]);
 
   useEffect(() => {
     const keyword = searchKeyword.trim();
-    if (view !== "logs" || !keyword) {
+    if (view !== "logs" || (!keyword && !searchLevel)) {
       searchRequestId.current += 1;
       setSearchResult(null);
       setSearchError("");
       setSearchLoading(false);
-      setSearchMoreLoading(false);
       return;
     }
     const timer = window.setTimeout(() => void loadLogSearch(1), 300);
     return () => window.clearTimeout(timer);
-  }, [loadLogSearch, searchKeyword, view]);
+  }, [loadLogSearch, searchKeyword, searchLevel, view]);
 
   const loadAnalysis = useCallback(async () => {
     if (!instanceId) return;
@@ -510,15 +491,19 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
   useEffect(() => () => diagnosisAbortRef.current?.abort(), []);
 
   const logContent = useMemo(() => logPages.map((page) => page.content).join(""), [logPages]);
-  const logLines = useMemo(() => logContent.split(/\r?\n/), [logContent]);
-  const normalizedKeyword = searchKeyword.trim().toLowerCase();
+  const logLines = useMemo(() => splitLogLines(logContent), [logContent]);
+  const filtering = Boolean(searchKeyword.trim() || searchLevel);
+  const searchLines = useMemo(() => searchResult?.entries.map((entry) => ({
+    text: entry.raw || entry.message,
+    title: `第 ${entry.lineNumber} 行 · ${entry.source} · ${entry.level}`,
+  })) ?? [], [searchResult]);
   const matchedLineCount = searchResult?.total ?? 0;
 
   useEffect(() => {
-    if (view === "logs" && followingTail && !normalizedKeyword && logViewportRef.current) {
+    if (view === "logs" && followingTail && !filtering && logViewportRef.current) {
       logViewportRef.current.scrollTop = logViewportRef.current.scrollHeight;
     }
-  }, [followingTail, logPages, normalizedKeyword, view]);
+  }, [followingTail, logPages, filtering, view]);
 
   if (!instanceItem?.jobStatus) {
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请先从左侧选择任务实例" />;
@@ -571,18 +556,21 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
             loading={loading}
             onClick={() => {
               setSearchKeyword("");
+              setSearchLevel(undefined);
               setSearchResult(null);
               void loadLog();
             }}
           >
             跳到最新
           </Button>
-          <Button size="small" icon={<DownloadOutlined />} loading={downloadLoading} onClick={() => void downloadLog()}>
+          <Button size="small" icon={<DownloadOutlined />} href={jobLogApi.downloadUrl(instanceId, jobMode)}>
             下载完整日志
           </Button>
         </div>
       </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
       <Input
+        className="min-w-[240px] flex-1"
         allowClear
         prefix={<SearchOutlined className="text-slate-400" />}
         value={searchKeyword}
@@ -593,50 +581,51 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
           setSearchError("");
         }}
         placeholder="检索完整日志，例如 timeout、ERROR、连接..."
-        suffix={normalizedKeyword ? (
+        suffix={filtering ? (
           <span className="text-sm text-slate-400">
             {searchLoading ? "检索中" : `命中 ${matchedLineCount} 行`}
           </span>
         ) : null}
       />
+      <Select
+        aria-label="日志级别"
+        style={{ width: 140 }}
+        value={searchLevel ?? 'ALL'}
+        options={['ALL', 'ERROR', 'WARN', 'INFO'].map((value) => ({ value, label: value === 'ALL' ? '全部级别' : value }))}
+        onChange={(value) => {
+          searchRequestId.current += 1;
+          setSearchLevel(value === 'ALL' ? undefined : value);
+          setSearchResult(null);
+          setSearchError("");
+        }}
+      />
+      </div>
       {errorText && <div role="status" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[var(--st-color-error)]">
         <span>日志拉取失败 · {errorText}{logCheckedAt && ` · 最近尝试 ${logCheckedAt.toLocaleTimeString('zh-CN')}`}</span>
         <Button size="small" loading={loading} onClick={() => void loadLog()}>重试拉取日志</Button>
       </div>}
-      {normalizedKeyword ? (
-        <div
-          className={[
-            "mt-3 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm leading-5 text-slate-100",
+      {filtering ? (
+        <>
+          <div ref={searchViewportRef} tabIndex={0} aria-label="匹配日志" className={[
+            "mt-3 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm text-slate-100",
             fillHeight ? "min-h-0 flex-1" : "max-h-[360px]",
-          ].join(" ")}
-        >
-          {searchLoading && !searchResult ? (
-            <div className="flex min-h-[180px] items-center justify-center"><Spin size="small" /></div>
-          ) : searchError ? (
-            <div className="py-12 text-center text-red-300">{searchError}</div>
-          ) : searchResult?.entries.length ? (
-            <>
-              {searchResult.entries.map((entry) => (
-                <div
-                  key={`${entry.sequence}-${entry.lineNumber}`}
-                  className="whitespace-pre-wrap break-all rounded bg-cyan-950/80 text-cyan-100"
-                  title={`第 ${entry.lineNumber} 行 · ${entry.source} · ${entry.level}`}
-                >
-                  {entry.raw || entry.message || " "}
-                </div>
-              ))}
-              {searchResult.hasMore ? (
-                <div className="pt-3 text-center">
-                  <Button size="small" loading={searchMoreLoading} onClick={() => void loadLogSearch(searchResult.page + 1, true)}>
-                    加载更多匹配项
-                  </Button>
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <div className="py-12 text-center text-slate-400">没有匹配的日志</div>
-          )}
-        </div>
+          ].join(" ")}>
+            {searchLoading && !searchResult ? (
+              <div className="flex min-h-[180px] items-center justify-center"><Spin size="small" /></div>
+            ) : searchError ? (
+              <div role="alert" className="py-12 text-center text-red-300">{searchError}</div>
+            ) : searchLines.length ? (
+              <VirtualLogRows viewport={searchViewportRef} lines={searchLines} highlight />
+            ) : <div className="py-12 text-center text-slate-400">没有匹配的日志</div>}
+          </div>
+          {searchResult && searchResult.total > 0 && <div className="mt-2 flex shrink-0 items-center gap-2">
+            <Button size="small" disabled={searchLoading || searchResult.page <= 1}
+              onClick={() => void loadLogSearch(searchResult.page - 1)}>上一页</Button>
+            <span>第 {searchResult.page} 页</span>
+            <Button size="small" disabled={searchLoading || !searchResult.hasMore}
+              onClick={() => void loadLogSearch(searchResult.page + 1)}>下一页</Button>
+          </div>}
+        </>
       ) : (
         <>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
@@ -644,7 +633,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
               {!errorText && (loading ? "正在读取日志" : logContent
                 ? "已读取运行日志"
                 : live ? "运行中，正在收集日志" : "历史实例暂无可用日志")}
-              {logContent ? ` · 当前显示 ${logLines.length - (logLines[logLines.length - 1] === "" ? 1 : 0)} 行` : ""}
+              {logContent ? ` · 当前显示 ${logLines.length} 行` : ""}
             </span>
             {live && followingTail ? <span>实时跟随中</span> : <span>历史浏览</span>}
           </div>
@@ -657,6 +646,8 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
           ) : null}
           <div
             ref={logViewportRef}
+            tabIndex={0}
+            aria-label="原始执行日志"
             className={[
               "overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm leading-5 text-slate-100",
               fillHeight ? "min-h-0 flex-1" : "max-h-[360px]",
@@ -665,7 +656,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
             {loading && !logContent ? (
               <div className="flex min-h-[180px] items-center justify-center"><Spin size="small" /></div>
             ) : logContent ? (
-              logLines.map((line, index) => <div key={index} className="whitespace-pre-wrap break-all">{line || " "}</div>)
+              <VirtualLogRows viewport={logViewportRef} lines={logLines} />
             ) : errorText ? (
               <div className="py-12 text-center text-red-300">{errorText}</div>
             ) : (
@@ -701,7 +692,7 @@ const TaskLogObservability: React.FC<TaskLogObservabilityProps> = ({ instanceIte
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-sm font-semibold text-slate-800">操作可视化回放</div>
-          <div className="mt-1 text-sm text-slate-400">按规则将完整日志切分为不超过 10 个步骤，每步保留全部原始日志</div>
+          <div className="mt-1 text-sm text-slate-400">按规则将日志末页切分为不超过 10 个步骤。完整归档见运行日志，早期异常见报错日志。</div>
         </div>
         <Button size="small" loading={replayLoading} onClick={() => void loadReplay()}>
           {replayResult ? "重新加载回放" : "加载回放"}

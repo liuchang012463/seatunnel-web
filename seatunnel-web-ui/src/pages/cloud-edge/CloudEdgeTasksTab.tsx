@@ -1,9 +1,14 @@
 import { cloudBase, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
 import { deleteData, getData, postData, type Id } from '@/services/protocol';
 import { history, useAccess, useModel } from '@umijs/max';
-import { Alert, Button, Drawer, Input, Select, Space, Tabs, Statistic } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { Alert, Button, Drawer, Input, Select, Space, Spin, Tabs, Statistic } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceStatus, GovernanceTable, useLoad, usePanelAction } from '../operations/governance/shared';
+
+import VirtualLogRows, { splitLogLines } from '@/components/VirtualLogRows';
+import { ErrorLogPanel } from '@/pages/common/components/JobErrorLog';
+import type { JobLogErrorPage, JobLogTailPage } from '@/services/jobLog';
+import HttpUtils from '@/utils/HttpUtils';
 
 const liveStatuses = ['RUNNING', 'STARTING', 'STOPPING', 'UNKNOWN'];
 export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onPoll, onChanged, onConfigure }: {
@@ -13,7 +18,7 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
   const access = useAccess(); const { initialState } = useModel('@@initialState');
   const [keyword, setKeyword] = useState(''); const [status, setStatus] = useState<string>();
   const [deleting, setDeleting] = useState<CloudTask>();
-  const [detail, setDetail] = useState<{ task: CloudTask; hocon: string; logs: string }>(); const [page, setPage] = useState(1); const [size, setSize] = useState(10);
+  const [detail, setDetail] = useState<{ task: CloudTask; hocon: string }>(); const [page, setPage] = useState(1); const [size, setSize] = useState(10);
   const action = usePanelAction(onChanged);
   const readDetail = usePanelAction(() => {});
   const shouldPoll = active && !detail && !deleting && !action.busy && !readDetail.busy
@@ -44,8 +49,8 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
           {canEdit(row) && <Button type="link" loading={action.busy} onClick={() => action.run(() => postData(`${cloudBase}/${row.id}/${liveStatuses.includes(row.status) ? 'stop' : 'start'}`))}>{liveStatuses.includes(row.status) ? '停止' : '启动'}</Button>}
           {canEdit(row) && <Button type="link" onClick={() => onConfigure(row)}>去配置边缘端</Button>}
           <Button type="link" loading={readDetail.busy} onClick={() => readDetail.run(async () => {
-            const [hocon, logs] = await Promise.all([getData<string>(`${cloudBase}/${row.id}/hocon`), getData<string>(`${cloudBase}/${row.id}/logs`)]);
-            setDetail({ task: row, hocon: hocon || '', logs: logs || '' });
+            const hocon = await getData<string>(`${cloudBase}/${row.id}/hocon`);
+            setDetail({ task: row, hocon: hocon || '' });
           })}>日志与 HOCON</Button>
           {canEdit(row) && <GovernanceMoreActions items={[
             { key: 'edit', label: '编辑', onClick: () => history.push('/sync/cloud-edge/' + row.id + '/detail') },
@@ -55,13 +60,59 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
       ]} />
     {deleting && <ConfirmDelete title={'删除云边任务：' + deleting.name} onClose={() => setDeleting(undefined)}
       onConfirm={async () => { await deleteData(`${cloudBase}/${deleting.id}`); onChanged(); }} />}
-    {detail && <Drawer open width={900} title={'日志与 HOCON：' + detail.task.name} onClose={() => setDetail(undefined)}><Tabs items={[
+    {detail && <Drawer open width={900} title={'日志与 HOCON：' + detail.task.name} onClose={() => setDetail(undefined)}><Tabs defaultActiveKey={detail.task.status === 'FAILED' ? 'errors' : 'metrics'} items={[
       { key: 'metrics', label: '运行监控', children: <TaskMetrics id={detail.task.id} /> },
-      { key: 'logs', label: '运行日志', children: <pre className="governance-code">{detail.logs || '暂无运行日志'}</pre> },
+      { key: 'logs', label: '运行日志', children: <CloudLogPanel id={detail.task.id} /> },
+      { key: 'errors', label: '报错日志', children: <CloudErrorLog id={detail.task.id} /> },
       { key: 'hocon', label: 'HOCON', children: <pre className="governance-code">{detail.hocon}</pre> },
     ]} /></Drawer>}
   </>;
 }
+type CloudLogPage = Pick<JobLogTailPage, 'content' | 'startCursor' | 'endCursor' | 'hasOlder' | 'hasNewer'>;
+
+async function fetchCloudLog<T>(path: string): Promise<T> {
+  const response = await HttpUtils.get<T>(path, { skipErrorHandler: true });
+  if (response?.code !== 0 || response.data == null) {
+    throw new Error(response?.msg || '读取云边日志失败');
+  }
+  return response.data;
+}
+
+function CloudLogPanel({ id }: { id: Id }) {
+  const [cursor, setCursor] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const viewport = useRef<HTMLDivElement>(null);
+  const { data, error, loading } = useLoad(useCallback(() =>
+    fetchCloudLog<CloudLogPage>(`${cloudBase}/${id}/logs/tail${cursor}`), [id, cursor, refresh]));
+  const lines = useMemo(() => splitLogLines(data?.content ?? ''), [data?.content]);
+  const loadPage = (query: string) => {
+    if (viewport.current) viewport.current.scrollTop = 0;
+    setCursor(query);
+    setRefresh((value) => value + 1);
+  };
+  return <Space direction="vertical" style={{ width: '100%' }}>
+    <Space wrap>
+      <Button disabled={loading || !data?.hasOlder}
+        onClick={() => loadPage(`?beforeCursor=${data?.startCursor}`)}>加载更早日志</Button>
+      <Button disabled={loading || !data?.hasNewer}
+        onClick={() => loadPage(`?afterCursor=${data?.endCursor}`)}>加载更新日志</Button>
+      <Button disabled={loading} onClick={() => loadPage('')}>跳到最新</Button>
+    </Space>
+    {error && <Alert type="error" showIcon message={error} />}
+    <div ref={viewport} tabIndex={0} aria-label="云边运行日志"
+      className="max-h-[360px] overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-sm text-slate-100">
+      {loading ? <Spin /> : lines.length
+        ? <VirtualLogRows viewport={viewport} lines={lines} />
+        : '暂无运行日志'}
+    </div>
+  </Space>;
+}
+
+function CloudErrorLog({ id }: { id: Id }) {
+  const load = useCallback((page: number) => fetchCloudLog<JobLogErrorPage>(`${cloudBase}/${id}/logs/errors?page=${page}`), [id]);
+  return <ErrorLogPanel load={load} />;
+}
+
 function TaskMetrics({ id }: { id: Id }) {
   const metrics = useLoad(useCallback(() => getData<{ jobStatus?: string; collectTimeMs?: number; pipelineMetrics?: Record<string, { readQps?: number; writeQps?: number; readRowCount?: number; writeRowCount?: number; intermediateQueueSize?: number; lagCount?: number }> }>(`${cloudBase}/${id}/metrics`), [id]));
   useEffect(() => {

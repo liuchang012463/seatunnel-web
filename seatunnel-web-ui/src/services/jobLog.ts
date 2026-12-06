@@ -49,6 +49,15 @@ export interface JobLogSearchResult {
   entries: JobLogEntry[];
 }
 
+export interface JobLogErrorPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  pending?: boolean;
+  events: { lineNumber: number; summary: string; lines: string[] }[];
+}
+
 export interface JobLogStructuredRecord {
   sequence: number;
   lineNumber: number;
@@ -183,8 +192,11 @@ export const jobLogApi = {
     return HttpUtils.get<any>(`/api/v1/job-log/${jobMode}/${instanceId}/tail${suffix}`);
   },
 
-  download: (instanceId: string | number, jobMode: JobLogMode) =>
-    HttpUtils.download(`/api/v1/job-log/${jobMode}/${instanceId}/download`),
+  downloadUrl: (instanceId: string | number, jobMode: JobLogMode) =>
+    `/api/v1/job-log/${jobMode}/${instanceId}/download`,
+
+  errors: (instanceId: string | number, jobMode: JobLogMode, page: number) =>
+    HttpUtils.get<any>(`/api/v1/job-log/${jobMode}/${instanceId}/errors?page=${page}`),
 
   analysis: (instanceId: string | number, jobMode: JobLogMode) =>
     HttpUtils.get<any>(`/api/v1/job-log/${jobMode}/${instanceId}/analysis`),

@@ -2,6 +2,7 @@ package org.apache.seatunnel.web.api.service.impl.client;
 
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.seatunnel.web.api.log.JobLogService;
 import org.apache.seatunnel.web.common.enums.JobMode;
 import org.apache.seatunnel.web.core.exceptions.ServiceException;
 import org.apache.seatunnel.web.core.utils.MetricValueParser;
@@ -42,6 +43,9 @@ public class SeaTunnelClientRuntimeAppService {
 
     @Resource
     private SeaTunnelRestClient seaTunnelRestClient;
+
+    @Resource
+    private JobLogService jobLogService;
 
     /**
      * Queries runtime metrics of a SeaTunnel client.
@@ -91,7 +95,7 @@ public class SeaTunnelClientRuntimeAppService {
      *
      * @param instanceId job instance id
      * @param jobMode optional job mode, such as BATCH or STREAMING
-     * @return engine log content in JSON format
+     * @return bounded log page for compatibility with the old string endpoint
      */
     public String logsByInstanceId(Long instanceId, String jobMode) {
         if (instanceId == null) {
@@ -260,7 +264,9 @@ public class SeaTunnelClientRuntimeAppService {
             );
         }
 
-        return seaTunnelRestClient.clusterLogFile(clientId, "job-" + engineJobId + ".log");
+        // Interactive clients can use /job-log/{mode}/{id}/tail and /search?source=ENGINE
+        // for cursor paging and filtering instead of materializing an entire Engine log here.
+        return jobLogService.tail(instanceId, JobMode.valueOf(jobMode), null, null).content();
     }
 
     /**

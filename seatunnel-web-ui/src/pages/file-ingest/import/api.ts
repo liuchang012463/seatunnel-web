@@ -1,3 +1,4 @@
+import type { JobLogErrorPage } from '@/services/jobLog';
 import HttpUtils, { type RequestOptions } from '@/utils/HttpUtils';
 import type { FileResource } from '../types';
 
@@ -89,7 +90,6 @@ export interface OfflineImportTaskRun {
   executedStatements?: number;
   failedStatements?: number;
   errorMessage?: string;
-  executionLog?: string;
   startTime?: string;
   endTime?: string;
 }
@@ -201,6 +201,13 @@ export const offlineImportTaskApi = {
 
   offline: (id: string | number) =>
     HttpUtils.put(`${OFFLINE_IMPORT_API_PREFIX}/${encodeURIComponent(String(id))}/offline`),
+
+  runLog: (id: string, runId: string) =>
+    HttpUtils.get<string>(`${OFFLINE_IMPORT_API_PREFIX}/${id}/history/${runId}/log`, { skipErrorHandler: true }),
+
+  runErrors: (id: string, runId: string, page: number) =>
+    HttpUtils.get<JobLogErrorPage>(`${OFFLINE_IMPORT_API_PREFIX}/${id}/history/${runId}/errors?page=${page}`,
+      { skipErrorHandler: true }),
 
   history: (id: string | number, options?: RequestOptions) =>
     HttpUtils.get<OfflineImportTaskRun[]>(

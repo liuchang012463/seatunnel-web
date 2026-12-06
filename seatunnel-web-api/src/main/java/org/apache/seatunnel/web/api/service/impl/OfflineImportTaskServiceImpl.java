@@ -506,7 +506,10 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
     public OfflineImportTaskVO get(Long id) {
         OfflineImportTask task = requireTask(id);
         DataSource dataSource = dataSourceDao.queryById(task.getTargetDatasourceId());
-        return toVO(task, dataSource == null ? null : dataSource.getName());
+        OfflineImportTaskVO result = toVO(task, dataSource == null ? null : dataSource.getName());
+        // The history panel retrieves the selected run log separately.
+        result.setExecutionLog(null);
+        return result;
     }
 
     @Override
@@ -689,12 +692,26 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             legacyRun.setExecutedStatements(task.getExecutedStatements());
             legacyRun.setFailedStatements(task.getFailedStatements());
             legacyRun.setErrorMessage(task.getErrorMessage());
-            legacyRun.setExecutionLog(task.getExecutionLog());
             legacyRun.setStartTime(task.getStartTime());
             legacyRun.setEndTime(task.getEndTime());
             return List.of(legacyRun);
         }
         return runs.stream().map(this::toRunVO).toList();
+    }
+
+    @Override
+    public String runLog(Long taskId, Long runId) {
+        OfflineImportTask task = requireTask(taskId);
+        Integer ownerId = currentUserProvider.getCurrentUserId();
+        OfflineImportTaskRun run = offlineImportTaskRunDao.queryRun(taskId, runId, ownerId);
+        if (run != null) {
+            return StringUtils.defaultIfBlank(run.getExecutionLog(), StringUtils.defaultString(run.getErrorMessage()));
+        }
+        if (taskId.equals(runId) && task.getStartTime() != null
+                && offlineImportTaskRunDao.queryByTaskId(taskId, ownerId).isEmpty()) {
+            return StringUtils.defaultIfBlank(task.getExecutionLog(), StringUtils.defaultString(task.getErrorMessage()));
+        }
+        throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "运行记录不存在");
     }
 
     @Override
@@ -1494,7 +1511,6 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
         vo.setExecutedStatements(entity.getExecutedStatements());
         vo.setFailedStatements(entity.getFailedStatements());
         vo.setErrorMessage(entity.getErrorMessage());
-        vo.setExecutionLog(entity.getExecutionLog());
         vo.setStartTime(entity.getStartTime());
         vo.setEndTime(entity.getEndTime());
         return vo;

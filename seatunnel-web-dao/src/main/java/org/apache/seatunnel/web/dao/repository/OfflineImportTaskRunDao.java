@@ -9,6 +9,8 @@ public interface OfflineImportTaskRunDao extends IDao<OfflineImportTaskRun> {
 
     List<OfflineImportTaskRun> queryByTaskId(Long taskId, Integer ownerId);
 
+    OfflineImportTaskRun queryRun(Long taskId, Long runId, Integer ownerId);
+
     boolean finishActiveRun(
             Long runId,
             Long taskId,
