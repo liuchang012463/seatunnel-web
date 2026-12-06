@@ -32,7 +32,7 @@ test('groups run history without hiding audit capabilities', async ({ page }) =>
       await page.getByRole('button', { name: 'Review Alpha', exact: true }).press('Enter');
     } else {
       await page.getByRole('button', { name: '更多任务操作 Review Alpha' }).click();
-      await page.getByRole('menuitem', { name: '运行历史' }).click();
+      await page.getByRole('menuitem', { name: '查看详情' }).click();
     }
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('paragraph').filter({ hasText: '一次成功运行' })).toBeVisible();
@@ -391,6 +391,8 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
   await page.route('**/api/v1/job/streaming-definition/90310', (route) => route.fulfill({
     json: { code: 0, data: { id: 90310, jobName, releaseState: 'ONLINE', mode: 'GUIDE_SINGLE' } },
   }));
+  await page.route('**/api/v1/job/streaming-definition/90310/configuration', (route) =>
+    route.fulfill({ json: { code: 0, data: { tables: [] } } }));
   await page.route(`**/api/v1/job/streaming-instance/${instanceId}/metrics-dashboard?*`, (route) => route.fulfill({
     json: { code: 0, data: {
       instance: { jobName, instanceId, engineJobId, jobStatus: 'RUNNING', definitionMode: 'GUIDE_SINGLE' },
@@ -425,10 +427,13 @@ test('uses Chinese terminology in realtime metrics and checkpoint history', asyn
     });
     expect(allActionsFit).toBe(true);
     await more.click();
-    await page.getByRole('menuitem', { name: '查看配置' }).click();
-    await expect(page.getByText('实时任务定义', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0);
-    await page.getByRole('button', { name: '返回任务列表' }).click();
+    await expect(page.getByRole('menuitem', { name: /查看配置$/ })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: '查看详情' }).click();
+    const taskDetail = page.getByRole('dialog', { name: '任务详情 · ' + jobName });
+    await expect(taskDetail.getByRole('region', { name: '配置与信息' })).toBeVisible();
+    await expect(taskDetail.getByRole('button', { name: '保存配置' })).toHaveCount(0);
+    await taskDetail.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+    await expect(taskDetail).toBeHidden();
     await page.getByRole('button', { name: `更多实时任务操作 ${jobName}` }).click();
     await page.getByRole('menuitem', { name: '实时监控' }).click();
     const dialog = page.getByRole('dialog');
@@ -657,9 +662,10 @@ test('shows DMP failure details and keeps an already released edit form locked u
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('704');
     const more = row.getByRole('button', { name: /更多任务操作/ });
     await more.click();
-    await page.getByRole('menuitem', { name: '运行历史' }).click();
+    await page.getByRole('menuitem', { name: '查看详情' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('运行历史 · 达梦运行验收', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('任务详情 · 达梦运行验收', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('region', { name: '配置与信息' }).getByText('fixture.dmp')).toBeVisible();
     await expect(dialog.getByText('运行历史', { exact: true })).toHaveCount(0);
     await dialog.getByRole('button', { name: /^(Close|关闭)$/ }).click();
     await more.click();

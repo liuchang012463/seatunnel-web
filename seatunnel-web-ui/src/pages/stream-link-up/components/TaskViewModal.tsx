@@ -1,5 +1,6 @@
 import { Modal, Splitter } from "antd";
 import React, { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { taskDetailsTitle } from "@/pages/common/utils/taskDetails";
 
 import "./sumary.less";
 import TaskDetailPanel from "./TaskDetailPanel";
@@ -41,7 +42,7 @@ const TaskViewModal = forwardRef(({}: CreateModalProps, ref) => {
 
   return (
     <Modal
-      title={<></>}
+      title={taskDetailsTitle(jobItem?.jobName)}
       open={visible}
       onCancel={onClose}
       styles={{
@@ -90,7 +91,7 @@ const TaskViewModal = forwardRef(({}: CreateModalProps, ref) => {
             </Splitter.Panel>
 
             <Splitter.Panel>
-              <TaskDetailPanel instanceItem={instanceItem} />
+              <TaskDetailPanel instanceItem={instanceItem} jobItem={jobItem} />
             </Splitter.Panel>
           </Splitter>
         </div>

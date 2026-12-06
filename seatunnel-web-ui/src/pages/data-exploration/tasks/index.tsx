@@ -1,3 +1,4 @@
+import { TASK_DETAILS_ACTION } from '@/pages/common/utils/taskDetails';
 import {
   ApartmentOutlined,
   ClockCircleOutlined,
@@ -880,7 +881,7 @@ const DataExplorationTasksPage: React.FC = () => {
                     disabled: Boolean(unavailableReason) || profileRunning,
                     onClick: () => void openExplore(record),
                   }] : []),
-                  { key: 'runs', icon: <ClockCircleOutlined />, label: '运行记录', onClick: () => void showRuns(record) },
+                  { key: 'runs', icon: <ClockCircleOutlined />, label: TASK_DETAILS_ACTION, onClick: () => void showRuns(record) },
                   ...(record.id && TABLE_EXPORT_TYPES.has(record.dbType || '') ? (
                     (['MARKDOWN', 'XLSX'] as const).map((format) => ({
                       key: format,

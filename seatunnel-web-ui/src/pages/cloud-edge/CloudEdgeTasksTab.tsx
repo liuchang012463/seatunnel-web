@@ -1,7 +1,8 @@
 import { cloudBase, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
+import { TASK_DETAILS_ACTION, taskDetailsTitle } from '@/pages/common/utils/taskDetails';
 import { deleteData, getData, postData, type Id } from '@/services/protocol';
 import { history, useAccess, useModel } from '@umijs/max';
-import { Alert, Button, Drawer, Input, Select, Space, Spin, Tabs, Statistic } from 'antd';
+import { Alert, Button, Descriptions, Drawer, Input, Select, Space, Spin, Tabs, Statistic } from 'antd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDelete, GovernanceCellText, GovernanceMoreActions, GovernanceStatus, GovernanceTable, useLoad, usePanelAction } from '../operations/governance/shared';
 
@@ -11,6 +12,17 @@ import type { JobLogErrorPage, JobLogTailPage } from '@/services/jobLog';
 import HttpUtils from '@/utils/HttpUtils';
 
 const liveStatuses = ['RUNNING', 'STARTING', 'STOPPING', 'UNKNOWN'];
+function targetLabel(task: CloudTask) {
+  let location: string | undefined;
+  try {
+    const sink = JSON.parse(task.sinkConfigJson || '{}');
+    location = sink?.targetTableName || sink?.topic || sink?.index;
+  } catch {
+    // A legacy row with incomplete connector settings still has a readable task overview.
+  }
+  return [task.sinkDatasourceName || task.sinkType, location].filter(Boolean).join(' · ') || '—';
+}
+
 export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onPoll, onChanged, onConfigure }: {
   active: boolean; tasks: CloudTask[]; configs: EdgeConfig[]; loading: boolean; onPoll: () => void; onChanged: () => void;
   onConfigure: (row: CloudTask) => void;
@@ -18,10 +30,9 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
   const access = useAccess(); const { initialState } = useModel('@@initialState');
   const [keyword, setKeyword] = useState(''); const [status, setStatus] = useState<string>();
   const [deleting, setDeleting] = useState<CloudTask>();
-  const [detail, setDetail] = useState<{ task: CloudTask; hocon: string }>(); const [page, setPage] = useState(1); const [size, setSize] = useState(10);
+  const [detail, setDetail] = useState<CloudTask>(); const [page, setPage] = useState(1); const [size, setSize] = useState(10);
   const action = usePanelAction(onChanged);
-  const readDetail = usePanelAction(() => {});
-  const shouldPoll = active && !detail && !deleting && !action.busy && !readDetail.busy
+  const shouldPoll = active && !detail && !deleting && !action.busy
     && tasks.some((task) => liveStatuses.includes(task.status));
   useEffect(() => {
     if (!shouldPoll) return;
@@ -33,7 +44,7 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
   const canEdit = (row: CloudTask) => access.canAdmin || String(row.createUserId) === String(initialState?.currentUser?.userid);
   return <>
     <GovernanceTable<CloudTask> minTableWidth={1060} rows={filtered.slice((page - 1) * size, page * size)} total={filtered.length} page={page} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} loading={loading}
-      error={action.error || readDetail.error} onRetry={onChanged} toolbar={<Space wrap>
+      error={action.error} onRetry={onChanged} toolbar={<Space wrap>
         <Input.Search aria-label="搜索云边任务" placeholder="任务名称" value={keyword} onChange={(e) => { setKeyword(e.target.value); setPage(1); }} />
         <Select allowClear aria-label="运行状态筛选" placeholder="全部状态" style={{ width: 160 }} value={status} options={['CREATED', 'STARTING', 'RUNNING', 'STOPPING', 'CANCELED', 'FINISHED', 'FAILED'].map((value) => ({ value, label: { CREATED: '待启动', STARTING: '启动中', RUNNING: '运行中', STOPPING: '停止中', CANCELED: '已停止', FINISHED: '已结束', FAILED: '失败' }[value] }))} onChange={(value) => { setStatus(value); setPage(1); }} />
         <Button type="primary" onClick={() => history.push('/sync/cloud-edge/create')}>新建云边协同任务</Button><Button onClick={onChanged}>刷新</Button>
@@ -42,16 +53,13 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
         { title: '同步模式', dataIndex: 'syncMode', width: 104, render: (value) => value === 'FULL' ? '全量镜像同步' : '增量差异同步' },
         { title: '监听地址', dataIndex: 'endpoint', width: '29%', render: (value) => <GovernanceCellText>{value}</GovernanceCellText> },
         { title: '安全配置', width: 156, render: (_, row) => row.encryptionKeyId ? 'Token + AES-256-GCM' : 'Token' },
-        { title: '目标去向', width: '42%', render: (_, row) => { const sink = JSON.parse(row.sinkConfigJson); return <GovernanceCellText>{`${row.sinkDatasourceName || row.sinkType} · ${sink.targetTableName || sink.topic || sink.index || '—'}`}</GovernanceCellText>; } },
+        { title: '目标去向', width: '42%', render: (_, row) => <GovernanceCellText>{targetLabel(row)}</GovernanceCellText> },
         { title: '运行状态', dataIndex: 'status', width: 90, render: (value) => <GovernanceStatus status={value} /> },
         { title: '边缘配置数', width: 90, align: 'center', render: (_, row) => configs.filter((c) => String(c.cloudEdgeTaskId) === String(row.id) || String(c.id) === String(row.edgeAgentConfigId)).length },
         { title: '操作', width: 320, fixed: 'right', render: (_, row) => <Space size={0}>
           {canEdit(row) && <Button type="link" loading={action.busy} onClick={() => action.run(() => postData(`${cloudBase}/${row.id}/${liveStatuses.includes(row.status) ? 'stop' : 'start'}`))}>{liveStatuses.includes(row.status) ? '停止' : '启动'}</Button>}
           {canEdit(row) && <Button type="link" onClick={() => onConfigure(row)}>去配置边缘端</Button>}
-          <Button type="link" loading={readDetail.busy} onClick={() => readDetail.run(async () => {
-            const hocon = await getData<string>(`${cloudBase}/${row.id}/hocon`);
-            setDetail({ task: row, hocon: hocon || '' });
-          })}>日志与 HOCON</Button>
+          <Button type="link" onClick={() => setDetail(row)}>{TASK_DETAILS_ACTION}</Button>
           {canEdit(row) && <GovernanceMoreActions items={[
             { key: 'edit', label: '编辑', onClick: () => history.push('/sync/cloud-edge/' + row.id + '/detail') },
             { key: 'delete', label: '删除', danger: true, onClick: () => setDeleting(row) },
@@ -60,14 +68,33 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
       ]} />
     {deleting && <ConfirmDelete title={'删除云边任务：' + deleting.name} onClose={() => setDeleting(undefined)}
       onConfirm={async () => { await deleteData(`${cloudBase}/${deleting.id}`); onChanged(); }} />}
-    {detail && <Drawer open width={900} title={'日志与 HOCON：' + detail.task.name} onClose={() => setDetail(undefined)}><Tabs defaultActiveKey={detail.task.status === 'FAILED' ? 'errors' : 'metrics'} items={[
-      { key: 'metrics', label: '运行监控', children: <TaskMetrics id={detail.task.id} /> },
-      { key: 'logs', label: '运行日志', children: <CloudLogPanel id={detail.task.id} /> },
-      { key: 'errors', label: '报错日志', children: <CloudErrorLog id={detail.task.id} /> },
-      { key: 'hocon', label: 'HOCON', children: <pre className="governance-code">{detail.hocon}</pre> },
-    ]} /></Drawer>}
+    {detail && <Drawer open width={900} title={taskDetailsTitle(detail.name)} onClose={() => setDetail(undefined)}>
+      <Tabs key={String(detail.id)} defaultActiveKey={detail.status === 'FAILED' ? 'errors' : 'config'} items={[
+        { key: 'config', label: '配置与信息', children: <Descriptions size="small" column={2} items={[
+          { key: 'name', label: '任务名称', children: detail.name },
+          { key: 'source', label: '来源', children: '边缘 Agent' },
+          { key: 'sink', label: '目标去向', children: targetLabel(detail) },
+          { key: 'endpoint', label: '监听地址', children: detail.endpoint || '—' },
+          { key: 'mode', label: '同步模式', children: detail.syncMode === 'FULL' ? '全量镜像同步' : '增量差异同步' },
+          { key: 'security', label: '安全配置', children: detail.encryptionKeyId ? 'Token + AES-256-GCM' : 'Token' },
+        ]} /> },
+        { key: 'metrics', label: '运行监控', children: <TaskMetrics id={detail.id} /> },
+        { key: 'logs', label: '运行日志', children: <CloudLogPanel id={detail.id} /> },
+        { key: 'errors', label: '报错日志', children: <CloudErrorLog id={detail.id} /> },
+        { key: 'hocon', label: 'HOCON', children: <CloudHocon id={detail.id} /> },
+      ]} />
+    </Drawer>}
   </>;
 }
+
+function CloudHocon({ id }: { id: Id }) {
+  const result = useLoad(useCallback(() => getData<string>(`${cloudBase}/${id}/hocon`), [id]));
+  if (result.loading) return <Spin />;
+  if (result.error) return <Alert type="error" showIcon message="无法读取 HOCON"
+    action={<Button size="small" onClick={result.reload}>重试</Button>} />;
+  return <pre className="governance-code">{result.data || '暂无 HOCON'}</pre>;
+}
+
 type CloudLogPage = Pick<JobLogTailPage, 'content' | 'startCursor' | 'endCursor' | 'hasOlder' | 'hasNewer'>;
 
 async function fetchCloudLog<T>(path: string): Promise<T> {

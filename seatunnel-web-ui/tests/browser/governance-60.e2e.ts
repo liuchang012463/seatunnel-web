@@ -170,7 +170,7 @@ test('polls task status silently and stops while a dialog, hidden document or th
     return route.fulfill({ json: { code: 0, data: configs } });
   });
   await fixture(page, tasksPath + '/71/hocon', 'source { EdgeSocket {} }');
-  await fixture(page, tasksPath + '/71/logs', '接收正常');
+  await fixture(page, tasksPath + '/71/logs/tail', { content: '接收正常', hasOlder: false, hasNewer: false });
   await fixture(page, tasksPath + '/71/metrics', {});
   await page.clock.install();
   await page.goto('/sync/cloud-edge?tab=tasks');
@@ -184,8 +184,13 @@ test('polls task status silently and stops while a dialog, hidden document or th
   await expect(page.getByText('运行中', { exact: true })).toBeVisible();
   expect(configReads).toBe(1);
 
-  await page.getByRole('button', { name: '日志与 HOCON' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: '查看详情' }).click();
+  const detail = page.getByRole('dialog', { name: '任务详情 · 验收云边任务' });
+  await expect(detail.getByRole('tab', { name: '配置与信息' })).toBeVisible();
+  await detail.getByRole('tab', { name: '运行日志' }).click();
+  await expect(detail.getByLabel('云边运行日志').locator('[data-log-line]')).toHaveText('接收正常');
+  await detail.getByRole('tab', { name: 'HOCON', exact: true }).click();
+  await expect(detail.getByText('source { EdgeSocket {} }')).toBeVisible();
   await page.clock.fastForward(31_000);
   expect(reads).toBe(2);
   await page.keyboard.press('Escape');

@@ -1,5 +1,5 @@
-import { useIntl } from "@umijs/max";
 import React from "react";
+import TaskConfigurationOverview from "@/pages/common/components/TaskConfigurationOverview";
 import TaskHistoryDetail from "@/pages/common/components/TaskHistoryDetail";
 
 import BasicInfoSection from "@/pages/batch-link-up/BasicInfoSection";
@@ -10,21 +10,12 @@ import TableTab from "./tabs/TableTab";
 
 interface TaskDetailPanelProps {
   instanceItem: any;
+    jobItem?: any;
 }
 
-const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({ instanceItem }) => {
-  const intl = useIntl();
-
+const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({ instanceItem, jobItem }) => {
   if (!instanceItem?.jobStatus) {
-    return (
-      <div className="flex h-full items-center justify-center text-base text-slate-400">
-        {intl.formatMessage({
-          id: "pages.job.detail.empty",
-          defaultMessage:
-            "Please select a run record on the left to view details",
-        })}
-      </div>
-    );
+    return jobItem?.id ? <TaskConfigurationOverview key={jobItem.id} item={jobItem} kind="STREAMING" /> : null;
   }
 
   const showTableTab = ["GUIDE_SINGLE", "GUIDE_MULTI"].includes(

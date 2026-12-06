@@ -42,6 +42,7 @@ import org.apache.seatunnel.web.spi.bean.dto.streaming.StreamingGuideSingleJobSa
 import org.apache.seatunnel.web.spi.bean.dto.streaming.StreamingScriptJobSaveCommand;
 import org.apache.seatunnel.web.spi.bean.entity.PaginationResult;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionEditDetailVO;
+import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionOverviewVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionBatchCreateResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionSaveResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionStateVO;
@@ -338,6 +339,26 @@ public class StreamingJobDefinitionServiceImpl extends BaseServiceImpl implement
             throw e;
         } catch (Exception e) {
             log.error("Query streaming job definition edit detail failed, id={}", id, e);
+            throw new ServiceException(Status.QUERY_BATCH_JOB_DEFINITION_ERROR);
+        }
+    }
+
+    @Override
+    public JobDefinitionOverviewVO configurationOverview(Long id, boolean includeHocon) {
+        var definition = definitionQueryService.getDefinitionOrThrow(id);
+        var content = streamingJobDefinitionContentDao.queryLatestByJobDefinitionId(id);
+        if (content == null) {
+            return new JobDefinitionOverviewVO(List.of(), null, null);
+        }
+        try {
+            var command = definitionQueryService.buildEditCommand(definition, content);
+            String hocon = includeHocon
+                    ? getAndValidateHandler(command).buildPreviewConfig(command, HoconSensitiveMaskUtil::maskSensitiveInfo)
+                    : null;
+            return JobDefinitionOverview.from(command, hocon);
+        } catch (Exception e) {
+            log.warn("Could not render read-only streaming configuration, id={}, script={}, exception={}",
+                    id, includeHocon, e.getClass().getSimpleName());
             throw new ServiceException(Status.QUERY_BATCH_JOB_DEFINITION_ERROR);
         }
     }

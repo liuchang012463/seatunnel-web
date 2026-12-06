@@ -1,5 +1,5 @@
-import { useIntl } from "@umijs/max";
 import React from "react";
+import TaskConfigurationOverview from "@/pages/common/components/TaskConfigurationOverview";
 import TaskHistoryDetail from "@/pages/common/components/TaskHistoryDetail";
 
 import BasicInfoSection from "./BasicInfoSection";
@@ -11,20 +11,12 @@ import TaskHeader from "./TaskHeader";
 
 interface TaskDetailPanelProps {
   instanceItem: any;
+    jobItem?: any;
 }
 
-const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({ instanceItem }) => {
-  const intl = useIntl();
-
+const TaskDetailPanel: React.FC<TaskDetailPanelProps> = ({ instanceItem, jobItem }) => {
   if (!instanceItem?.jobStatus) {
-    return (
-      <div className="flex h-full items-center justify-center text-base text-slate-400">
-        {intl.formatMessage({
-          id: "pages.job.detail.empty",
-          defaultMessage: "请选择左侧的运行记录查看详情",
-        })}
-      </div>
-    );
+    return jobItem?.id ? <TaskConfigurationOverview key={jobItem.id} item={jobItem} kind="BATCH" /> : null;
   }
 
   const showTableTab = ["GUIDE_SINGLE", "GUIDE_SINGLE_INCREMENTAL", "GUIDE_MULTI"].includes(

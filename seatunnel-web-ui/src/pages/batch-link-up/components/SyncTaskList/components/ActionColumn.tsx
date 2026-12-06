@@ -9,8 +9,8 @@ import {
   PauseCircleOutlined,
   PlayCircleOutlined,
 } from "@ant-design/icons";
-import { history, useIntl } from "@umijs/max";
-import { taskDefinitionPath } from "@/pages/common/workflow/TaskDefinitionView";
+import { useIntl } from "@umijs/max";
+import { TASK_DETAILS_ACTION } from "@/pages/common/utils/taskDetails";
 import { App, Dropdown, Popconfirm, Space } from "antd";
 import { useRef, useState } from "react";
 import {
@@ -255,12 +255,6 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
   const handleMenuClick = (info: any) => {
     info.domEvent.stopPropagation();
 
-    if (info.key === "definition" && record?.id) {
-      const list = taskKind === "文件同步" ? "file-transfer" : taskKind === "文件导入" ? "file-ingest" : "batch-link-up";
-      history.push(taskDefinitionPath("BATCH", record.id, list));
-      return;
-    }
-
     if (info?.key === "view") {
       ref.current?.onOpen(true, record, cbk);
       return;
@@ -295,9 +289,8 @@ const ActionColumn: React.FC<ActionColumnProps> = ({
     {
       key: "view",
       icon: <EyeOutlined />,
-      label: <span style={{ fontWeight: 500 }}>运行历史</span>,
+      label: <span style={{ fontWeight: 500 }}>{TASK_DETAILS_ACTION}</span>,
     },
-    ...(isOnline && record?.id ? [{ key: "definition", icon: <EyeOutlined />, label: "查看配置" }] : []),
     {
       key: "edit",
       icon: <EditOutlined />,

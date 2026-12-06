@@ -12,6 +12,7 @@ import org.apache.seatunnel.web.spi.bean.entity.PaginationResult;
 import org.apache.seatunnel.web.spi.bean.vo.BatchJobDefinitionVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionBatchCreateResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionEditDetailVO;
+import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionOverviewVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionSaveResultVO;
 
 import java.util.List;
@@ -45,6 +46,8 @@ public interface BatchJobDefinitionService {
     Boolean delete(Long jobDefinitionId);
 
     JobDefinitionEditDetailVO selectEditDetail(Long id);
+
+    JobDefinitionOverviewVO configurationOverview(Long id, boolean includeHocon);
 
     /** Read the saved single-table configuration regardless of release state. */
     JobDefinitionEditDetailVO selectSingleConfigDetail(Long id);

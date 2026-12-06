@@ -1,4 +1,5 @@
 import { ClockCircleOutlined, CopyOutlined, ReloadOutlined } from '@ant-design/icons';
+import { taskDetailsTitle } from '@/pages/common/utils/taskDetails';
 import { Alert, Button, Empty, Modal, Space, Spin, Tabs, Tag, message } from 'antd';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -154,7 +155,7 @@ const RunRecordLogModal: React.FC<RunRecordLogModalProps> = ({
       className="exploration-action-modal exploration-run-record-modal"
       title={(
         <span className="exploration-modal-title">
-          {dataSourceName || '数据源'} · 运行记录
+          {taskDetailsTitle(dataSourceName || '数据源')}
         </span>
       )}
       open={open}
@@ -198,7 +199,7 @@ const RunRecordLogModal: React.FC<RunRecordLogModalProps> = ({
                 <div className="exploration-run-record">
                   <aside className="exploration-run-record__runs">
                     <div className="exploration-run-record__runs-head">
-                      <span>运行历史 <span className="exploration-run-record__run-count">{agent.runs?.length || 0}</span></span>
+                      <span>运行记录 <span className="exploration-run-record__run-count">{agent.runs?.length || 0}</span></span>
                       <Button
                         type="text"
                         size="small"

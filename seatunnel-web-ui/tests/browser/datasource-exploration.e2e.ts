@@ -85,6 +85,12 @@ test('探查任务默认筛选关系型数据库，只展示已确认的执行�
     metadataSyncStatus: 'READY', scanStatus: 'FAILED', profilerSupported: true, profileStatus: 'RUNNING',
     sampleDataSupported: true, sampleAgentSupported: true, sampleStatus: 'UNKNOWN',
   }]);
+  await page.route('**/api/v1/data-source/11/metadata-agents?*', (route) =>
+    route.fulfill({ json: { code: 0, data: [{
+      agentType: 'PROFILER', label: '指标统计', runs: [{ runId: 'fixture-exploration-run', status: 'SUCCESS' }],
+    }] } }));
+  await page.route('**/api/v1/data-source/11/metadata-agents/PROFILER/logs?*', (route) =>
+    route.fulfill({ json: { code: 0, data: { logs: 'fixture log' } } }));
   for (const size of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(size);
     await page.goto('/data-exploration/tasks?from=legacy');
@@ -117,10 +123,15 @@ test('探查任务默认筛选关系型数据库，只展示已确认的执行�
     const more = page.getByRole('button', { name: '更多探查操作 关系型样例' });
     await expect(more).toBeInViewport({ ratio: 1 });
     await more.click();
-    for (const name of ['重新扫描', '样例采集', '指标统计', '运行记录']) {
+    for (const name of ['重新扫描', '样例采集', '指标统计', '查看详情']) {
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     }
-    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem', { name: /查看详情$/ }).click();
+    const details = page.getByRole('dialog', { name: '任务详情 · 关系型样例' });
+    await expect(details.getByText('fixture-exploration-run', { exact: true })).toBeVisible();
+    await expect(details.getByText(/运行记录/).first()).toBeVisible();
+    await details.getByRole('button', { name: /^(Close|关闭)$/ }).click();
+    await expect(details).toBeHidden();
 
     await page.goto('/data-exploration/results');
     const stats = page.locator('.results-inspector__stats');

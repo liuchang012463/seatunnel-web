@@ -49,7 +49,7 @@ test('history fills the split panel and searches, pages and downloads the archiv
 
   await page.goto('/sync/batch-link-up');
   await page.getByRole('button', { name: `更多任务操作 ${title}` }).click();
-  await page.getByRole('menuitem', { name: '运行历史' }).click();
+  await page.getByRole('menuitem', { name: '查看详情' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('tab', { name: '报错日志' })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByText('正在收集归档', { exact: false })).toBeVisible();
@@ -114,10 +114,13 @@ test('offline history requests the selected run log on demand and filters errors
   })));
   await page.goto('/sync/file-ingest?tab=offline-import');
   await page.getByRole('button', { name: '更多任务操作 离线日志验收' }).click();
-  await page.getByRole('menuitem', { name: '运行历史' }).click();
+  await page.getByRole('menuitem', { name: '查看详情' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('tab', { name: '报错日志' })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByText('任务执行失败：目标表不存在', { exact: true })).toBeVisible();
+  expect(rawRequests).toBe(0);
+  await dialog.getByRole('tab', { name: '配置与信息' }).click();
+  await expect(dialog.getByRole('region', { name: '配置与信息' }).getByText(data.fileName)).toBeVisible();
   expect(rawRequests).toBe(0);
   await dialog.getByRole('tab', { name: '运行日志' }).click();
   const logs = dialog.getByLabel('离线导入运行日志');
@@ -151,7 +154,7 @@ test('cloud edge switches between error pages and cursor-bounded raw logs', asyn
   });
   await page.goto('/sync/cloud-edge');
   await page.getByRole('tab', { name: '云边协同任务' }).click();
-  await page.getByRole('button', { name: '日志与 HOCON' }).click();
+  await page.getByRole('button', { name: '查看详情' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('tab', { name: '报错日志' })).toHaveAttribute('aria-selected', 'true');
   await expect(dialog.getByText('读取云边日志失败')).toBeVisible();
@@ -165,4 +168,8 @@ test('cloud edge switches between error pages and cursor-bounded raw logs', asyn
   await expect(logs).toHaveText('早期日志已读');
   await dialog.getByRole('button', { name: '加载更新日志' }).click();
   await expect(logs).toHaveText('最新日志已读');
+  await dialog.getByRole('tab', { name: '配置与信息' }).click();
+  await expect(dialog.getByText('MYSQL · events', { exact: true })).toBeVisible();
+  await dialog.getByRole('tab', { name: 'HOCON', exact: true }).click();
+  await expect(dialog.getByText('source { EdgeSocket {} }')).toBeVisible();
 });

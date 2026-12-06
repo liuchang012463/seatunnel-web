@@ -1,5 +1,5 @@
 import { useIntl } from "@umijs/max";
-import React from "react";
+import React, { useEffect } from "react";
 
 
 import HistoryFilterBar from "./components/HistoryFilterBar";
@@ -47,6 +47,13 @@ const TaskHistoryPanel: React.FC<TaskHistoryPanelProps> = ({
     selectedItem,
     statusFilter,
   });
+
+  useEffect(() => {
+    // A completed filter can remove the selected run. Do not show diagnostics for a hidden run.
+    if (!loading && instanceItem?.id && !historyItems.some((item) => item.id === instanceItem.id)) {
+      setInstanceItem(null);
+    }
+  }, [historyItems, instanceItem?.id, loading, setInstanceItem]);
 
   const handleSelectHistoryItem = (item: any) => {
     setInstanceItem(item);

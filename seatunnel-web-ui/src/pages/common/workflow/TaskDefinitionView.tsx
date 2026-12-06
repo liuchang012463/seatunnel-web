@@ -12,11 +12,6 @@ export type TaskKind = 'BATCH' | 'STREAMING';
 type TaskList = 'batch-link-up' | 'stream-link-up' | 'file-transfer' | 'file-ingest';
 const taskLists = new Set<TaskList>(['batch-link-up', 'stream-link-up', 'file-transfer', 'file-ingest']);
 
-export function taskDefinitionPath(kind: TaskKind, id: string | number, list: TaskList) {
-  const page = kind === 'STREAMING' ? 'stream-link-up' : 'batch-link-up';
-  return `/sync/${page}/${encodeURIComponent(id)}/detail?view=definition&from=${list}`;
-}
-
 interface TaskDefinition {
   jobName?: string;
   jobDesc?: string;
@@ -35,10 +30,10 @@ interface TaskDefinition {
 // Matches Status.BATCH_JOB_DEFINITION_NOT_EXIST for both definition lookups.
 const DEFINITION_MISSING = 11301;
 
-export async function readTaskDefinition(kind: TaskKind, id: string): Promise<TaskDefinition | null> {
+export async function readTaskDefinition(kind: TaskKind, id: string, signal?: AbortSignal): Promise<TaskDefinition | null> {
   const prefix = kind === 'STREAMING' ? streamingDefinitions : batchDefinitions;
   try {
-    const result = await HttpUtils.get<TaskDefinition>(`${prefix}/${encodeURIComponent(id)}`, { skipErrorHandler: true });
+    const result = await HttpUtils.get<TaskDefinition>(`${prefix}/${encodeURIComponent(id)}`, { signal, skipErrorHandler: true });
     if (result?.code === DEFINITION_MISSING) return null;
     if (result?.code === 0 && result.data) return result.data;
     throw new Error('无法读取任务定义');

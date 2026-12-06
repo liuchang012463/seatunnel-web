@@ -12,6 +12,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { history, useIntl } from '@umijs/max';
+import { TASK_DETAILS_ACTION } from '@/pages/common/utils/taskDetails';
 import { Alert, App, Button, Divider, Dropdown, Popconfirm, Space, Table } from 'antd';
 import moment from 'moment';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -339,10 +340,6 @@ const ImportTaskList: React.FC<{
       history.push(`/sync/file-ingest/import/config/${task.id}`);
       return;
     }
-    if (key === 'definition') {
-      history.push(`/sync/file-ingest/import/config/${encodeURIComponent(task.id)}?view=definition`);
-      return;
-    }
     if (key === 'delete') {
       modal.confirm({
         title: '确认删除该导入任务？',
@@ -539,14 +536,13 @@ const ImportTaskList: React.FC<{
               trigger={['click']}
               menu={{
                 items: [
-                  { key: 'view', icon: <EyeOutlined />, label: <span style={{ fontWeight: 500 }}>运行历史</span> },
+                  { key: 'view', icon: <EyeOutlined />, label: <span style={{ fontWeight: 500 }}>{TASK_DETAILS_ACTION}</span> },
                   {
                     key: 'edit',
                     icon: <EditOutlined />,
                     label: <span style={{ fontWeight: 500 }}>编辑配置{canManage ? '' : `（${blockedActionMessage}）`}</span>,
                     disabled: !canManage,
                   },
-                  ...(isOnline ? [{ key: 'definition', icon: <EyeOutlined />, label: '查看配置' }] : []),
                   { type: 'divider' },
                   {
                     key: 'delete',

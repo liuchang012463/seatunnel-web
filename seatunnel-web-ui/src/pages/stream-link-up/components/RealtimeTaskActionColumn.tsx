@@ -13,11 +13,10 @@ import {
   SyncOutlined,
 } from "@ant-design/icons";
 import { App, Dropdown, Popconfirm, Space } from "antd";
-import { history } from "@umijs/max";
 import React, { useState } from "react";
 
 import { isRunningLikeStatus } from "@/pages/common/utils/jobStatus";
-import { taskDefinitionPath } from "@/pages/common/workflow/TaskDefinitionView";
+import { TASK_DETAILS_ACTION } from "@/pages/common/utils/taskDetails";
 
 export interface StreamingJobDefinitionVO {
   id: string | number;
@@ -374,9 +373,8 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
             {
               key: "view",
               icon: <EyeOutlined />,
-              label: "查看详情",
+              label: TASK_DETAILS_ACTION,
             },
-            ...(isOnline ? [{ key: "definition", icon: <EyeOutlined />, label: "查看配置" }] : []),
             {
               type: "divider" as const,
             },
@@ -432,11 +430,6 @@ const RealtimeTaskActionColumn: React.FC<RealtimeTaskActionColumnProps> = ({
           ],
           onClick: async (info) => {
             info.domEvent.stopPropagation();
-
-            if (info.key === "definition") {
-              history.push(taskDefinitionPath("STREAMING", record.id, "stream-link-up"));
-              return;
-            }
 
             if (info.key === "monitor") {
               if (!hasInstance) {

@@ -3,7 +3,7 @@ import Header from '@/components/Header';
 import VirtualLogRows, { splitLogLines } from '@/components/VirtualLogRows';
 import { ErrorLogPanel } from '@/pages/common/components/JobErrorLog';
 import { useIntl } from '@umijs/max';
-import { Alert, App, Button, Descriptions, Input, Modal, Spin, Splitter, Tabs } from 'antd';
+import { Alert, Button, Descriptions, Input, Modal, Spin, Splitter, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import HistoryList from '@/pages/batch-link-up/components/TaskHistoryPanel/compo
 import HistoryPanelHeader from '@/pages/batch-link-up/components/TaskHistoryPanel/components/HistoryPanelHeader';
 import HistoryStatusFilters from '@/pages/batch-link-up/components/TaskHistoryPanel/components/HistoryStatusFilters';
 import type { TimeRangeType } from '@/pages/common/utils/taskHistoryTime';
+import { taskDetailsTitle } from '@/pages/common/utils/taskDetails';
 import TaskDetailHeader from '@/pages/batch-link-up/TaskHeader';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import {
@@ -96,8 +97,41 @@ interface OfflineImportHistoryModalProps {
   onClose: () => void;
 }
 
+function OfflineImportConfiguration({ task }: { task: OfflineImportTask }) {
+  const schedule = task.scheduleConfig;
+  const cron = schedule?.cronExpression;
+  const automatic = schedule?.executionMode === 'AUTO' || (schedule?.executionMode !== 'MANUAL' && Boolean(cron));
+  const destination = [task.targetDatasourceName || task.targetDatasourceId, task.targetDatabase, task.targetSchema]
+    .filter(Boolean).join(' / ');
+  const datapack = task.datapackConfig;
+  return (
+    <section className="space-y-4 rounded-lg border border-[var(--st-color-line)] bg-[var(--st-color-bg-panel)] p-4"
+      aria-label="配置与信息">
+      <h3 className="m-0 text-base font-semibold">配置与信息</h3>
+      <Descriptions size="small" column={2} items={[
+        { key: 'name', label: '任务名称', children: task.name },
+        { key: 'id', label: '任务 ID', children: task.id },
+        { key: 'type', label: '导入类型', children: OFFLINE_IMPORT_TYPE_LABELS[task.importType] || task.importType },
+        { key: 'status', label: '发布状态', children: task.releaseState === 'ONLINE' ? '已上线' : '已下线' },
+        { key: 'source', label: '来源文件', children: task.fileName || '—' },
+        { key: 'target', label: '目标去向', children: destination || '—' },
+        { key: 'desc', label: '任务说明', span: 2, children: task.description || '—' },
+        ...(datapack ? [
+          { key: 'form', label: '来源表单', children: datapack.formCode },
+          { key: 'table', label: '目标表', children: datapack.targetTable },
+          { key: 'map', label: '字段映射', span: 2, children: (datapack.mappings || [])
+            .map(({ sourceField, targetField }) => `${sourceField} → ${targetField}`).join('、') || '—' },
+        ] : []),
+      ]} />
+      <Descriptions title="调度计划" size="small" column={2} items={[
+        { key: 'execution', label: '执行方式', children: automatic ? '自动调度' : '手动触发' },
+        ...(automatic ? [{ key: 'cron', label: 'Cron 表达式', children: cron || '—' }] : []),
+      ]} />
+    </section>
+  );
+}
+
 const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ open, taskId, onClose }) => {
-  const { message } = App.useApp();
   const intl = useIntl();
   const [task, setTask] = useState<OfflineImportTask>();
   const [runs, setRuns] = useState<OfflineImportTaskRun[]>([]);
@@ -108,6 +142,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string>();
+  const [taskLoadError, setTaskLoadError] = useState(false);
   const requestSeqRef = useRef(0);
   const inFlightRef = useRef(false);
 
@@ -117,26 +152,26 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
     const requestSeq = ++requestSeqRef.current;
     if (!silent) setLoading(true);
     try {
-      const [taskResponse, runResponse] = await Promise.all([
+      const [taskResult, runResult] = await Promise.allSettled([
         offlineImportTaskApi.get(taskId, { skipErrorHandler: true }),
         offlineImportTaskApi.history(taskId, { skipErrorHandler: true }),
       ]);
       if (requestSeq !== requestSeqRef.current) return;
-      if (taskResponse?.code !== 0) throw new Error(taskResponse?.message || taskResponse?.msg || '读取任务信息失败');
-      if (runResponse?.code !== 0) throw new Error(runResponse?.message || runResponse?.msg || '读取运行历史失败');
-      const nextRuns = (Array.isArray(runResponse?.data) ? runResponse.data : []) as OfflineImportTaskRun[];
-      setTask(taskResponse.data as OfflineImportTask);
-      setRuns(nextRuns);
-      setLoadError(undefined);
-      setSelectedRunId((current) => current && nextRuns.some((run) => String(run.id) === current)
-        ? current
-        : nextRuns[0]?.id);
-    } catch (error: any) {
-      if (requestSeq !== requestSeqRef.current) return;
-      if (!silent) {
-        const text = error?.message || '读取运行历史失败';
-        setLoadError(text);
-        message.error(text);
+      if (taskResult.status === 'fulfilled' && taskResult.value?.code === 0 && taskResult.value.data) {
+        setTask(taskResult.value.data as OfflineImportTask);
+        setTaskLoadError(false);
+      } else if (!silent) {
+        setTaskLoadError(true);
+      }
+      if (runResult.status === 'fulfilled' && runResult.value?.code === 0) {
+        const nextRuns = (Array.isArray(runResult.value.data) ? runResult.value.data : []) as OfflineImportTaskRun[];
+        setRuns(nextRuns);
+        setLoadError(undefined);
+        setSelectedRunId((current) => current && nextRuns.some((run) => String(run.id) === current)
+          ? current
+          : nextRuns[0]?.id);
+      } else if (!silent) {
+        setLoadError('无法载入任务运行记录，请重试。');
       }
     } finally {
       if (requestSeq === requestSeqRef.current) {
@@ -158,6 +193,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
     setCustomTimeRange(null);
     setStatusFilter('all');
     setLoadError(undefined);
+    setTaskLoadError(false);
     setLoading(true);
     void load();
     const poll = setInterval(() => void load(true), 3000);
@@ -218,7 +254,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
 
   return (
     <Modal
-      title={task?.name ? `运行历史 · ${task.name}` : '运行历史'}
+      title={taskDetailsTitle(task?.name)}
       open={open}
       onCancel={onClose}
       destroyOnHidden
@@ -348,6 +384,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
                           defaultActiveKey={selectedRun.status === 'FAILED' ? 'errors' : 'logs'}
                           className="flex min-h-0 flex-1 flex-col"
                           items={[
+                            { key: 'config', label: '配置与信息', children: <OfflineImportConfiguration task={task} /> },
                             { key: 'logs', label: '运行日志', children:
                               <OfflineImportLogPanel taskId={task.id} run={selectedRun} /> },
                             { key: 'errors', label: '报错日志', children:
@@ -357,9 +394,13 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
                       </div>
                     </div>
                   </>
+                ) : task ? (
+                  <div className="min-h-0 flex-1 overflow-y-auto p-4"><OfflineImportConfiguration task={task} /></div>
                 ) : (
-                  <div className="flex h-full items-center justify-center text-base text-slate-400">
-                    请选择左侧的运行记录查看详情
+                  <div className="m-4">
+                    {taskLoadError ? <Alert type="error" showIcon message="无法读取任务配置"
+                      action={<Button size="small" onClick={() => void load()}>重试配置</Button>} />
+                      : <Spin aria-label="正在读取任务配置" />}
                   </div>
                 )}
               </div>

@@ -9,6 +9,7 @@ import org.apache.seatunnel.web.spi.bean.dto.command.JobDefinitionBatchCreateCom
 import org.apache.seatunnel.web.spi.bean.entity.PaginationResult;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionBatchCreateResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionEditDetailVO;
+import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionOverviewVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionSaveResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.StreamingJobDefinitionVO;
 
@@ -33,6 +34,8 @@ public interface StreamingJobDefinitionService {
     String buildHoconConfig(StreamingGuideMultiJobSaveCommand command);
 
     JobDefinitionEditDetailVO selectEditDetail(Long id);
+
+    JobDefinitionOverviewVO configurationOverview(Long id, boolean includeHocon);
 
     Boolean updateReleaseState(Long id, ReleaseState releaseState);
 

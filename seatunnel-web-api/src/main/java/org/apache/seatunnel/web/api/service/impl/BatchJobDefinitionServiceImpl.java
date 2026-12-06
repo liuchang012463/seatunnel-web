@@ -54,6 +54,7 @@ import org.apache.seatunnel.web.spi.bean.entity.PaginationResult;
 import org.apache.seatunnel.web.spi.bean.vo.BatchJobDefinitionVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionBatchCreateResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionEditDetailVO;
+import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionOverviewVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionSaveResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionStateVO;
 import org.apache.seatunnel.web.spi.enums.Status;
@@ -374,6 +375,28 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
     @Override
     public JobDefinitionEditDetailVO selectEditDetail(Long id) {
         return loadConfigDetail(id, true);
+    }
+
+    @Override
+    public JobDefinitionOverviewVO configurationOverview(Long id, boolean includeHocon) {
+        var definition = definitionQueryService.getDefinitionOrThrow(id);
+        var content = jobDefinitionContentDao.queryLatestByJobDefinitionId(id);
+        if (content == null) {
+            return new JobDefinitionOverviewVO(List.of(), null, null);
+        }
+        try {
+            var command = definitionQueryService.buildEditCommand(definition, content, buildScheduleConfig(id));
+            // The normal editor preview validates uploads and can migrate legacy object keys.
+            // Render the saved workflow directly here so opening details never changes storage.
+            String hocon = includeHocon
+                    ? getAndValidateHandler(command).buildPreviewConfig(command, HoconSensitiveMaskUtil::maskSensitiveInfo)
+                    : null;
+            return JobDefinitionOverview.from(command, hocon);
+        } catch (Exception e) {
+            log.warn("Could not render read-only batch configuration, id={}, script={}, exception={}",
+                    id, includeHocon, e.getClass().getSimpleName());
+            throw new ServiceException(Status.QUERY_BATCH_JOB_DEFINITION_ERROR);
+        }
     }
 
     @Override

@@ -22,6 +22,7 @@ import org.apache.seatunnel.web.spi.bean.entity.Result;
 import org.apache.seatunnel.web.spi.bean.vo.BatchJobDefinitionVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionBatchCreateResultVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionEditDetailVO;
+import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionOverviewVO;
 import org.apache.seatunnel.web.spi.bean.vo.JobDefinitionSaveResultVO;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -204,6 +205,14 @@ public class BatchJobDefinitionController {
     @ApiException(QUERY_BATCH_JOB_DEFINITION_ERROR)
     public Result<JobDefinitionEditDetailVO> selectEditDetail(@PathVariable("id") Long id) {
         return Result.buildSuc(batchJobDefinitionService.selectEditDetail(id));
+    }
+
+    @GetMapping("/{id}/configuration")
+    @Operation(summary = "查询批任务只读配置概览")
+    @ApiException(QUERY_BATCH_JOB_DEFINITION_ERROR)
+    public Result<JobDefinitionOverviewVO> configurationOverview(
+            @PathVariable("id") Long id, @RequestParam(name = "includeHocon", defaultValue = "false") boolean includeHocon) {
+        return Result.buildSuc(batchJobDefinitionService.configurationOverview(id, includeHocon));
     }
 
     @GetMapping("/{id}/config-detail")
