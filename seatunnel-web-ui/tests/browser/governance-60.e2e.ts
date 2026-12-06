@@ -81,7 +81,7 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
   expect(sourceRect.right).toBeLessThan(engineRect.left);
   expect(engineRect.right).toBeLessThan(sinkRect.left);
-  await topology.getByRole('button', { name: '边缘接入 (1)', exact: true }).click();
+  await topology.getByRole('button', { name: '其他 (1)', exact: true }).click();
   await expect(source.locator('[data-dimmed="false"]')).toHaveCount(1);
   await expect(sink.locator('[data-dimmed="false"]')).toHaveCount(0);
   await expect(page.getByRole('table')).toHaveCount(0);

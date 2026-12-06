@@ -28,12 +28,7 @@ export const catalogStatusColor = (status?: string) => {
   return 'default';
 };
 
-export const adapterLabel = (adapter?: string) => {
-  if (adapter === 'MYSQL') return 'MySQL';
-  if (adapter === 'POSTGRESQL' || adapter === 'POSTGRE_SQL') return 'PostgreSQL';
-  if (adapter === 'ORACLE') return 'Oracle';
-  return adapter || '未知类型';
-};
+export { dataSourceTypeLabel as adapterLabel } from '@/constants/dataSourceTaxonomy';
 
 export const catalogScopeLabel = (catalog: LakeCatalog) => {
   if (catalog.scope === 'ALL') return '全部库表';

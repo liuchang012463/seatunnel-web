@@ -1,3 +1,5 @@
+import DataSourceCategoryIcon from '@/components/DataSourceCategoryIcon';
+import { aggregateByDataSourceCategory } from '@/constants/dataSourceTaxonomy';
 import { Link } from '@umijs/max';
 import { withLayoutPrefix } from '@/utils/iframeLayout';
 import MetricsGrid from './MetricsGrid';
@@ -9,8 +11,6 @@ import {
   Activity,
   Archive,
   ArrowRight,
-  Box,
-  Cable,
   ChevronDown,
   CircleAlert,
   Clock3,
@@ -21,7 +21,6 @@ import {
   Layers3,
   List,
   Network,
-  Radio,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -170,53 +169,6 @@ const formatTrendTickLabel = (date: string, range: TimeRange) => {
   return date.length >= 10 ? date.slice(5, 10) : date;
 };
 
-/** 连接器/数据源类型展示名：能中文化的用中文，产品名保留可读简称 */
-const SOURCE_TYPE_LABELS: Record<string, string> = {
-  MYSQL: 'MySQL',
-  POSTGRE_SQL: 'PostgreSQL',
-  POSTGRESQL: 'PostgreSQL',
-  POSTGRES: 'PostgreSQL',
-  ORACLE: 'Oracle',
-  SQLSERVER: 'SQL Server',
-  SQL_SERVER: 'SQL Server',
-  DAMENG: '达梦',
-  DM: '达梦',
-  KINGBASE: '人大金仓',
-  VASTBASE: '海量数据库',
-  GBASE: '南大通用',
-  DORIS: 'Doris',
-  STARROCKS: 'StarRocks',
-  CLICKHOUSE: 'ClickHouse',
-  HIVE: 'Hive 数仓',
-  HDFS: '分布式文件',
-  ELASTICSEARCH: '搜索引擎',
-  ES: '搜索引擎',
-  MONGODB: '文档数据库',
-  MONGO: '文档数据库',
-  REDIS: '缓存服务',
-  KAFKA: '消息队列',
-  RABBITMQ: '消息队列',
-  HTTP: '接口服务',
-  HTTPS: '接口服务',
-  REST: '接口服务',
-  API: '接口服务',
-  JDBC: '通用数据库',
-  MINIO: '对象存储',
-  S3: '对象存储',
-  OSS: '对象存储',
-  FTP: '文件传输',
-  SFTP: '安全文件传输',
-  FILE: '本地文件',
-  LOCAL_FILE: '本地文件',
-};
-
-const formatSourceTypeLabel = (raw?: string | null) => {
-  const key = String(raw || '').trim();
-  if (!key) return '未知类型';
-  const upper = key.toUpperCase().replace(/[\s-]+/g, '_');
-  return SOURCE_TYPE_LABELS[upper] || SOURCE_TYPE_LABELS[key.toUpperCase()] || key;
-};
-
 /** 列内节点纵向均分，数量变化时仍与引擎中线对齐，避免错位 */
 const layoutColumnYs = (count: number, top = 96, bottom = 500) => {
   if (count <= 0) return [] as number[];
@@ -229,14 +181,7 @@ const layoutColumnYs = (count: number, top = 96, bottom = 500) => {
 const topologyTopPercent = (y: number) => (y / 5.6) + '%';
 
 const SOURCE_TONES = ['cyan', 'green', 'amber', 'blue', 'pink', 'violet'];
-const sourceIcon = (name: string): ReactNode => {
-  const type = name.toUpperCase();
-  if (/SFTP|FTP|S3|MINIO|HDFS|OSS/.test(type)) return <FileText size={16} strokeWidth={1.8} />;
-  if (/KAFKA|RABBIT|MQ/.test(type)) return <Radio size={16} strokeWidth={1.8} />;
-  if (/HTTP|REST|API/.test(type)) return <Cable size={16} strokeWidth={1.8} />;
-  if (/ELASTIC|REDIS|MONGO|DORIS/.test(type)) return <Box size={16} strokeWidth={1.8} />;
-  return <Database size={16} strokeWidth={1.8} />;
-};
+
 
 const getTrendPath = (values: number[], maxValue: number) => {
   if (values.length === 0) return '';
@@ -387,7 +332,9 @@ const IngestionSituationPage: React.FC = () => {
   );
 
   const sourceRows = useMemo(
-    () => [...sourceTypes].sort((left, right) => right.count - left.count),
+    () => aggregateByDataSourceCategory(
+      sourceTypes.map((item) => ({ dbType: item.key || item.name, count: item.count })),
+    ).sort((left, right) => right.count - left.count),
     [sourceTypes],
   );
   const sourceTotal = inventorySummary?.dataSourceCount ?? 0;
@@ -396,11 +343,6 @@ const IngestionSituationPage: React.FC = () => {
     sourceRows.find((source) => source.key === activeSourceVariant) || sourceRows[0];
   const activeSourceShare =
     categoryTotal > 0 && activeSource ? (activeSource.count / categoryTotal) * 100 : 0;
-  const activeSourceIndex = Math.max(
-    sourceRows.findIndex((source) => source.key === activeSource?.key),
-    0,
-  );
-
   const businessSystemCount = inventorySummary?.businessSystemCount;
 
   /**
@@ -550,24 +492,25 @@ const IngestionSituationPage: React.FC = () => {
                   </div>
                   <div className="source-total-trend">
                     <b>{sourceRows.length}</b>
-                    <small>种连接器类型</small>
+                    <small>类数据源</small>
                   </div>
                 </div>
                 <div className="source-grid">
-                  {sourceRows.slice(0, 6).map((source, index) => (
+                  {sourceRows.map((source) => (
                     <button
                       key={source.key}
                       type="button"
-                      className={'source-tile ' + SOURCE_TONES[index % SOURCE_TONES.length]}
+                      className="source-tile"
+                      style={{ color: source.color }}
                       onClick={() => {
                         setActiveSourceVariant(source.key);
                         setActiveSourceTab('breakdown');
                       }}
                     >
-                      <span className="tile-icon">{sourceIcon(source.name || source.key)}</span>
+                      <span className="tile-icon"><DataSourceCategoryIcon category={source} /></span>
                       <span className="tile-copy">
-                        <b>{formatSourceTypeLabel(source.name || source.key)}</b>
-                        <small>已登记连接器</small>
+                        <b>{source.label}</b>
+                        <small>已登记数据源</small>
                       </span>
                       <span className="tile-count">
                         {integerFormat.format(source.count)}
@@ -585,19 +528,16 @@ const IngestionSituationPage: React.FC = () => {
             ) : (
               <div id="source-breakdown-panel" className="source-breakdown">
                 <div className="breakdown-switcher" role="group" aria-label="数据源分类">
-                  {sourceRows.map((source, index) => (
+                  {sourceRows.map((source) => (
                     <button
                       key={source.key}
                       type="button"
-                      className={
-                        'variant-chip ' +
-                        SOURCE_TONES[index % SOURCE_TONES.length] +
-                        ((activeSource?.key === source.key) ? ' active' : '')
-                      }
+                      className={'variant-chip' + (activeSource?.key === source.key ? ' active' : '')}
+                      style={activeSource?.key === source.key ? undefined : { color: source.color }}
                       aria-pressed={activeSource?.key === source.key}
                       onClick={() => setActiveSourceVariant(source.key)}
                     >
-                      {formatSourceTypeLabel(source.name || source.key)}
+                      {source.label}
                     </button>
                   ))}
                 </div>
@@ -606,7 +546,7 @@ const IngestionSituationPage: React.FC = () => {
                     className="donut-chart"
                     style={{
                       '--donut-value': activeSourceShare + '%',
-                      '--donut-color': 'var(--' + SOURCE_TONES[activeSourceIndex % SOURCE_TONES.length] + ')',
+                      '--donut-color': activeSource?.color ?? 'var(--cyan)',
                     } as React.CSSProperties}
                   >
                     <div>
@@ -615,7 +555,7 @@ const IngestionSituationPage: React.FC = () => {
                     </div>
                   </div>
                   <div>
-                    <span className="data-label">{formatSourceTypeLabel(activeSource?.name || activeSource?.key) || '连接器'}</span>
+                    <span className="data-label">{activeSource?.label || '数据源分类'}</span>
                     <strong className="breakdown-total">
                       {activeSource ? integerFormat.format(activeSource.count) : '—'}
                       <small> 个</small>
@@ -623,16 +563,19 @@ const IngestionSituationPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="breakdown-list">
-                  {sourceRows.slice(0, 8).map((source, index) => (
+                  {sourceRows.map((source) => (
                     <div className="breakdown-row" key={source.key}>
                       <div className="breakdown-row-meta">
-                        <span><i className={'legend-dot ' + SOURCE_TONES[index % SOURCE_TONES.length]} />{formatSourceTypeLabel(source.name || source.key)}</span>
+                        <span><i className="legend-dot" style={{ backgroundColor: source.color }} />{source.label}</span>
                         <b>{integerFormat.format(source.count)} 个</b>
                       </div>
                       <div className="progress-track">
                         <span
-                          className={SOURCE_TONES[index % SOURCE_TONES.length]}
-                          style={{ width: (categoryTotal > 0 ? (source.count / categoryTotal) * 100 : 0) + '%' }}
+                          style={{
+                            width: (categoryTotal > 0 ? (source.count / categoryTotal) * 100 : 0) + '%',
+                            backgroundColor: source.color,
+                            color: source.color,
+                          }}
                         />
                       </div>
                       <small>占已登记数据源 {numberFormat.format(categoryTotal > 0 ? (source.count / categoryTotal) * 100 : 0)}%</small>
@@ -867,16 +810,15 @@ const IngestionSituationPage: React.FC = () => {
 
               {topologySources.map((source, index) => {
                 const y = sourceYs[index];
-                const tone = SOURCE_TONES[index % SOURCE_TONES.length];
                 return (
                   <div
                     key={source.key}
-                    className={'topology-node source-node ' + tone}
-                    style={{ left: '11.8%', top: topologyTopPercent(y) }}
+                    className="topology-node source-node"
+                    style={{ left: '11.8%', top: topologyTopPercent(y), color: source.color }}
                   >
-                    <span className="node-icon">{sourceIcon(source.name || source.key)}</span>
+                    <span className="node-icon"><DataSourceCategoryIcon category={source} /></span>
                     <span className="node-copy">
-                      <b>{formatSourceTypeLabel(source.name || source.key)}</b>
+                      <b>{source.label}</b>
                       <small>登记统计</small>
                     </span>
                     <span className="node-state">{integerFormat.format(source.count)} 个</span>

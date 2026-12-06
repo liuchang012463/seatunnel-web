@@ -1,7 +1,9 @@
+import { DATA_SOURCE_REGISTRY } from '@/constants/dataSourceTaxonomy';
 import { relationSchemaMode } from '../components/LakeStatus';
 
 // Match the source types already supported by the physical ingestion entry.
-export const PHYSICAL_SOURCE_TYPES = ['MYSQL', 'POSTGRE_SQL', 'ORACLE', 'JDBC', 'DORIS', 'DAMENG', 'KINGBASE', 'VASTBASE'];
+export const PHYSICAL_SOURCE_TYPES = DATA_SOURCE_REGISTRY
+  .filter(({ physicalLakeSource }) => physicalLakeSource).map(({ dbType }) => dbType);
 
 const schemaModeLabels: Record<string, string> = {
   CREATE_SCHEMA_WHEN_NOT_EXIST: '不存在则创建',

@@ -3,7 +3,7 @@ import {
   EXPLORATION_TABLE_PAGE_SIZE, fetchDataExplorationTable, fetchDataExplorationTables, fetchDataSourceAll,
 } from '@/pages/data-source/service';
 import type { CommonApiResponse, DataExplorationTable, DataExplorationTableDetail } from '@/pages/data-source/types';
-import { getDataSourceCategory } from '@/pages/data-source/dataSourceRegistry';
+import { getDataSourceCategory, normalizeDataSourceType } from '@/constants/dataSourceTaxonomy';
 import HttpUtils, { type RequestOptions } from '@/utils/HttpUtils';
 import type { TaskKind } from '@/pages/common/workflow/TaskDefinitionView';
 import { apiPrefix as batchDefinitions } from '@/pages/batch-link-up/api';
@@ -157,7 +157,7 @@ export async function fetchCatalogSources(): Promise<CatalogSource[]> {
 }
 
 function supportsTableLineage(dbType?: string | null) {
-  return getDataSourceCategory(dbType ?? undefined).key === 'RELATIONAL' || dbType?.toUpperCase() === 'DORIS';
+  return getDataSourceCategory(dbType ?? undefined).key === 'RELATIONAL' || normalizeDataSourceType(dbType) === 'DORIS';
 }
 
 export function catalogSources(records: CatalogSource[], topology?: Topology) {

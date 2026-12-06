@@ -65,7 +65,7 @@ test('维护抽屉中新建的单位立即出现在已打开的数据源表单',
   await drawer.locator('.ant-drawer-close').click();
   await page.getByRole('button', { name: '新建数据源' }).click();
   const sourceForm = page.getByRole('dialog', { name: /新增数据源/ });
-  await sourceForm.getByRole('button', { name: /^MYSQL/ }).click();
+  await sourceForm.getByRole('button', { name: /^MySQL/ }).click();
   await sourceForm.getByRole('button', { name: /维护单位与业务系统/ }).click();
   await drawer.getByRole('button', { name: /新增单位/ }).click();
   const unitForm = page.getByRole('dialog', { name: '新增单位' });

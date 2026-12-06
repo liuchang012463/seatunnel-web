@@ -1,9 +1,20 @@
-import { DATA_SOURCE_REGISTRY } from '@/pages/data-source/dataSourceRegistry';
+import DataSourceCategoryIcon from '@/components/DataSourceCategoryIcon';
+import {
+  ALL_DATA_SOURCE_CATEGORY_LABEL,
+  dataSourceTypeLabel,
+  getDataSourceCategory,
+  groupDataSourcesByCategory,
+  normalizeDataSourceType,
+  type DataSourceCategoryKey,
+} from '@/constants/dataSourceTaxonomy';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import { ApartmentOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Empty, Input, Spin, Tag } from 'antd';
 import { useMemo, useState } from 'react';
 import type { CatalogSource, Topology } from './service';
+
+const sourceTypeKey = (dbType?: string | null) =>
+  dataSourceTypeLabel(dbType) === '未知类型' ? 'UNKNOWN' : normalizeDataSourceType(dbType);
 
 export default function TopologyOverview({ sources, filteredIds, topology, busy, unit, system, onOpen, onShowAll }: {
   sources: CatalogSource[];
@@ -16,28 +27,27 @@ export default function TopologyOverview({ sources, filteredIds, topology, busy,
   onShowAll: () => void;
 }) {
   const [search, setSearch] = useState('');
-  const [selectedType, setSelectedType] = useState<string>();
+  const [selection, setSelection] = useState<{ category: DataSourceCategoryKey; type?: string }>();
   const term = search.trim().toLowerCase();
   const relatedSources = useMemo(() => filteredIds ? sources.filter(({ id }) => filteredIds.has(id)) : sources,
     [filteredIds, sources]);
-  const types = useMemo(() => {
+  const groups = useMemo(() => groupDataSourcesByCategory(relatedSources).map(({ category, records }) => {
     const counts = new Map<string, number>();
-    for (const { dbType } of relatedSources) {
-      if (!dbType) continue;
-      const key = dbType.toUpperCase();
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    // 按实际有血缘目录的数据源分组，不展示空类型或尚未支持的类型。
-    return DATA_SOURCE_REGISTRY.flatMap(({ dbType, label }) => {
-      const count = counts.get(dbType);
-      return count ? [{ dbType, label, shortLabel: label.split("（")[0], count }] : [];
+    records.forEach(({ dbType }) => {
+      const type = sourceTypeKey(dbType);
+      counts.set(type, (counts.get(type) ?? 0) + 1);
     });
-  }, [relatedSources]);
-  const activeType = types.find(({ dbType }) => dbType === selectedType);
+    const types = Array.from(counts, ([type, count]) => ({ type, count, label: dataSourceTypeLabel(type) }))
+      .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN'));
+    return { category, types, count: records.length };
+  }), [relatedSources]);
+  const activeGroup = groups.find(({ category }) => category.key === selection?.category);
+  const activeType = activeGroup?.types.find(({ type }) => type === selection?.type);
   const matches = useMemo(() => sources.filter((source) =>
-    (!activeType || source.dbType?.toUpperCase() === activeType.dbType)
-    && (!term || [source.name, source.dbType, source.unitName, source.systemName]
-      .some((value) => value?.toLowerCase().includes(term)))), [activeType, sources, term]);
+    (!activeGroup || getDataSourceCategory(source.dbType).key === activeGroup.category.key)
+    && (!activeType || sourceTypeKey(source.dbType) === activeType.type)
+    && (!term || [source.name, source.dbType, dataSourceTypeLabel(source.dbType), source.unitName, source.systemName]
+      .some((value) => value?.toLowerCase().includes(term)))), [activeGroup, activeType, sources, term]);
   const visible = useMemo(() => filteredIds ? matches.filter(({ id }) => filteredIds.has(id)) : matches,
     [filteredIds, matches]);
   const hiddenByFilter = matches.length > 0 && visible.length === 0;
@@ -76,17 +86,28 @@ export default function TopologyOverview({ sources, filteredIds, topology, busy,
           <h2>拓扑导航</h2><span>{relatedSources.length} 个数据源</span>
         </div>
         <button type="button" className="data-topology-type-item"
-          aria-pressed={!activeType} onClick={() => setSelectedType(undefined)}>
+          aria-pressed={!activeGroup} onClick={() => setSelection(undefined)}>
           <span className="data-topology-overview-icon"><ApartmentOutlined /></span>
-          <strong>全部类型</strong><small>{relatedSources.length}</small>
+          <strong>{ALL_DATA_SOURCE_CATEGORY_LABEL}</strong><small>{relatedSources.length}</small>
         </button>
-        {types.length > 0 && <div className="data-topology-type-list">
-          {types.map(({ dbType, label, shortLabel, count }) => (
-            <button type="button" key={dbType} className="data-topology-type-item"
-              title={label} aria-pressed={activeType?.dbType === dbType} onClick={() => setSelectedType(dbType)}>
-              <span className="data-topology-overview-icon"><DatabaseIcons dbType={dbType} /></span>
-              <strong>{shortLabel}</strong><small>{count}</small>
-            </button>
+        {groups.length > 0 && <div className="data-topology-type-list">
+          {groups.map(({ category, types, count }) => (
+            <section key={category.key} aria-label={category.label} className="data-topology-type-group">
+              <button type="button" className="data-topology-type-item"
+                aria-pressed={activeGroup?.category.key === category.key && !activeType}
+                onClick={() => setSelection({ category: category.key })}>
+                <span className="data-topology-overview-icon"><DataSourceCategoryIcon category={category} /></span>
+                <strong>{category.label}</strong><small>{count}</small>
+              </button>
+              {types.map(({ type, label, count: typeCount }) => (
+                <button type="button" key={type} className="data-topology-type-item data-topology-type-item--child"
+                  title={label} aria-pressed={activeType?.type === type}
+                  onClick={() => setSelection({ category: category.key, type })}>
+                  <span className="data-topology-overview-icon"><DatabaseIcons dbType={type} /></span>
+                  <strong>{label}</strong><small>{typeCount}</small>
+                </button>
+              ))}
+            </section>
           ))}
         </div>}
       </nav>
@@ -109,7 +130,7 @@ export default function TopologyOverview({ sources, filteredIds, topology, busy,
                     <strong>{source.name}</strong>
                     <small>{[source.unitName, source.systemName].filter(Boolean).join(' / ')}</small>
                   </span>
-                  {source.dbType && <Tag>{source.dbType}</Tag>}
+                  {source.dbType && <Tag>{dataSourceTypeLabel(source.dbType)}</Tag>}
                   <span className="data-topology-source-count">{topology ? `${stats.counts.get(source.id) ?? 0} 条关联` : '—'}</span>
                   <RightOutlined />
                 </button>
@@ -124,7 +145,7 @@ export default function TopologyOverview({ sources, filteredIds, topology, busy,
           <dl className="data-topology-panel-values">
             <div><dt>单位</dt><dd>{unit}</dd></div>
             <div><dt>业务系统</dt><dd>{system}</dd></div>
-            <div><dt>数据源类型</dt><dd>{activeType?.shortLabel ?? '全部类型'}</dd></div>
+            <div><dt>数据源类型</dt><dd>{activeType?.label ?? activeGroup?.category.label ?? ALL_DATA_SOURCE_CATEGORY_LABEL}</dd></div>
           </dl>
         </section>
         <section className="data-topology-panel-section">

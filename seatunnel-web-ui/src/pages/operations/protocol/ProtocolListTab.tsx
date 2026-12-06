@@ -4,8 +4,9 @@ import { Button, Input, Segmented, Select, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { GovernanceCellText, GovernanceTable } from '../governance/shared';
 import { categories, categoryOf, compatibleVersion, modesOf, typeLabels, type Direction, type OpenManual } from './catalog';
+import { dataSourceTypeLabel } from '@/constants/dataSourceTaxonomy';
 
-type Row = { id: string; name: string; code: string; identifier: string; version: string; modes: string[]; category?: string };
+type Row = { id: string; name: string; code: string; identifier: string; version: string; modes: string[]; category?: string; searchTypes?: string[] };
 
 export default function ProtocolListTab({ protocols, components, loading, onDocs, direction, onDirection }: {
   protocols: Protocol[]; components: ProtocolComponent[]; loading: boolean; onDocs: OpenManual;
@@ -20,13 +21,14 @@ export default function ProtocolListTab({ protocols, components, loading, onDocs
   const rows: Row[] = connector ? protocols
     .filter((p) => direction === 'SOURCE' ? p.supportSource : p.supportSink)
     .map((p) => ({
-      id: String(p.id), code: p.code, name: p.name, identifier: p.dataSourceTypes.join(' / '),
+      id: String(p.id), code: p.code, name: p.name, identifier: Array.from(new Set(p.dataSourceTypes.map(dataSourceTypeLabel))).join(' / '),
+      searchTypes: p.dataSourceTypes,
       version: compatibleVersion(p), modes: modesOf(p), category: categoryOf(p),
     })) : components.filter((p) => p.direction === direction).map((p) => ({
       id: p.code, code: p.code, name: p.name, identifier: p.name.split(' ')[0], version: p.defaultVersion, modes: p.modes,
     }));
   const matches = rows.filter((row) => (!connector || !category || category === row.category)
-    && `${row.name} ${row.code} ${row.identifier}`.toLowerCase().includes(query));
+    && [row.name, row.code, row.identifier, ...(row.searchTypes ?? [])].join(' ').toLowerCase().includes(query));
   const visiblePage = Math.min(page, Math.max(1, Math.ceil(matches.length / size)));
   return <GovernanceTable<Row> minTableWidth={760} loading={loading} rows={matches.slice((visiblePage - 1) * size, visiblePage * size)}
     total={matches.length} page={visiblePage} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }}

@@ -1,9 +1,6 @@
 import {
-  ApiOutlined,
   ApartmentOutlined,
   DatabaseOutlined,
-  FolderOpenOutlined,
-  MessageOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -25,7 +22,16 @@ import type {
   DataSourceRecord,
   DataSourceUnitOption,
 } from '@/pages/data-source/types';
-import { getDataSourceCategory } from '@/pages/data-source/dataSourceRegistry';
+import DataSourceCategoryIcon from '@/components/DataSourceCategoryIcon';
+import {
+  ALL_DATA_SOURCE_CATEGORY_LABEL,
+  aggregateByDataSourceCategory,
+  DATA_SOURCE_CATEGORIES,
+  dataSourceCategoryLabel,
+  dataSourceTypeLabel,
+  getDataSourceCategory,
+  type DataSourceCategoryKey,
+} from '@/constants/dataSourceTaxonomy';
 import { formatDataSize } from '@/pages/data-source/metricFormat';
 import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { explorationStatus, normalizeDataSourceList, withoutSystemManagedSources } from '../shared';
@@ -41,41 +47,7 @@ const EMPTY_METRICS: ResultMetrics = {
   tableCount: 0, profiledTableCount: 0, knownRowCount: 0, knownSizeInByte: 0,
 };
 
-const EXPLORATION_GROUPS = [
-  {
-    key: 'DATABASE',
-    label: '数据库',
-    description: '关系型与 OLAP 数据库',
-    icon: <DatabaseOutlined />,
-  },
-  {
-    key: 'SEARCH_ENGINE',
-    label: '搜索引擎',
-    description: 'Elasticsearch 索引与文档',
-    icon: <SearchOutlined />,
-  },
-  {
-    key: 'MESSAGE_QUEUE',
-    label: '消息队列',
-    description: 'Kafka 主题与消息',
-    icon: <MessageOutlined />,
-  },
-  {
-    key: 'API',
-    label: 'API 服务',
-    description: 'HTTP 接口目录',
-    icon: <ApiOutlined />,
-  },
-  {
-    key: 'FILE_TRANSFER',
-    label: '文件与对象存储',
-    description: 'FTP、SFTP、S3 与 MinIO',
-    icon: <FolderOpenOutlined />,
-  },
-] as const;
-
-type ExplorationGroupKey = (typeof EXPLORATION_GROUPS)[number]['key'];
-type SelectedGroupKey = 'ALL' | ExplorationGroupKey;
+type SelectedGroupKey = DataSourceCategoryKey | 'ALL';
 
 interface ResultFilters {
   unitId?: string;
@@ -98,15 +70,6 @@ function sanitizeReturnTo(value?: string | null): string | undefined {
   return value;
 }
 
-const GROUP_LABELS: Record<SelectedGroupKey, string> = {
-  ALL: '全部类型',
-  DATABASE: '数据库',
-  SEARCH_ENGINE: '搜索引擎',
-  MESSAGE_QUEUE: '消息队列',
-  API: 'API 服务',
-  FILE_TRANSFER: '文件与对象存储',
-};
-
 function readInitialRouteState(): InitialRouteState {
   if (typeof window === 'undefined') return {};
   const params = new URLSearchParams(window.location.search);
@@ -119,35 +82,6 @@ function readInitialRouteState(): InitialRouteState {
     assetType: params.get('assetType') || undefined,
     returnTo: sanitizeReturnTo(params.get('returnTo')),
   };
-}
-
-function isSearchEngineDbType(dbType?: string): boolean {
-  return String(dbType || '').trim().toUpperCase() === 'ELASTICSEARCH';
-}
-
-function sourceGroupKey(dbType?: string): ExplorationGroupKey {
-  if (isSearchEngineDbType(dbType)) return 'SEARCH_ENGINE';
-  switch (getDataSourceCategory(dbType).key) {
-    case 'MESSAGE_QUEUE':
-      return 'MESSAGE_QUEUE';
-    case 'API':
-      return 'API';
-    case 'FILE_TRANSFER':
-      return 'FILE_TRANSFER';
-    case 'RELATIONAL':
-    case 'OLAP':
-    case 'OTHER':
-    default:
-      return 'DATABASE';
-  }
-}
-
-function sourceTypeLabel(dbType?: string): string {
-  if (!dbType) return '数据库';
-  if (isSearchEngineDbType(dbType)) return '搜索引擎';
-  const category = getDataSourceCategory(dbType);
-  if (category.key === 'OTHER') return '数据库';
-  return category.label;
 }
 
 function sourceOwner(record: DataSourceRecord): { unit: string; system: string } {
@@ -271,29 +205,21 @@ const DataExplorationResultsPage: React.FC = () => {
     [dataSources, filters.businessSystemId, filters.unitId],
   );
 
-  const groupCounts = useMemo(() => {
-    const counts: Record<ExplorationGroupKey, number> = {
-      DATABASE: 0,
-      SEARCH_ENGINE: 0,
-      MESSAGE_QUEUE: 0,
-      API: 0,
-      FILE_TRANSFER: 0,
-    };
-    scopedSources.forEach((source) => {
-      counts[sourceGroupKey(source.dbType)] += 1;
-    });
-    return counts;
-  }, [scopedSources]);
+  const groupCounts = useMemo(() => new Map(aggregateByDataSourceCategory(
+    scopedSources.map(({ dbType }) => ({ dbType, count: 1 })),
+  ).map(({ key, count }) => [key, count])), [scopedSources]);
+  const selectedGroupLabel = selectedGroup === 'ALL' ? ALL_DATA_SOURCE_CATEGORY_LABEL : dataSourceCategoryLabel(selectedGroup);
 
   const visibleSources = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return scopedSources.filter((source) => {
-      if (selectedGroup !== 'ALL' && sourceGroupKey(source.dbType) !== selectedGroup) return false;
+      if (selectedGroup !== 'ALL' && getDataSourceCategory(source.dbType).key !== selectedGroup) return false;
       if (!normalizedSearch) return true;
       const owner = sourceOwner(source);
       return [
         source.name,
         source.dbType,
+        dataSourceTypeLabel(source.dbType),
         source.jdbcUrl,
         owner.unit,
         owner.system,
@@ -499,29 +425,31 @@ const DataExplorationResultsPage: React.FC = () => {
           <button
             type="button"
             className={`results-all-entry${selectedGroup === 'ALL' ? ' is-selected' : ''}`}
+            aria-pressed={selectedGroup === 'ALL'}
             onClick={() => handleGroupChange('ALL')}
           >
             <span className="results-all-entry__icon"><ApartmentOutlined /></span>
             <span className="results-all-entry__copy">
-              <strong>全部类型</strong>
+              <strong>{ALL_DATA_SOURCE_CATEGORY_LABEL}</strong>
             </span>
             <b>{scopedSources.length}</b>
           </button>
 
           <div className="results-catalog__divider" />
           <nav className="results-catalog__nav">
-            {EXPLORATION_GROUPS.map((group) => (
+            {DATA_SOURCE_CATEGORIES.map((group) => (
               <button
                 type="button"
                 className={`results-type-entry${selectedGroup === group.key ? ' is-selected' : ''}`}
                 key={group.key}
+                aria-pressed={selectedGroup === group.key}
                 onClick={() => handleGroupChange(group.key)}
               >
-                <span className="results-type-entry__icon">{group.icon}</span>
+                <span className="results-type-entry__icon"><DataSourceCategoryIcon category={group} /></span>
                 <span className="results-type-entry__copy">
                   <strong>{group.label}</strong>
                 </span>
-                <b>{groupCounts[group.key]}</b>
+                <b>{groupCounts.get(group.key) ?? 0}</b>
               </button>
             ))}
           </nav>
@@ -530,7 +458,7 @@ const DataExplorationResultsPage: React.FC = () => {
         <main className="results-browser" aria-label="探查结果列表">
           <div className="results-browser__header">
             <div className="results-browser__heading-copy">
-              <h2>{GROUP_LABELS[selectedGroup]}</h2>
+              <h2>{selectedGroupLabel}</h2>
             </div>
             <div className="results-browser__tools">
               <Input
@@ -547,7 +475,7 @@ const DataExplorationResultsPage: React.FC = () => {
           <div className="results-browser__scope">
             <span><ApartmentOutlined /> 单位：{selectedUnit?.unitName || '全部'}</span>
             <span><ApartmentOutlined /> 业务系统：{selectedBusinessSystem?.systemName || '全部'}</span>
-            {selectedGroup !== 'ALL' && <Tag color="blue">{GROUP_LABELS[selectedGroup]}</Tag>}
+            {selectedGroup !== 'ALL' && <Tag color="blue">{selectedGroupLabel}</Tag>}
           </div>
 
           <div className="results-browser__list">
@@ -578,10 +506,10 @@ const DataExplorationResultsPage: React.FC = () => {
                     <span className="results-source-row__body">
                       <span className="results-source-row__title-row">
                         <strong title={source.name}>{source.name || sourceId}</strong>
-                        <Tag>{source.dbType || '数据库'}</Tag>
+                        <Tag>{dataSourceTypeLabel(source.dbType)}</Tag>
                       </span>
                       <span className="results-source-row__meta">
-                        <span>{sourceTypeLabel(source.dbType)}</span>
+                        <span>{getDataSourceCategory(source.dbType).label}</span>
                         {source.jdbcUrl && <><i>·</i><span title={source.jdbcUrl}>{source.jdbcUrl}</span></>}
                         <i>·</i>
                         <span className="results-source-row__owners" title={`${owner.unit} / ${owner.system}`}>
@@ -613,8 +541,8 @@ const DataExplorationResultsPage: React.FC = () => {
             <div className="results-inspector__hero">
               <span className="results-inspector__hero-icon"><DatabaseOutlined /></span>
               <div>
-                <span className="results-inspector__type">{GROUP_LABELS[selectedGroup]}</span>
-                <h3>{selectedGroup === 'ALL' ? '全部探查结果' : `${GROUP_LABELS[selectedGroup]}探查结果`}</h3>
+                <span className="results-inspector__type">{selectedGroupLabel}</span>
+                <h3>{selectedGroup === 'ALL' ? '全部探查结果' : `${selectedGroupLabel}探查结果`}</h3>
               </div>
             </div>
 
@@ -623,7 +551,7 @@ const DataExplorationResultsPage: React.FC = () => {
               <div className="results-inspector__scope-copy">
                 <span>单位 <b>{selectedUnit?.unitName || '全部'}</b></span>
                 <span>业务系统 <b>{selectedBusinessSystem?.systemName || '全部'}</b></span>
-                <span>结果类型 <b>{GROUP_LABELS[selectedGroup]}</b></span>
+                <span>结果类型 <b>{selectedGroupLabel}</b></span>
               </div>
             </section>
 
@@ -643,9 +571,9 @@ const DataExplorationResultsPage: React.FC = () => {
             <section className="results-inspector__section">
               <div className="results-inspector__section-title">类型分布</div>
               <div className="results-inspector__distribution">
-                {EXPLORATION_GROUPS.map((group) => (
+                {DATA_SOURCE_CATEGORIES.map((group) => (
                   <button type="button" key={group.key} onClick={() => handleGroupChange(group.key)}>
-                    <span>{group.label}</span><b>{groupCounts[group.key]}</b>
+                    <span>{group.label}</span><b>{groupCounts.get(group.key) ?? 0}</b>
                   </button>
                 ))}
               </div>

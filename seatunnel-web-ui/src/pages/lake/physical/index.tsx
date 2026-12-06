@@ -30,7 +30,7 @@ import {
 import type { LakePage, LakeResourceStatus, OdsDatabase, PhysicalDataSource } from './types';
 import { useMasterDataNames } from '../useMasterDataNames';
 import { withTimeout } from '@/utils/withTimeout';
-import { DATA_SOURCE_CATEGORIES, type DataSourceCategoryKey } from '@/pages/data-source/dataSourceRegistry';
+import { buildCategoryFilterOptions, type DataSourceCategoryKey } from '@/constants/dataSourceTaxonomy';
 import OdsNameDialog from './OdsNameDialog';
 import { physicalSourcePath, physicalTableCreatePath } from './paths';
 import { PHYSICAL_SOURCE_TYPES } from './presentation';
@@ -69,13 +69,7 @@ const unwrapPage = (data?: LakePage<PhysicalDataSource>): { rows: PhysicalDataSo
   total: Number(data?.pagination?.total || data?.bizData?.length || 0),
 });
 
-const sourceCategories = [
-  { key: 'ALL' as const, label: '全部', dbTypes: PHYSICAL_SOURCE_TYPES },
-  ...DATA_SOURCE_CATEGORIES.map((category) => ({
-    ...category,
-    dbTypes: category.dbTypes.filter((type) => PHYSICAL_SOURCE_TYPES.includes(type)),
-  })).filter(({ dbTypes }) => dbTypes.length > 0),
-];
+const sourceCategories = buildCategoryFilterOptions(PHYSICAL_SOURCE_TYPES);
 
 const resourceTag = (value?: LakeResourceStatus) => (
   <Tag color={value ? statusColor[value] : undefined}>
@@ -93,7 +87,7 @@ const PhysicalResourcesPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState('');
-  const [category, setCategory] = useState<DataSourceCategoryKey | 'ALL'>('RELATIONAL');
+  const [category, setCategory] = useState<DataSourceCategoryKey | 'ALL'>('ALL');
   const [resourceStatus, setResourceStatus] = useState<LakeResourceStatus>();
   const [listError, setListError] = useState<string>();
   const listRequest = useRef(0);

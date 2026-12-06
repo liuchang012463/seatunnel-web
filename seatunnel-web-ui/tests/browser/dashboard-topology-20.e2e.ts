@@ -143,9 +143,10 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
     test("dashboard shares the success-rate scope and applies the linked business system", async ({ page }) => {
       const errors = monitorErrors(page);
       const calls = await mockMetrics(page);
-      const sourceTypes = ["VASTBASE", "HTTP", "KINGBASE", "MYSQL"].map((key, index) => ({
-        key, name: key, count: 9 - index,
-      }));
+      const sourceTypes = [
+        { key: "VASTBASE", count: 8 }, { key: "HTTP", count: 8 }, { key: "KINGBASE", count: 6 },
+        { key: "MYSQL", count: 5 }, { key: "ZEONEDB", count: 3 },
+      ].map((item) => ({ ...item, name: item.key }));
       const inventory = {
         unitCount: 2, businessSystemCount: 1, dataSourceCount: 30,
         databaseCount: 22, schemaCount: 35, tableCount: 101, columnCount: 2100,
@@ -192,7 +193,16 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
         await expect(dashboard.locator(".report-note")).toBeInViewport({ ratio: 1 });
         await expect(dashboard.locator(".inspect-link")).toBeInViewport({ ratio: 1 });
         const labels = dashboard.locator(".source-node .node-copy b");
-        await expect(labels).toHaveText(["海量数据库", "接口服务", "人大金仓", "MySQL"]);
+        await expect(labels).toHaveText(["关系型数据库", "API 服务"]);
+        await expect(dashboard.locator(".source-node .node-state")).toHaveText(["22 个", "8 个"]);
+        const sourceView = dashboard.getByRole("combobox", { name: "数据源视图" });
+        await sourceView.selectOption("breakdown");
+        const breakdown = dashboard.locator("#source-breakdown-panel");
+        await expect(breakdown.locator(".breakdown-total")).toHaveText("22 个");
+        await breakdown.getByRole("button", { name: "API 服务", exact: true }).click();
+        await expect(breakdown.locator(".breakdown-total")).toHaveText("8 个");
+        await expect(breakdown.locator(".donut-chart b")).toHaveText("26.67%");
+        await sourceView.selectOption("overview");
         for (const label of [engine, ...(await labels.all())]) {
           expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         }
@@ -264,8 +274,8 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       const errors = monitorErrors(page);
       const sources = [
         { id: "101", name: "有关联源", dbType: "MYSQL" },
-        { id: "102", name: "有关联目标", dbType: "MYSQL" },
-        { id: "103", name: "无关联源", dbType: "MYSQL", unitId: "8" },
+        { id: "102", name: "有关联目标", dbType: "POSTGRE_SQL" },
+        { id: "103", name: "无关联源", dbType: "ZEONEDB", unitId: "8" },
       ];
       const table = (id: string, name: string, dataSourceId: string) => ({
         id, name, dataSourceId, type: "table", database: "fixture", schema: "public",
@@ -318,6 +328,15 @@ for (const viewport of [...desktopViewports, { width: 1440, height: 768 }]) {
       await expect(overview.getByText("无关联源", { exact: true })).toBeVisible();
       await page.goto("/sync/topology");
       await expect(toggle).toBeChecked();
+      const taxonomy = page.getByRole("navigation", { name: "拓扑类型导航" });
+      const relational = taxonomy.getByRole("region", { name: "关系型数据库" });
+      await relational.getByRole("button", { name: /PostgreSQL/ }).click();
+      await expect(overview.getByText("有关联目标", { exact: true })).toBeVisible();
+      await expect(overview.getByText("有关联源", { exact: true })).toHaveCount(0);
+      await expect(overview.getByText("POSTGRE_SQL", { exact: true })).toHaveCount(0);
+      await relational.getByRole("button", { name: /关系型数据库/ }).click();
+      await expect(overview.getByText("有关联源", { exact: true })).toBeVisible();
+      await taxonomy.getByRole("button", { name: /全部类型/ }).click();
       await overview.getByRole("textbox", { name: "搜索数据源" }).fill("不存在的数据源");
       await expect(overview.getByText("没有匹配的数据源")).toBeVisible();
       await expect(overview.getByRole("button", { name: "显示全部" })).toHaveCount(0);

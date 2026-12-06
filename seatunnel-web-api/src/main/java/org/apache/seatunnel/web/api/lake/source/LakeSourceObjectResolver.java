@@ -161,7 +161,7 @@ public class LakeSourceObjectResolver {
     }
 
     private static boolean supported(DbType dbType) {
-        return dbType == DbType.MYSQL || dbType == DbType.POSTGRE_SQL
+        return dbType == DbType.MYSQL || dbType == DbType.POSTGRE_SQL || dbType == DbType.ZEONEDB
                 || dbType == DbType.JDBC || dbType == DbType.DORIS
                 || dbType == DbType.ORACLE || dbType == DbType.DAMENG
                 || dbType == DbType.KINGBASE || dbType == DbType.VASTBASE;

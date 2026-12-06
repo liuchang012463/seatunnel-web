@@ -1,18 +1,18 @@
 import type { Protocol, ProtocolDirection } from '@/services/protocol';
-import { DATA_SOURCE_CATEGORIES } from '../../data-source/dataSourceRegistry';
+import { DATA_SOURCE_CATEGORIES, dataSourceTypeLabel, getDataSourceCategory } from '@/constants/dataSourceTaxonomy';
 
 export type Direction = ProtocolDirection;
 export type OpenManual = (code: string, direction: Direction) => void;
 
 export const typeLabels: Record<Direction, string> = { SOURCE: 'Source', SINK: 'Sink', TRANSFORM: 'Transform', ENV: 'Env' };
-export const categories = [
-  ...DATA_SOURCE_CATEGORIES.filter(({ key }) => key !== 'OTHER').map(({ key, label }) => ({ key, label })),
-  { key: 'EDGE', label: '边缘接入' },
-];
+export const categories = DATA_SOURCE_CATEGORIES;
 
 export function categoryOf(protocol: Protocol) {
-  // CDC 在后端目录是独立能力分类，展示时与数据源管理中的关系库对齐。
-  return protocol.category === 'CDC' ? 'RELATIONAL' : protocol.category;
+  // EdgeSocket is a transport, not a data-source family. Keep its capability while grouping it under 其他.
+  if (protocol.category === 'EDGE') return 'OTHER';
+  if (protocol.category === 'CDC') return 'RELATIONAL';
+  return dataSourceTypeLabel(protocol.code) !== '未知类型' ? getDataSourceCategory(protocol.code).key
+    : categories.find(({ key }) => key === protocol.category)?.key ?? 'OTHER';
 }
 
 export const compatibleVersion = (protocol: Protocol) => String(protocol.parameters?.compatibleVersions || protocol.defaultVersion || '—');

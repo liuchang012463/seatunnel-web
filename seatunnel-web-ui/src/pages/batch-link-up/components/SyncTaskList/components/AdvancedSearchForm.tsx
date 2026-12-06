@@ -9,7 +9,11 @@ import {
 import { useIntl } from "@umijs/max";
 import { Button, Col, DatePicker, Form, Input, Row, Select, Space } from "antd";
 import { useEffect, useMemo, useState } from "react";
-import DatabaseIcons from "../../../../data-source/icon/DatabaseIcons";
+import type { DefaultOptionType } from "antd/es/select";
+import {
+  buildGroupedDataSourceOptions,
+  DATA_SOURCE_CATEGORIES,
+} from "@/constants/dataSourceTaxonomy";
 
 export interface TaskFilterOption {
   label: React.ReactNode;
@@ -31,6 +35,12 @@ interface AdvancedSearchFormProps {
 }
 
 const { RangePicker } = DatePicker;
+
+const matchDataSourceOption = (input: string, option?: DefaultOptionType) => {
+  const term = input.trim().toLowerCase();
+  return [option?.value, option?.label].some((value) =>
+    typeof value === "string" && value.toLowerCase().includes(term));
+};
 
 const emptyFilters = {
   jobName: undefined,
@@ -93,44 +103,11 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
     onReset();
   };
 
-  const createDataSourceOption = (dbType: string, value: string) => ({
-    label: (
-      <div className="flex items-center gap-2">
-        <DatabaseIcons dbType={dbType} width="14" height="14" />
-        <span>{dbType}</span>
-      </div>
-    ),
-    value,
-  });
-
-  const defaultDataSourceOptions = fileMode
-    ? [
-        createDataSourceOption("FTP", "FTP"),
-        createDataSourceOption("SFTP", "SFTP"),
-        createDataSourceOption("S3", "S3"),
-        createDataSourceOption("MINIO", "MINIO"),
-      ]
-    : [
-        createDataSourceOption("JDBC", "JDBC"),
-        createDataSourceOption("MySql", "MYSQL"),
-        createDataSourceOption("Oracle", "ORACLE"),
-        createDataSourceOption("PostgreSQL", "POSTGRE_SQL"),
-        createDataSourceOption("海量（Vastbase）", "VASTBASE"),
-        createDataSourceOption("Doris", "DORIS"),
-        createDataSourceOption("Elasticsearch", "ELASTICSEARCH"),
-        createDataSourceOption("Kingbase", "KINGBASE"),
-        createDataSourceOption("Dameng", "DAMENG"),
-        createDataSourceOption("H2", "H2"),
-        createDataSourceOption("Kafka", "KAFKA"),
-        createDataSourceOption("HTTP", "HTTP"),
-      ];
-
+  // 文件任务保持原请求值（包括旧 WEB_UPLOAD），分组和展示名与数据源页同源。
+  const fileTypes = DATA_SOURCE_CATEGORIES.find(({ key }) => key === "FILE_TRANSFER")!.dbTypes;
+  const defaultDataSourceOptions = buildGroupedDataSourceOptions(fileMode ? fileTypes : undefined);
   const sourceDataSourceOptions = sourceOptions || (fileMode
-    ? [
-        createDataSourceOption("文件资源库", "FILE_RESOURCE"),
-        createDataSourceOption("本地文件", "WEB_UPLOAD"),
-        ...defaultDataSourceOptions,
-      ]
+    ? buildGroupedDataSourceOptions(["FILE_RESOURCE", "WEB_UPLOAD", ...fileTypes])
     : defaultDataSourceOptions);
   const sinkDataSourceOptions = sinkOptions || defaultDataSourceOptions;
 
@@ -350,11 +327,12 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
                   }),
                 )}
               >
-              <Select
+              <Select<string, DefaultOptionType>
                 id="task-search-source-type"
                 allowClear
                   showSearch
                   placeholder={selectPlaceholder}
+                  filterOption={matchDataSourceOption}
                   options={sourceDataSourceOptions}
                   className="w-full"
                 />
@@ -372,11 +350,12 @@ const AdvancedSearchForm: React.FC<AdvancedSearchFormProps> = ({
                   }),
                 )}
               >
-              <Select
+              <Select<string, DefaultOptionType>
                 id="task-search-sink-type"
                 allowClear
                   showSearch
                   placeholder={selectPlaceholder}
+                  filterOption={matchDataSourceOption}
                   options={sinkDataSourceOptions}
                   className="w-full"
                 />

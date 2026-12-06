@@ -1,19 +1,14 @@
+import { dataSourceTypeLabel, type DataSourceCategoryKey } from '@/constants/dataSourceTaxonomy';
 import type { Protocol, ProtocolCatalog, ProtocolComponent } from '@/services/protocol';
 import { Button, Empty, Spin } from 'antd';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { GovernanceCellText } from '../governance/shared';
 import { categories, categoryOf, compatibleVersion, modesOf, typeLabels, type OpenManual } from './catalog';
 
 type Side = 'SOURCE' | 'SINK';
-const baselineCodes: Record<string, string[]> = {
-  RELATIONAL: ['DAMENG', 'KINGBASE', 'MYSQL', 'POSTGRE_SQL'],
-  OLAP: ['DORIS', 'ELASTICSEARCH'],
-  MESSAGE_QUEUE: ['KAFKA'],
-  FILE_TRANSFER: ['FTP', 'SFTP', 'S3'],
-  API: ['HTTP'],
-  EDGE: ['EDGESOCKET'],
-};
-const baselineNames: Record<string, string> = { KINGBASE: '金仓', POSTGRE_SQL: 'PG', ELASTICSEARCH: 'ES', DORIS: 'Doris' };
+const categoryStyle = (key: DataSourceCategoryKey) => ({
+  '--protocol-category': categories.find((category) => category.key === key)?.color,
+}) as CSSProperties;
 
 function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   return <section className={`protocol-panel ${className}`} aria-label={title}>
@@ -36,7 +31,7 @@ function Coverage({ rows }: { rows: Protocol[] }) {
     { label: '批量', count: rows.filter((p) => modesOf(p).includes('批量')).length, color: '#00c4e5' },
     { label: '实时', count: rows.filter((p) => modesOf(p).includes('实时')).length, color: '#38bdf8' },
     { label: '文件', count: rows.filter((p) => categoryOf(p) === 'FILE_TRANSFER').length, color: '#fbbf24' },
-    { label: '边缘', count: rows.filter((p) => categoryOf(p) === 'EDGE').length, color: '#c084fc' },
+    { label: '边缘', count: rows.filter((p) => p.category === 'EDGE').length, color: '#c084fc' },
   ];
   const total = groups.reduce((sum, item) => sum + item.count, 0);
   let offset = 0;
@@ -73,17 +68,16 @@ export default function ProtocolOverviewTab({ catalog, loading, failed, onDocs }
   const selected = focus || source.find((p) => !category || categoryOf(p) === category) || sink.find((p) => categoryOf(p) === category);
   const selectedSide = focus && active ? active.direction : selected?.supportSource ? 'SOURCE' : 'SINK';
   const counts = (rows: Protocol[], key: string) => rows.filter((p) => categoryOf(p) === key).length;
-  const baseline = (key: string) => baselineCodes[key].flatMap((code) => {
-    const p = protocols.find((item) => item.code === code);
-    if (!p) return [];
-    const name = baselineNames[code] || (code === 'MYSQL' ? 'MySQL' : '');
-    return [(name ? name + ' ' : '') + compatibleVersion(p).replace(/（.*）/, '')];
-  }).join(' · ');
+  const baseline = (key: string) => protocols.filter((protocol) => categoryOf(protocol) === key).slice(0, 4)
+    .map((protocol) => {
+      const type = dataSourceTypeLabel(protocol.code);
+      return (type === '未知类型' ? protocol.name : type) + ' ' + compatibleVersion(protocol).replace(/（.*）/, '');
+    }).join(' · ');
   const open = (c: ProtocolComponent) => onDocs(c.code, c.direction);
   const side = (direction: Side, items: Protocol[]) => <section className="protocol-topology-side" data-side={direction}>
     <h3>{direction === 'SOURCE' ? 'Source 接入协议' : 'Sink 写出协议'}（{items.length}）</h3>
     <div className="protocol-nodes">
-      {items.map((p) => <button type="button" key={p.code} className="protocol-node" data-category={categoryOf(p)}
+      {items.map((p) => <button type="button" key={p.code} className="protocol-node" data-category={categoryOf(p)} style={categoryStyle(categoryOf(p))}
         data-dimmed={!!category && categoryOf(p) !== category} aria-pressed={selected?.code === p.code && selectedSide === direction}
         title={p.name} onClick={() => setActive({ code: p.code, direction })}>
         <i aria-hidden="true" /><span className="protocol-node-name">{p.name}</span>
@@ -97,7 +91,7 @@ export default function ProtocolOverviewTab({ catalog, loading, failed, onDocs }
       <aside className="protocol-rail">
         <Panel title="数据源分类">
           <div className="protocol-category-cards protocol-panel-pad">
-            {categories.map(({ key, label }) => <button type="button" key={key} data-category={key} aria-pressed={category === key}
+            {categories.map(({ key, label }) => <button type="button" key={key} data-category={key} style={categoryStyle(key)} aria-pressed={category === key}
               onClick={() => setCategory(category === key ? undefined : key)}>
               <span><i aria-hidden="true" />{label}</span><span>源 {counts(source, key)} / 写 {counts(sink, key)}</span>
             </button>)}

@@ -1,3 +1,4 @@
+import { dataSourceTypeLabel } from '@/constants/dataSourceTaxonomy';
 import DatabaseIcons from '@/pages/data-source/icon/DatabaseIcons';
 import StatusChip from '@/components/StatusChip';
 import { getJobStatusView } from '@/pages/common/utils/jobStatus';
@@ -70,7 +71,7 @@ export const TopologyAssetNode = memo(function TopologyAssetNode({ id, data }: N
         {summary?.description || '暂无表注释'}
       </p>}
       <div className="data-topology-node-types" title={asset.fullyQualifiedName}>
-        <span>{[dbType, summary?.tableType ?? (table ? '表' : asset.type)].filter(Boolean).join(' · ')}</span>
+        <span>{[dbType && dataSourceTypeLabel(dbType), summary?.tableType ?? (table ? '表' : asset.type)].filter(Boolean).join(' · ')}</span>
         <small>{asset.fullyQualifiedName}</small>
       </div>
       {table && <div className="data-topology-node-metrics">

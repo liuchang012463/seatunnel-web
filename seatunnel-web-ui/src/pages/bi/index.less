@@ -464,6 +464,8 @@
 .bi-dashboard .node-icon { display: grid; grid-row: span 2; place-items: center; width: 30px; height: 30px; border: 1px solid currentColor; background: rgba(0, 25, 34, 0.75); box-shadow: 0 0 10px color-mix(in srgb, currentColor, transparent 72%); }
 .bi-dashboard .node-copy { min-width: 0; }
 .bi-dashboard .node-copy b { display: block; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* Classification labels can be longer than individual connector names. */
+.bi-dashboard .source-node .node-copy b { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .bi-dashboard .node-copy small { display: block; overflow: hidden; color: var(--text-sub); font: 400 14px var(--font-cn); text-overflow: ellipsis; white-space: nowrap; }
 .bi-dashboard .node-state { display: flex; align-items: center; gap: 4px; color: currentColor; font: 400 15px var(--font-num); }
 .bi-dashboard .node-state i { width: 4px; height: 4px; background: currentColor; border-radius: 50%; box-shadow: 0 0 5px currentColor; }

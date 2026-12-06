@@ -1,3 +1,4 @@
+import { buildGroupedDataSourceOptions, DATA_SOURCE_REGISTRY, dataSourceTypeLabel } from '@/constants/dataSourceTaxonomy';
 import AdvancedConfig from '@/components/AdvancedConfig';
 import StatusChip from '@/components/StatusChip';
 import { dataSourceCatalogApi, testDataSourceConnection } from '@/pages/data-source/service';
@@ -11,18 +12,15 @@ import EdgeConnectionCheck from './EdgeConnectionCheck';
 import './style.less';
 
 const workspace = '/sync/cloud-edge';
-const targets = {
-  MYSQL: 'MySQL', POSTGRE_SQL: 'PostgreSQL', DAMENG: '达梦', KINGBASE: '人大金仓',
-  VASTBASE: '海量', ZEONEDB: 'ZeoneDB-D', ORACLE: 'Oracle', DORIS: 'Doris',
-  KAFKA: 'Kafka', ELASTICSEARCH: 'Elasticsearch', JDBC: '通用 JDBC',
-};
+const targetTypes = DATA_SOURCE_REGISTRY.filter(({ cloudEdgeTarget }) => cloudEdgeTarget).map(({ dbType }) => dbType);
+const targetOptions = buildGroupedDataSourceOptions(targetTypes);
 const syncModes = [
   { value: 'INCREMENTAL', label: '增量差异同步（推荐）', description: '持续引接边缘端采集的新记录' },
   { value: 'FULL', label: '全量镜像同步' },
 ];
 const steps = ['基础配置', '连接与引擎', '写入配置与环境'];
 const mappingTypes = ['STRING', 'BOOLEAN', 'INT', 'BIGINT', 'FLOAT', 'DOUBLE', 'DATE', 'TIMESTAMP'];
-interface Source { id: Id; name: string; dbType: keyof typeof targets; sinkEnabled: boolean }
+interface Source { id: Id; name: string; dbType: string; sinkEnabled: boolean }
 const readSources = () => getData<Source[]>('/api/v1/data-source/all');
 const asOptions = (values: string[]) => values.filter(Boolean).map((value) => ({ value }));
 const testStates = {
@@ -42,7 +40,7 @@ const tuning = [
 ];
 
 interface Fields {
-  name: string; syncMode: string; remark?: string; targetType: keyof typeof targets;
+  name: string; syncMode: string; remark?: string; targetType: string;
   edgeAgentConfigId?: Id; sinkDatasourceId: Id; database?: string; targetTableName: string; autoCreateTable: boolean;
   jsonMode: boolean; fields?: { name: string; type: string }[]; checkpointInterval: number; priority: string;
   [key: string]: unknown;
@@ -176,10 +174,10 @@ function TaskWizard({ row }: { row?: CloudTask }) {
     if (part === 'engine') { setEngineState('idle'); setEngineDetail(''); }
     else { setTargetState('idle'); setTargetDetail(''); }
   };
-  const updateTarget = (value: keyof typeof targets) => {
+  const updateTarget = (value: string) => {
     const name = form.getFieldValue('name');
     if (!name || name === generatedName.current) {
-      generatedName.current = '边缘接入-至-' + targets[value] + '任务';
+      generatedName.current = '边缘接入-至-' + dataSourceTypeLabel(value) + '任务';
       form.setFieldValue('name', generatedName.current);
     }
     form.setFieldValue('sinkDatasourceId', undefined);
@@ -218,7 +216,7 @@ function TaskWizard({ row }: { row?: CloudTask }) {
         <div className="cloud-edge-grid">
           <Form.Item label="来源"><Input value="Edge Agent（EdgeSocket 边缘接入）" readOnly /></Form.Item>
           <Form.Item name="targetType" label="去向类型" rules={[{ required: true }]}><Select onChange={updateTarget}
-            options={Object.entries(targets).map(([value, label]) => ({ value, label }))} /></Form.Item>
+            options={targetOptions} /></Form.Item>
         </div>
         <h3>任务信息</h3>
         <Form.Item name="name" label="任务名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} showCount /></Form.Item>

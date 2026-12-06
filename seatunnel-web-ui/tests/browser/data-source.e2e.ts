@@ -143,7 +143,7 @@ test('数据源新增表单显示计数和行内提交结果，并阻止重复�
   const create = page.locator('.datasource-create-button');
   await create.click();
   const dialog = page.getByRole('dialog', { name: /新增数据源/ });
-  await dialog.getByRole('button', { name: /^MYSQL/ }).click();
+  await dialog.getByRole('button', { name: /^MySQL/ }).click();
   const name = dialog.getByRole('textbox', { name: /数据源名称/ });
   const status = dialog.locator('.datasource-editor-submit-status');
   const submit = dialog.getByRole('button', { name: /完\s*成/ });

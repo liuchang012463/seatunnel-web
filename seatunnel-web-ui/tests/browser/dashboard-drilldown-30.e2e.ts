@@ -56,9 +56,10 @@ for (const viewport of dashboardViewports) {
     test("dashboard restores animated paths and isolates the two statistic filters", async ({ page }) => {
       const errors = monitorErrors(page);
       const calls = await mockMetrics(page);
-      const sourceTypes = ["VASTBASE", "HTTP", "KINGBASE", "MYSQL"].map((key, index) => ({
-        key, name: key, count: 9 - index,
-      }));
+      const sourceTypes = [
+        { key: "VASTBASE", count: 8 }, { key: "HTTP", count: 8 }, { key: "KINGBASE", count: 6 },
+        { key: "MYSQL", count: 5 }, { key: "ZEONEDB", count: 3 },
+      ].map((item) => ({ ...item, name: item.key }));
       const inventory = {
         unitCount: 2, businessSystemCount: 1, dataSourceCount: 30,
         databaseCount: 22, schemaCount: 35, tableCount: 101, columnCount: 2100,
@@ -104,7 +105,8 @@ for (const viewport of dashboardViewports) {
         )).toBe(true);
         await expect(dashboard.locator(".report-note")).toBeInViewport({ ratio: 1 });
         const labels = dashboard.locator(".source-node .node-copy b");
-        await expect(labels).toHaveText(["海量数据库", "接口服务", "人大金仓", "MySQL"]);
+        await expect(labels).toHaveText(["关系型数据库", "API 服务"]);
+        await expect(dashboard.locator(".source-node .node-state")).toHaveText(["22 个", "8 个"]);
         for (const label of [engine, ...(await labels.all())]) {
           expect(await label.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
         }
@@ -163,7 +165,8 @@ for (const viewport of dashboardViewports) {
 
       // Assert the rendered dashes, not particle positions or the animated engine halo.
       const lines = topology.locator(".edge-flow");
-      await expect(lines).toHaveCount(14);
+      // Two data-source categories, four task types and six resource summaries.
+      await expect(lines).toHaveCount(12);
       const readOffsets = () => lines.evaluateAll((paths) => paths.map((path) =>
         Number.parseFloat(getComputedStyle(path).strokeDashoffset)));
       const before = await readOffsets();

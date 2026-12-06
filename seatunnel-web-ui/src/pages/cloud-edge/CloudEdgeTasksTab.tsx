@@ -1,5 +1,6 @@
 import { LIST_PAGINATION } from '@/config/pagination';
 import { cloudBase, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
+import { dataSourceTypeLabel } from '@/constants/dataSourceTaxonomy';
 import { TASK_DETAILS_ACTION, taskDetailsTitle } from '@/pages/common/utils/taskDetails';
 import { deleteData, getData, postData, type Id } from '@/services/protocol';
 import { history, useAccess, useModel } from '@umijs/max';
@@ -21,7 +22,7 @@ function targetLabel(task: CloudTask) {
   } catch {
     // A legacy row with incomplete connector settings still has a readable task overview.
   }
-  return [task.sinkDatasourceName || task.sinkType, location].filter(Boolean).join(' · ') || '—';
+  return [task.sinkDatasourceName || dataSourceTypeLabel(task.sinkType), location].filter(Boolean).join(' · ') || '—';
 }
 
 export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onPoll, onChanged, onConfigure }: {

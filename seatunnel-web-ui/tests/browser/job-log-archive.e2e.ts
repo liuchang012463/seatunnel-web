@@ -169,7 +169,7 @@ test('cloud edge switches between error pages and cursor-bounded raw logs', asyn
   await dialog.getByRole('button', { name: '加载更新日志' }).click();
   await expect(logs).toHaveText('最新日志已读');
   await dialog.getByRole('tab', { name: '配置与信息' }).click();
-  await expect(dialog.getByText('MYSQL · events', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('MySQL · events', { exact: true })).toBeVisible();
   await dialog.getByRole('tab', { name: 'HOCON', exact: true }).click();
   await expect(dialog.getByText('source { EdgeSocket {} }')).toBeVisible();
 });

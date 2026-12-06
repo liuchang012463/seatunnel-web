@@ -1,8 +1,8 @@
 import type { DataSourceRecord, DataSourceTopologyNode } from '@/pages/data-source/types';
 import {
-  DATA_SOURCE_CATEGORIES,
+  buildCategoryFilterOptions,
   type DataSourceCategoryKey,
-} from '@/pages/data-source/dataSourceRegistry';
+} from '@/constants/dataSourceTaxonomy';
 import type { TreeDataNode } from 'antd';
 
 export const explorationStatus = (status?: string) => {
@@ -85,14 +85,7 @@ export interface ExplorationTaskCategory {
 }
 
 /** Same taxonomy as data-source management, plus an "全部" option for the probe task filter. */
-export const EXPLORATION_TASK_CATEGORIES: readonly ExplorationTaskCategory[] = [
-  { key: 'ALL', label: '全部类型', dbTypes: [] },
-  ...DATA_SOURCE_CATEGORIES.map((category) => ({
-    key: category.key as ExplorationTaskCategoryKey,
-    label: category.label,
-    dbTypes: category.dbTypes,
-  })),
-];
+export const EXPLORATION_TASK_CATEGORIES: readonly ExplorationTaskCategory[] = buildCategoryFilterOptions();
 
 export const DEFAULT_EXPLORATION_TASK_CATEGORY: ExplorationTaskCategoryKey = 'RELATIONAL';
 

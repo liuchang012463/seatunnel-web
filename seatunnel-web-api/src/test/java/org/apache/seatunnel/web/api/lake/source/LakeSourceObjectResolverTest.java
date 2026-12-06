@@ -16,6 +16,8 @@ import org.apache.seatunnel.web.dao.repository.MetadataBindingDao;
 import org.apache.seatunnel.web.spi.enums.DbType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,11 +33,12 @@ class LakeSourceObjectResolverTest {
     @Mock private MetadataBindingDao metadataBindingDao;
     @Mock private OpenMetadataClient openMetadataClient;
 
-    @Test
-    void resolvesOwnedUuidAndProducesSourceBaseline() {
+    @ParameterizedTest
+    @EnumSource(value = DbType.class, names = {"MYSQL", "ZEONEDB"})
+    void resolvesOwnedUuidAndProducesSourceBaseline(DbType dbType) {
         DataSource source = new DataSource();
         source.setId(7L);
-        source.setDbType(DbType.MYSQL);
+        source.setDbType(dbType);
         source.setStatus(DataSourceLifecycleStatus.ENABLED);
         MetadataSourceBinding binding = new MetadataSourceBinding();
         binding.setDesiredState(MetadataDesiredState.ACTIVE);

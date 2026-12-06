@@ -151,9 +151,10 @@ for (const viewport of viewports) {
     test('物理入湖按原支持类型筛选，技术标识不进入主视图', async ({ page }) => {
       const errors = listenForErrors(page);
       let lastTypes: string[] = [];
+      const zeone = { ...source, sourceDataSourceId: 63, sourceDataSourceName: '验收 ZeoneDB-D', dbType: 'ZEONEDB', odsDatabase: undefined };
       await page.route('**/api/v1/lake/physical/datasources/page', (route) => {
         lastTypes = route.request().postDataJSON().dbTypes || [];
-        return route.fulfill(fulfill(data(lastTypes.includes('MYSQL') ? [source] : [])));
+        return route.fulfill(fulfill(data([source, zeone].filter((row) => lastTypes.includes(row.dbType)))));
       });
       await page.route('**/api/v1/lake/physical/datasources/60', (route) => route.fulfill(fulfill(source)));
       await page.route('**/api/v1/lake/physical/databases/61/inventory', (route) => route.fulfill(fulfill(inventory)));
@@ -168,9 +169,12 @@ for (const viewport of viewports) {
       await page.goto('/lake/resources');
       const categories = page.getByRole('group', { name: '数据源分类' });
       await expect(categories.getByRole('button')).toHaveCount(3);
+      await expect(categories.getByRole('button', { name: '全部类型' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: zeone.sourceDataSourceName, exact: true })).toBeVisible();
+      expect(lastTypes).toContain('ZEONEDB');
       await categories.getByRole('button', { name: 'OLAP 数据库' }).click();
       await expect.poll(() => lastTypes).toEqual(['DORIS']);
-      await categories.getByRole('button', { name: /^全\s*部$/ }).click();
+      await categories.getByRole('button', { name: '全部类型' }).click();
       const nameButton = page.getByRole('button', { name: sourceName, exact: true });
       await expect(nameButton).toBeInViewport({ ratio: 1 });
       const cell = nameButton.locator('xpath=ancestor::td');
