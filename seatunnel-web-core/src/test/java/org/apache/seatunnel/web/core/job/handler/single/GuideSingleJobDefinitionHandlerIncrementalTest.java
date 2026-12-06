@@ -114,6 +114,19 @@ class GuideSingleJobDefinitionHandlerIncrementalTest {
     }
 
     @Test
+    void rejectsAnExplicitlyClearedHttpTimeFormatButKeepsTheLegacyDefaultWhenMissing() {
+        var command = validHttpCommand("{\"status\":\"active\"}");
+        var source = sourceConfig(command);
+        var incremental = new java.util.HashMap<>((Map<String, Object>) source.get("incrementalConfig"));
+        source.put("incrementalConfig", incremental);
+        incremental.put("timeFormat", "  ");
+        var error = assertThrows(IllegalArgumentException.class, () -> handler.validate(command));
+        assertTrue(error.getMessage().contains("请填写 HTTP 增量时间格式"));
+        incremental.remove("timeFormat");
+        assertDoesNotThrow(() -> handler.validate(command));
+    }
+
+    @Test
     void rejectsHttpTimeFormatThatNeedsATimeZoneOffset() {
         BatchGuideSingleIncrementalJobSaveCommand command = validHttpCommand(
                 "{\"status\":\"active\"}");

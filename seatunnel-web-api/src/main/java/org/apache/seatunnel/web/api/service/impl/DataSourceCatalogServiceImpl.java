@@ -314,11 +314,19 @@ public class DataSourceCatalogServiceImpl implements DataSourceCatalogService {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "method");
         }
 
+        Map<String, String> previewValues;
         try {
-            Map<String, String> previewValues = RuntimeParameterRenderer.previewValues();
+            previewValues = RuntimeParameterRenderer.previewValues(getText(requestBody, "timeFormat"));
+        } catch (IllegalArgumentException e) {
+            log.debug("Rejected invalid HTTP incremental time format for interface preview, datasourceId={}", datasourceId);
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
+                    "HTTP 增量时间格式不合法，请使用 Java 日期时间格式，例如 yyMMddHHmmss");
+        }
+
+        try {
             Map<String, Object> params = asObjectMap(
                     RuntimeParameterRenderer.renderValue(requestBody.get("params"), previewValues));
-            String url = HttpRequestSupport.resolveUrl(httpParam.getBaseUrl(), path);
+            String url = HttpRequestSupport.resolveUrl(httpParam.getBaseUrl(), RuntimeParameterRenderer.renderText(path, previewValues));
             url = appendQueryParams(url, params);
 
             Map<String, String> headers = toStringMap(requestBody.get("headers"));

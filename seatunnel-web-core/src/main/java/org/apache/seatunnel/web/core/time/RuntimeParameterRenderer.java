@@ -3,7 +3,6 @@ package org.apache.seatunnel.web.core.time;
 import org.apache.seatunnel.web.common.utils.JSONUtils;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +22,6 @@ public final class RuntimeParameterRenderer {
 
     private static final Pattern PLACEHOLDER_PATTERN =
             Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
-    private static final DateTimeFormatter PREVIEW_FORMATTER =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private RuntimeParameterRenderer() {
     }
@@ -34,10 +31,17 @@ public final class RuntimeParameterRenderer {
      * scheduled task, such as the HTTP response parser in the UI.
      */
     public static Map<String, String> previewValues() {
-        LocalDateTime windowEnd = LocalDateTime.now().withNano(0);
+        return previewValues(null);
+    }
+
+    public static Map<String, String> previewValues(String timeFormat) {
+        return previewValues(timeFormat, LocalDateTime.now().withNano(0));
+    }
+
+    static Map<String, String> previewValues(String timeFormat, LocalDateTime windowEnd) {
         LocalDateTime windowStart = windowEnd.minusMinutes(30);
-        String start = PREVIEW_FORMATTER.format(windowStart);
-        String end = PREVIEW_FORMATTER.format(windowEnd);
+        String start = IncrementalSqlRenderer.format(windowStart, timeFormat);
+        String end = IncrementalSqlRenderer.format(windowEnd, timeFormat);
 
         Map<String, String> values = new LinkedHashMap<>();
         values.put("window_start", start);

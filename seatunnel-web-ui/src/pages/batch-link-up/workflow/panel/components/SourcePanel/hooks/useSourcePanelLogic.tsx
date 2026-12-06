@@ -183,7 +183,7 @@ export function useSourcePanelLogic({
             schemaName: undefined,
             table: undefined,
             incrementalConfig: undefined,
-        dataValidity: undefined,
+            dataValidity: undefined,
           });
         }
       } catch (error) {
@@ -346,6 +346,11 @@ export function useSourcePanelLogic({
       setSqlPopoverOpen(false);
       setResolvePopoverOpen(false);
 
+      const currentNode = nodeDataRef.current;
+      const nextType = option?.dbType || currentNode?.dbType || "MYSQL";
+      const keepHttpFormat = String(currentNode?.dbType || '').toUpperCase() === 'HTTP'
+        && String(nextType).toUpperCase() === 'HTTP'
+        && currentNode?.config?.incrementalConfig?.timeFormat != null;
       updateNode(
         {
           dataSourceId: value,
@@ -355,17 +360,19 @@ export function useSourcePanelLogic({
           index_list: undefined,
           table: undefined,
           sql: "",
-          incrementalConfig: undefined,
-        dataValidity: undefined,
+          incrementalConfig: keepHttpFormat
+            ? { enabled: true, timeFormat: currentNode.config.incrementalConfig.timeFormat }
+            : undefined,
+          dataValidity: undefined,
         },
         {
-          title: option?.label || nodeData?.title,
-          dbType: option?.dbType || nodeData?.dbType || "MYSQL",
+          title: option?.label || currentNode?.title,
+          dbType: nextType,
         },
         resetSchemaMeta
       );
     },
-    [nodeData, updateNode]
+    [updateNode]
   );
 
   const handleDatabaseChange = useCallback(

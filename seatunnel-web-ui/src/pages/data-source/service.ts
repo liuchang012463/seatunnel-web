@@ -632,8 +632,9 @@ export const dataSourceCatalogApi = {
   parseHttpResponse: (
     datasourceId: string,
     requestBody: any,
+    options?: RequestOptions,
   ): Promise<{ code: number; data: { status: number; body: string; json: unknown }; message?: string }> => {
-    return HttpUtils.post(`${apiPrefixCatalog}/parse-http/${datasourceId}`, requestBody);
+    return HttpUtils.post(`${apiPrefixCatalog}/parse-http/${datasourceId}`, requestBody, options);
   },
 
   buildSqlTemplate: (

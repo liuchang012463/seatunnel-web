@@ -25,6 +25,21 @@ export function detectHttpTimeFormat(sample: string): HttpTimeFormatDetection {
     return { kind: 'unsupported', reason: 'timezone' };
   }
 
+  // Compact 12- and 14-digit values are calendar timestamps, not Unix epochs.
+  const compact = /^(\d{4}|\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(value);
+  if (compact) {
+    const [, yearText, monthText, dayText, hour, minute, second] = compact;
+    // DateTimeFormatter's two-digit year is resolved in the range 2000–2099.
+    const year = Number(yearText) + (yearText.length === 2 ? 2000 : 0);
+    const month = Number(monthText);
+    const day = Number(dayText);
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)
+      || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) {
+      return { kind: 'unsupported', reason: 'invalid' };
+    }
+    return { kind: 'detected', pattern: `${'y'.repeat(yearText.length)}MMddHHmmss`, sample: value };
+  }
+
   const match = /^(\d{4})([-/])(\d{2})\2(\d{2})(?:([ T])(\d{2}):(\d{2})(?::(\d{2})(?:([.,])(\d{1,9}))?)?)?$/.exec(value);
   if (!match) {
     return { kind: 'unsupported', reason: 'invalid' };

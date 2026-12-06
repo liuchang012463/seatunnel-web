@@ -406,6 +406,15 @@ export default function Workflow({
       message.warning(mappingIssue);
       return false;
     }
+    if (basicConfig?.mode === "GUIDE_SINGLE_INCREMENTAL") {
+      const source = workflowGraph.nodes.find((node) => node.data?.nodeType === 'source')?.data;
+      const timeFormat = source?.config?.incrementalConfig?.timeFormat;
+      if (String(source?.dbType || source?.config?.dbType).toUpperCase() === 'HTTP'
+        && typeof timeFormat === 'string' && !timeFormat.trim()) {
+        message.warning('请填写 HTTP 增量时间格式');
+        return false;
+      }
+    }
     const total =
       (checkStat as any)?.total ??
       (checkStat as any)?.count ??

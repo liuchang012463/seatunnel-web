@@ -16,7 +16,7 @@ import {
   Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dataSourceCatalogApi } from '@/pages/data-source/service';
 import './HttpNodeConfig.less';
 import {
@@ -237,7 +237,7 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
     if (incrementalConfig.fieldName === undefined || incrementalConfig.fieldName === null) {
       patch.fieldName = '';
     }
-    if (!incrementalConfig.timeFormat) {
+    if (incrementalConfig.timeFormat == null) {
       patch.timeFormat = DEFAULT_HTTP_TIME_FORMAT;
     }
     if (incrementalConfig.startValue === undefined || incrementalConfig.startValue === null) {
@@ -259,8 +259,10 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
   const setPageType = (value: string) =>
     onChange({ pageing: value === 'NONE' ? undefined : { page_type: value } });
 
-  const schemaConfig = asRecord(config.schema);
-  const schemaFields = asRecord(schemaConfig.fields ?? schemaConfig);
+  const schemaFields = useMemo(() => {
+    const schema = asRecord(config.schema);
+    return asRecord(schema.fields ?? schema);
+  }, [config.schema]);
   const incrementalConfig = asRecord(config.incrementalConfig);
   const [parseLoading, setParseLoading] = useState(false);
   const [parsedJson, setParsedJson] = useState<unknown>();
@@ -270,15 +272,23 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
   const [timeFormatSample, setTimeFormatSample] = useState('');
   const parsedRequestRef = useRef<string>();
 
+  const timeFormat = isIncremental ? String(incrementalConfig.timeFormat ?? DEFAULT_HTTP_TIME_FORMAT) : undefined;
   const requestSignature = JSON.stringify({
+    dataSourceId: config.dataSourceId,
+    timeFormat,
     path: config.path || '',
     method,
     params: config.params || {},
     headers: config.headers || {},
     body: config.body || '',
   });
+  const latestRequest = useRef({ signature: requestSignature });
+  if (latestRequest.current.signature !== requestSignature) {
+    latestRequest.current = { signature: requestSignature };
+  }
+  const manualParseGeneration = useRef(0);
   const selectedContentField = String(config.contentField || '');
-  const selectedSchemaFields = asRecord(schemaFields);
+  const selectedSchemaFields = schemaFields;
   const timeFieldOptions = Object.entries(selectedSchemaFields)
     .filter(([, type]) => /date|time|timestamp/i.test(String(type || '')))
     .map(([name, type]) => ({
@@ -320,11 +330,12 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
     });
     setSchemaCandidates((current) => (current.length ? current : persistedCandidates));
 
-    if (!config.dataSourceId || !String(config.path || '').trim()) {
+    if (!config.dataSourceId || !String(config.path || '').trim() || (isIncremental && !timeFormat?.trim())) {
       return;
     }
 
     let cancelled = false;
+    const manualGeneration = manualParseGeneration.current;
     const restoreResponseSchema = async () => {
       try {
         const response = await dataSourceCatalogApi.parseHttpResponse(String(config.dataSourceId), {
@@ -333,8 +344,9 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
           params: config.params || {},
           headers: config.headers || {},
           body: config.body || '',
-        });
-        if (cancelled || response?.code !== 0) {
+          timeFormat,
+        }, { skipErrorHandler: true });
+        if (cancelled || manualParseGeneration.current !== manualGeneration || response?.code !== 0) {
           return;
         }
 
@@ -368,11 +380,14 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
       }
     };
 
-    void restoreResponseSchema();
+    // Let edits settle before re-reading the endpoint to restore a saved response sample.
+    const timer = window.setTimeout(() => void restoreResponseSchema(), 350);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [config.body, config.dataSourceId, config.headers, config.params, config.path, format, method, selectedContentField, selectedSchemaFields]);
+  }, [config.body, config.dataSourceId, config.headers, config.params, config.path, format, isIncremental,
+    method, timeFormat, selectedContentField, selectedSchemaFields]);
 
   useEffect(() => {
     if (parsedRequestRef.current && parsedRequestRef.current !== requestSignature) {
@@ -391,6 +406,8 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
     incrementalConfig,
   ]);
 
+  useEffect(() => setParseLoading(false), [requestSignature]);
+
   const handleParseHttp = async () => {
     if (!config.dataSourceId) {
       message.warning('请先选择 HTTP 数据源');
@@ -401,6 +418,14 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
       return;
     }
 
+    if (isIncremental && !timeFormat?.trim()) {
+      message.warning('请填写 HTTP 增量时间格式');
+      return;
+    }
+
+    const request = latestRequest.current;
+    const parseGeneration = ++manualParseGeneration.current;
+    const isCurrent = () => request === latestRequest.current && parseGeneration === manualParseGeneration.current;
     setParseLoading(true);
     try {
       const response = await dataSourceCatalogApi.parseHttpResponse(String(config.dataSourceId), {
@@ -409,7 +434,9 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
         params: config.params || {},
         headers: config.headers || {},
         body: config.body || '',
-      });
+        timeFormat,
+      }, { skipErrorHandler: true });
+      if (!isCurrent()) return;
       if (response?.code !== 0) {
         message.error(getHttpErrorMessage(response, '接口解析失败，请检查请求参数和响应格式'));
         return;
@@ -430,9 +457,9 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
           : {}),
       });
     } catch (error: any) {
-      message.error(getHttpErrorMessage(error, '接口解析失败，请检查请求参数和响应格式'));
+      if (isCurrent()) message.error(getHttpErrorMessage(error, '接口解析失败，请检查请求参数和响应格式'));
     } finally {
-      setParseLoading(false);
+      if (isCurrent()) setParseLoading(false);
     }
   };
 
@@ -542,7 +569,9 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
             hint="时间字段的格式，例如 yyyy-MM-dd HH:mm:ss。"
           >
             <Input
-              value={incrementalConfig.timeFormat || DEFAULT_HTTP_TIME_FORMAT}
+              aria-label="增量时间格式"
+              value={incrementalConfig.timeFormat ?? ''}
+              status={typeof incrementalConfig.timeFormat === 'string' && !incrementalConfig.timeFormat.trim() ? 'error' : undefined}
               placeholder={DEFAULT_HTTP_TIME_FORMAT}
               onChange={(event) =>
                 onChange({

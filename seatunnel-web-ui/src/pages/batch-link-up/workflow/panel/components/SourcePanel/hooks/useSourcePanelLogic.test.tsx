@@ -47,3 +47,23 @@ it('clears the SQL table and ignores old table responses when the database chang
   await act(async () => { resolveOldTables({ data: [{ value: 'old_table' }] }); });
   expect(result.current.tableOptions.map((option) => option.value)).toEqual(['new_table']);
 });
+
+it('preserves a custom incremental time format when replacing an HTTP data source', async () => {
+  fetchDataSourceOptions.mockResolvedValue({ data: [{ value: '2', label: '备用 HTTP', dbType: 'HTTP' }] });
+  const onNodeDataChange = jest.fn();
+  const selectedNode = {
+    id: 'source',
+    data: { title: 'HTTP', dbType: 'HTTP', config: {
+      dataSourceId: '1', incrementalConfig: { enabled: true, timeFormat: 'yyMMddHHmmss', fieldName: 'old_time' },
+    } },
+  };
+  const scheduleConfig = {};
+  const { result } = renderHook(() => useSourcePanelLogic({
+    selectedNode, onNodeDataChange, scheduleConfig, qualityDetailRef: undefined,
+  }));
+  await act(async () => result.current.handleDataSourceChange('2', { label: '备用 HTTP', dbType: 'HTTP' }));
+  expect(onNodeDataChange).toHaveBeenLastCalledWith('source', expect.objectContaining({
+    dbType: 'HTTP',
+    config: expect.objectContaining({ dataSourceId: '2', incrementalConfig: { enabled: true, timeFormat: 'yyMMddHHmmss' } }),
+  }));
+});

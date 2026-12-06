@@ -9,12 +9,12 @@ import org.apache.seatunnel.web.core.job.handler.JobDefinitionModeHandler;
 import org.apache.seatunnel.web.core.job.handler.JobRuntimeContextFactory;
 import org.apache.seatunnel.web.core.job.bridge.LakeManagedMappingPrefillService;
 import org.apache.seatunnel.web.core.time.IncrementalConfigResolver;
+import org.apache.seatunnel.web.core.time.IncrementalSqlRenderer;
 import org.apache.seatunnel.web.spi.bean.dto.command.GuideSingleJobContentCommand;
 import org.apache.seatunnel.web.spi.bean.dto.command.JobDefinitionSaveCommand;
 import org.apache.seatunnel.web.spi.bean.dto.config.JobScheduleConfig;
 import org.springframework.stereotype.Component;
 
-import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -342,15 +342,15 @@ public class GuideSingleJobDefinitionHandler implements JobDefinitionModeHandler
             throw new IllegalArgumentException("HTTP 增量配置未启用");
         }
 
-        String timeFormat = firstNonBlank(
-                sourceIncremental.get("timeFormat"),
-                IncrementalConfigResolver.DEFAULT_TIME_FORMAT);
+        Object configuredFormat = sourceIncremental.get("timeFormat");
+        String timeFormat = firstNonBlank(configuredFormat);
+        if (configuredFormat != null && timeFormat.isEmpty()) {
+            throw new IllegalArgumentException("请填写 HTTP 增量时间格式");
+        }
         try {
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern(timeFormat);
-            // Runtime windows are LocalDateTime values; validate the pattern
-            // against that exact temporal type so zone/offset tokens fail here.
-            formatter.format(LocalDateTime.of(2000, 1, 2, 3, 4, 5, 123_456_789));
-        } catch (DateTimeException | IllegalArgumentException error) {
+            // Use exactly the same LocalDateTime formatter as previews and scheduled runs.
+            IncrementalSqlRenderer.format(LocalDateTime.of(2000, 1, 2, 3, 4, 5, 123_456_789), timeFormat);
+        } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException("HTTP 增量时间格式不合法: " + timeFormat, error);
         }
 

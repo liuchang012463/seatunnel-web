@@ -6,6 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.web.common.utils.JSONUtils;
 import org.apache.seatunnel.web.spi.bean.dto.config.JobScheduleConfig;
 
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -230,8 +231,8 @@ public final class IncrementalSqlRenderer {
             return format(value);
         }
         try {
-            return DateTimeFormatter.ofPattern(pattern).format(value);
-        } catch (IllegalArgumentException error) {
+            return DateTimeFormatter.ofPattern(pattern.trim()).format(value);
+        } catch (DateTimeException | IllegalArgumentException error) {
             throw new IllegalArgumentException("invalid incremental time format: " + pattern, error);
         }
     }
