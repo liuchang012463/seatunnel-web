@@ -11,6 +11,7 @@ import {
   Modal,
   Spin,
   Switch,
+  Typography,
 } from 'antd';
 import {
   BellRing,
@@ -25,6 +26,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { JOB_STATUS_LABELS, SEVERITY_CONFIG } from '../constants';
 import {
   deleteRule,
@@ -49,6 +51,7 @@ const { confirm } = Modal;
 
 interface RuleTabProps {
   keyword?: string;
+  toolbarTarget?: HTMLElement | null;
 }
 
 interface RuleChannelLink {
@@ -100,6 +103,7 @@ function buildRuleChannelMap(
 
 const RuleTab: React.FC<RuleTabProps> = ({
   keyword = '',
+  toolbarTarget,
 }) => {
   const intl = useIntl();
   const drawerRef = useRef<AlarmModalRef>(null);
@@ -460,19 +464,11 @@ const RuleTab: React.FC<RuleTabProps> = ({
 
   return (
     <div className="alarm-page__tab-content">
-      {/* 工具栏 */}
-      <div className="alarm-page__tab-toolbar">
-        <div>
+      {toolbarTarget && createPortal(
+        <div className="alarm-page__tab-toolbar">
           <p className="alarm-page__tab-count">
             共 {filteredList.length} 个告警规则
           </p>
-
-          <p className="alarm-page__tab-description">
-            配置任务状态变化时的告警触发条件
-          </p>
-        </div>
-
-        {filteredList.length > 0 || keyword ? (
           <Button
             type="primary"
             onClick={handleCreate}
@@ -483,8 +479,7 @@ const RuleTab: React.FC<RuleTabProps> = ({
               defaultMessage: '新建规则',
             })}
           </Button>
-        ) : null}
-      </div>
+        </div>, toolbarTarget)}
 
       <Spin spinning={loading}>
         {filteredList.length > 0 ? (
@@ -591,10 +586,11 @@ const RuleTab: React.FC<RuleTabProps> = ({
                             )}
                           </div>
 
-                          <p className="alarm-card__description">
-                            {rule.description ||
-                              '暂无规则说明'}
-                          </p>
+                          {rule.description?.trim() && (
+                            <Typography.Text className="alarm-card__description" ellipsis={{ tooltip: rule.description }}>
+                              {rule.description}
+                            </Typography.Text>
+                          )}
                         </div>
 
                         <Switch
@@ -754,17 +750,7 @@ const RuleTab: React.FC<RuleTabProps> = ({
                   ? '没有找到符合条件的告警规则'
                   : '暂时还没有告警规则'
               }
-            >
-              {!keyword && (
-                <Button
-                  type="primary"
-                  className="alarm-page__primary-action"
-                  onClick={handleCreate}
-                >
-                  新建规则
-                </Button>
-              )}
-            </Empty>
+            />
           </div>
         )}
       </Spin>

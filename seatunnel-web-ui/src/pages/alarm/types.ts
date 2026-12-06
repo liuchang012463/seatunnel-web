@@ -136,6 +136,11 @@ export interface AlarmRecordQuery {
   channelType?: string;
   severity?: string;
   success?: number;
+  keyword?: string;
+  ruleId?: string;
+  newStatus?: string;
+  startTime?: string;
+  endTime?: string;
 }
 
 /** 保存规则的请求体，对应 AlarmRuleService.AlarmRuleCommand */

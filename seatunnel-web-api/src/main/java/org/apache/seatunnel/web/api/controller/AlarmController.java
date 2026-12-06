@@ -15,8 +15,10 @@ import org.apache.seatunnel.web.dao.entity.AlarmChannelEntity;
 import org.apache.seatunnel.web.dao.entity.AlarmRecordEntity;
 import org.apache.seatunnel.web.dao.entity.AlarmRuleChannelEntity;
 import org.apache.seatunnel.web.dao.entity.AlarmRuleEntity;
+import org.apache.seatunnel.web.spi.bean.dto.AlarmRecordFilter;
 import org.apache.seatunnel.web.spi.bean.entity.Result;
 import org.apache.seatunnel.web.spi.form.FormFieldConfig;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.apache.seatunnel.web.common.utils.NonNullFunctions;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -168,9 +171,17 @@ public class AlarmController {
             @RequestParam(value = "jobInstanceId", required = false) Long jobInstanceId,
             @RequestParam(value = "channelType", required = false) String channelType,
             @RequestParam(value = "severity", required = false) String severity,
-            @RequestParam(value = "success", required = false) Integer success) {
-        IPage<AlarmRecordEntity> page = alarmRecordService.page(
-                pageNo, pageSize, jobInstanceId, channelType, severity, success);
+            @RequestParam(value = "success", required = false) Integer success,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "ruleId", required = false) Long ruleId,
+            @RequestParam(value = "newStatus", required = false) String newStatus,
+            @RequestParam(value = "startTime", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                    OffsetDateTime startTime,
+            @RequestParam(value = "endTime", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                    OffsetDateTime endTime) {
+        IPage<AlarmRecordEntity> page = alarmRecordService.page(pageNo, pageSize,
+                new AlarmRecordFilter(jobInstanceId, channelType, severity, success, keyword, ruleId, newStatus,
+                        startTime == null ? null : startTime.toInstant(), endTime == null ? null : endTime.toInstant()));
         RecordPageVO vo = new RecordPageVO();
         vo.setList(page.getRecords());
         vo.setTotal(page.getTotal());

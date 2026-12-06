@@ -1,6 +1,7 @@
 import { useIntl } from '@umijs/max';
 import {
   Button,
+  DatePicker,
   Empty,
   Input,
   Pagination,
@@ -9,6 +10,7 @@ import {
   Tooltip,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   BellRing,
   CheckCircle2,
@@ -33,6 +35,7 @@ import {
 } from '../service';
 import type {
   AlarmChannelRecord,
+  AlarmRecordQuery,
   AlarmRecordRecord,
 } from '../types';
 import { validAlarmInstanceId } from '../instanceRoute';
@@ -40,12 +43,12 @@ import { formatTime } from '../utils';
 
 const DEFAULT_PAGE_SIZE = 10;
 
-interface RecordFilters {
-  channelType?: string;
-  severity?: string;
-  success?: number;
-  jobInstanceId?: string;
-}
+type RecordFilters = Omit<AlarmRecordQuery, 'pageNo' | 'pageSize' | 'jobInstanceId'> & { jobInstanceId?: string };
+
+// Operators enter Beijing wall time regardless of the browser's timezone.
+const alarmTime = (value?: Dayjs | null) => value ? `${value.format('YYYY-MM-DDTHH:mm:ss')}+08:00` : undefined;
+const pickerTime = (value?: string) => value ? dayjs(value.slice(0, 19)) : null;
+const statusOptions = Object.entries(JOB_STATUS_LABELS).map(([value, label]) => ({ value, label }));
 
 interface DisplayStyle {
   label: string;
@@ -157,6 +160,8 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
 
   const [channelTypes, setChannelTypes] =
     useState<string[]>([]);
+  const [ruleOptions, setRuleOptions] = useState<{ value: string; label: string }[]>([]);
+  const [ruleSearch, setRuleSearch] = useState('');
 
   /**
    * 页面当前选择的筛选条件。
@@ -173,6 +178,17 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
     useState<RecordFilters>({ jobInstanceId: linkedInstanceId });
   const instanceId = filterValues.jobInstanceId?.trim();
   const invalidInstanceId = Boolean(instanceId && !validAlarmInstanceId(instanceId));
+
+  const ruleFilterOptions = useMemo(() => {
+    const options = new Map(ruleOptions.map(({ value, label }) => [value, label]));
+    // Rules can be deleted before their delivery history. Keep those IDs searchable.
+    const ids = [filterValues.ruleId, ruleSearch.trim(), ...records.map((record) => record.ruleId)];
+    ids.forEach((id) => {
+      const value = id == null ? '' : String(id);
+      if (validAlarmInstanceId(value) && !options.has(value)) options.set(value, `规则 #${value}`);
+    });
+    return Array.from(options, ([value, label]) => ({ value, label }));
+  }, [filterValues.ruleId, records, ruleOptions, ruleSearch]);
 
   /**
    * 查询告警记录。
@@ -191,10 +207,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
         const res = await fetchAlarmRecords({
           pageNo: page,
           pageSize: size,
-          channelType: filters.channelType,
-          jobInstanceId: filters.jobInstanceId,
-          severity: filters.severity,
-          success: filters.success,
+          ...filters,
         });
 
         if (seq !== requestSeq.current) return;
@@ -224,15 +237,20 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
   );
 
   /**
-   * 查询已有告警通道类型，作为筛选选项。
+   * 查询告警通道类型和规则，作为筛选选项。
    */
-  const fetchChannelTypes =
+  const fetchFilterOptions =
     useCallback(async () => {
       try {
         // A rules request failure must not hide channel options or imply that nothing was configured.
         const [channelResult, ruleResult] = await Promise.allSettled([fetchChannels(), fetchRules()]);
         const res = channelResult.status === 'fulfilled' ? channelResult.value : undefined;
         const rules = ruleResult.status === 'fulfilled' ? ruleResult.value : undefined;
+        if (rules?.code === 0 && Array.isArray(rules.data)) {
+          setRuleOptions(rules.data.flatMap((rule) => rule.id == null ? [] : [{
+            value: String(rule.id), label: rule.name || `规则 #${rule.id}`,
+          }]));
+        }
         let setup: 'channels' | 'rules' | undefined;
         if (res?.code === 0 && Array.isArray(res.data)) {
           if (!res.data.some(({ enabled }) => enabled === 1)) setup = 'channels';
@@ -273,16 +291,16 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
 
   const wasActiveRef = useRef(active);
   useEffect(() => {
+    if (active) void fetchFilterOptions();
+  }, [active, fetchFilterOptions]);
+  useEffect(() => {
     const becameActive = active && !wasActiveRef.current;
     wasActiveRef.current = active;
-    if (active) {
-      void fetchChannelTypes();
-      if (becameActive) {
-        // 切换回告警记录页签时重新拉取列表，及时呈现通道测试或任务失败触发的新记录
-        void fetchRecords(pageNo, pageSize, appliedFilters);
-      }
+    if (becameActive) {
+      // 切换回告警记录页签时重新拉取列表，及时呈现通道测试或任务失败触发的新记录。
+      void fetchRecords(pageNo, pageSize, appliedFilters);
     }
-  }, [active, appliedFilters, fetchChannelTypes, fetchRecords, pageNo, pageSize]);
+  }, [active, appliedFilters, fetchRecords, pageNo, pageSize]);
 
   useEffect(() => {
     void fetchRecords(1, DEFAULT_PAGE_SIZE, { jobInstanceId: linkedInstanceId });
@@ -294,10 +312,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
    */
   const hasFilterValues = useMemo(
     () =>
-      filterValues.channelType != null ||
-      filterValues.severity != null ||
-      filterValues.success != null ||
-      Boolean(filterValues.jobInstanceId),
+      Object.values(filterValues).some((value) => value != null && value !== ''),
     [filterValues],
   );
 
@@ -306,10 +321,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
    */
   const hasAppliedFilters = useMemo(
     () =>
-      appliedFilters.channelType != null ||
-      appliedFilters.severity != null ||
-      appliedFilters.success != null ||
-      Boolean(appliedFilters.jobInstanceId),
+      Object.values(appliedFilters).some((value) => value != null && value !== ''),
     [appliedFilters],
   );
 
@@ -320,6 +332,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
     if (invalidInstanceId) return;
     const nextFilters: RecordFilters = {
       ...filterValues,
+      keyword: filterValues.keyword?.trim() || undefined,
       // 保留原字符串，避免任务实例 Long ID 在浏览器中丢失精度。
       jobInstanceId: instanceId || undefined,
     };
@@ -343,6 +356,7 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
       return;
     }
     setFilterValues({});
+    setRuleSearch('');
     setAppliedFilters({});
     setPageNo(1);
 
@@ -685,7 +699,60 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
 
   return (
     <div className="alarm-record-layout">
-      <div className="mb-4 flex shrink-0 flex-wrap items-start gap-3">
+      <div className="mb-3 flex shrink-0 flex-wrap items-start gap-2">
+        <Input
+          aria-label="告警记录关键字"
+          placeholder="搜索任务名称、告警内容、错误原因或实例 ID"
+          className="w-[340px]"
+          allowClear
+          value={filterValues.keyword ?? ''}
+          onChange={(event) => setFilterValues((prev) => ({ ...prev, keyword: event.target.value }))}
+          onPressEnter={handleFilter}
+        />
+        <Select
+          aria-label="告警规则"
+          placeholder="规则名或 ID"
+          allowClear
+          showSearch
+          filterOption={(search, option) => {
+            const term = search.trim().toLowerCase();
+            return option?.value === term || Boolean(option?.label.toLowerCase().includes(term));
+          }}
+          className="w-[164px]"
+          value={filterValues.ruleId}
+          options={ruleFilterOptions}
+          searchValue={ruleSearch}
+          onSearch={setRuleSearch}
+          onChange={(ruleId) => {
+            setRuleSearch('');
+            setFilterValues((prev) => ({ ...prev, ruleId }));
+          }}
+        />
+        <Select
+          aria-label="任务状态"
+          placeholder="任务状态"
+          allowClear
+          className="w-[130px]"
+          value={filterValues.newStatus}
+          options={statusOptions}
+          onChange={(newStatus) => setFilterValues((prev) => ({ ...prev, newStatus }))}
+        />
+        <DatePicker.RangePicker
+          aria-label="发送时间（北京时间）"
+          placeholder={['发送开始时间', '发送结束时间']}
+          format="YYYY-MM-DD HH:mm:ss"
+          showTime
+          allowEmpty={[true, true]}
+          className="w-[440px]"
+          value={filterValues.startTime || filterValues.endTime
+            ? [pickerTime(filterValues.startTime), pickerTime(filterValues.endTime)] : null}
+          onChange={(range) => setFilterValues((prev) => ({
+            ...prev, startTime: alarmTime(range?.[0]), endTime: alarmTime(range?.[1]),
+          }))}
+        />
+      </div>
+
+      <div className="mb-3 flex shrink-0 flex-wrap items-start gap-2">
         <Select
           aria-label="严重级别"
           placeholder="严重级别"
@@ -732,20 +799,18 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
             </span>
           )}
         </div>
-        <Button type="primary" onClick={handleFilter} disabled={invalidInstanceId} loading={loading}>筛选</Button>
+        <Button aria-label="筛选" type="primary" onClick={handleFilter}
+          disabled={invalidInstanceId || loading} loading={loading}>筛选</Button>
         <Button icon={<RotateCcw className="h-4 w-4" />} onClick={handleReset}
           disabled={!hasFilterValues && !hasAppliedFilters}>重置</Button>
       </div>
 
-      <div className="mb-5 flex shrink-0 items-center justify-between gap-4">
+      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
         <div>
           <p className="alarm-record-summary-title m-0 text-sm font-medium">
             共 {total} 条告警记录
           </p>
 
-          <p className="alarm-record-summary-subtitle m-0 mt-1 text-sm">
-            查看告警消息的触发状态与投递结果
-          </p>
         </div>
 
         <Button

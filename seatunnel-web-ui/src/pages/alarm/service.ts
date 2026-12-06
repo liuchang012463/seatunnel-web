@@ -82,7 +82,8 @@ export async function fetchAllRuleChannels(): Promise<
 export async function fetchAlarmRecords(
   params: AlarmRecordQuery,
 ): Promise<ApiResponse<AlarmRecordPage>> {
-  const { pageNo, pageSize, jobInstanceId, channelType, severity, success } = params;
+  const { pageNo, pageSize, jobInstanceId, channelType, severity, success,
+    keyword, ruleId, newStatus, startTime, endTime } = params;
   const searchParams = new URLSearchParams();
   searchParams.set('pageNo', String(pageNo));
   searchParams.set('pageSize', String(pageSize));
@@ -90,6 +91,11 @@ export async function fetchAlarmRecords(
   if (channelType) searchParams.set('channelType', channelType);
   if (severity) searchParams.set('severity', severity);
   if (success != null) searchParams.set('success', String(success));
+  if (keyword) searchParams.set('keyword', keyword);
+  if (ruleId) searchParams.set('ruleId', ruleId);
+  if (newStatus) searchParams.set('newStatus', newStatus);
+  if (startTime) searchParams.set('startTime', startTime);
+  if (endTime) searchParams.set('endTime', endTime);
   return HttpUtils.get(`${ALARM_API_PREFIX}/records?${searchParams.toString()}`);
 }
 

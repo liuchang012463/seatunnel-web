@@ -29,6 +29,7 @@ const AlarmPage: React.FC = () => {
     useState<AlarmViewKey>('records');
   const [channelKeyword, setChannelKeyword] = useState('');
   const [ruleKeyword, setRuleKeyword] = useState('');
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
 
   /**
    * 首次访问时才挂载对应模块。
@@ -99,6 +100,7 @@ const AlarmPage: React.FC = () => {
                 value={activeKey}
                 options={navigationOptions}
                 onChange={handleViewChange}
+                className="alarm-page__compact-navigation"
               />
               {activeKey === 'channels' && (
                 <Input
@@ -107,7 +109,7 @@ const AlarmPage: React.FC = () => {
                   allowClear
                   value={channelKeyword}
                   onChange={(event) => setChannelKeyword(event.target.value)}
-                  className="mt-3 max-w-[360px]"
+                  className="alarm-page__management-search"
                 />
               )}
               {activeKey === 'rules' && (
@@ -117,12 +119,13 @@ const AlarmPage: React.FC = () => {
                   allowClear
                   value={ruleKeyword}
                   onChange={(event) => setRuleKeyword(event.target.value)}
-                  className="mt-3 max-w-[360px]"
+                  className="alarm-page__management-search"
                 />
               )}
+              {activeKey !== 'records' && <div className="alarm-page__toolbar-actions" ref={setToolbarTarget} />}
             </div>
 
-            <div className="alarm-page__content mt-4">
+            <div className="alarm-page__content mt-3">
               {visited.channels && (
                 <div
                   className={
@@ -131,7 +134,7 @@ const AlarmPage: React.FC = () => {
                       : 'hidden'
                   }
                 >
-                  <ChannelTab keyword={channelKeyword} />
+                  <ChannelTab keyword={channelKeyword} toolbarTarget={activeKey === 'channels' ? toolbarTarget : null} />
                 </div>
               )}
 
@@ -143,7 +146,7 @@ const AlarmPage: React.FC = () => {
                       : 'hidden'
                   }
                 >
-                  <RuleTab keyword={ruleKeyword} />
+                  <RuleTab keyword={ruleKeyword} toolbarTarget={activeKey === 'rules' ? toolbarTarget : null} />
                 </div>
               )}
 

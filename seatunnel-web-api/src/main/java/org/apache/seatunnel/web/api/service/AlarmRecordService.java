@@ -2,10 +2,13 @@ package org.apache.seatunnel.web.api.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.apache.seatunnel.web.dao.entity.AlarmRecordEntity;
+import org.apache.seatunnel.web.spi.bean.dto.AlarmRecordFilter;
 
 public interface AlarmRecordService {
 
-    IPage<AlarmRecordEntity> page(int pageNo, int pageSize, Long jobInstanceId);
+    default IPage<AlarmRecordEntity> page(int pageNo, int pageSize, Long jobInstanceId) {
+        return page(pageNo, pageSize, jobInstanceId, null, null, null);
+    }
 
     /**
      * Paginated query with multiple optional filters.
@@ -18,8 +21,13 @@ public interface AlarmRecordService {
      * @param success      optional filter by delivery result (1=success, 0=fail)
      * @return MyBatis-Plus page result containing records and total
      */
-    IPage<AlarmRecordEntity> page(int pageNo, int pageSize, Long jobInstanceId,
-                                   String channelType, String severity, Integer success);
+    default IPage<AlarmRecordEntity> page(int pageNo, int pageSize, Long jobInstanceId,
+                                         String channelType, String severity, Integer success) {
+        return page(pageNo, pageSize, new AlarmRecordFilter(
+                jobInstanceId, channelType, severity, success, null, null, null, null, null));
+    }
+
+    IPage<AlarmRecordEntity> page(int pageNo, int pageSize, AlarmRecordFilter filter);
 
     void save(AlarmRecordEntity entity);
 }

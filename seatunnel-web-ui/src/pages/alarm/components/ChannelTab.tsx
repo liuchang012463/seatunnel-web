@@ -13,9 +13,11 @@ import {
   Modal,
   Spin,
   Switch,
+  Typography,
 } from 'antd';
 import { RadioTower } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   deleteChannel,
   fetchChannels,
@@ -34,9 +36,10 @@ const { confirm } = Modal;
 
 interface ChannelTabProps {
   keyword?: string;
+  toolbarTarget?: HTMLElement | null;
 }
 
-const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
+const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '', toolbarTarget }) => {
   const intl = useIntl();
   const modalRef = useRef<AlarmModalRef>(null);
 
@@ -195,19 +198,11 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
 
   return (
     <div className="alarm-page__tab-content">
-      {/* 工具栏 */}
-      <div className="alarm-page__tab-toolbar">
-        <div>
+      {toolbarTarget && createPortal(
+        <div className="alarm-page__tab-toolbar">
           <p className="alarm-page__tab-count">
             共 {filteredList.length} 个告警通道
           </p>
-
-          <p className="alarm-page__tab-description">
-            管理任务异常消息的投递方式
-          </p>
-        </div>
-
-        {filteredList.length > 0 || keyword ? (
           <Button
             type="primary"
             onClick={handleCreate}
@@ -215,8 +210,7 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
           >
             新建通道
           </Button>
-        ) : null}
-      </div>
+        </div>, toolbarTarget)}
 
       <Spin spinning={loading}>
         {filteredList.length > 0 ? (
@@ -251,9 +245,11 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
                           />
                         </div>
 
-                        <p className="alarm-card__description">
-                          {channel.description || '暂无通道说明'}
-                        </p>
+                        {channel.description?.trim() && (
+                          <Typography.Text className="alarm-card__description" ellipsis={{ tooltip: channel.description }}>
+                            {channel.description}
+                          </Typography.Text>
+                        )}
                       </div>
 
                       <Switch
@@ -332,17 +328,7 @@ const ChannelTab: React.FC<ChannelTabProps> = ({ keyword = '' }) => {
                   ? '没有找到符合条件的告警通道'
                   : '暂时还没有告警通道'
               }
-            >
-              {!keyword && (
-                <Button
-                  type="primary"
-                  className="alarm-page__primary-action"
-                  onClick={handleCreate}
-                >
-                  新建通道
-                </Button>
-              )}
-            </Empty>
+            />
           </div>
         )}
       </Spin>
