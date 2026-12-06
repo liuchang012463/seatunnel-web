@@ -1,6 +1,6 @@
+import HelpHint from '@/components/HelpHint';
 import {
   DeleteOutlined,
-  InfoCircleOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
 import {
@@ -13,7 +13,6 @@ import {
   Modal,
   Select,
   Switch,
-  Tooltip,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -87,11 +86,7 @@ function Field({
       <div className="workflow-panel__label">
         {required && <span className="mr-1 text-rose-500">*</span>}
         {label}
-        {hint && (
-          <Tooltip title={hint}>
-            <InfoCircleOutlined className="ml-1 text-slate-400" />
-          </Tooltip>
-        )}
+        <HelpHint topic={label}>{hint}</HelpHint>
       </div>
       {children}
     </div>
@@ -658,15 +653,12 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
           <div className="workflow-panel__label">
             <span className="mr-1 text-rose-500">*</span>
             响应字段与 Schema
-            <Tooltip title="先解析响应，再选内容字段和类型。">
-              <InfoCircleOutlined className="ml-1 text-slate-400" />
-            </Tooltip>
+            <HelpHint topic="响应字段与 Schema">填好请求参数后解析响应，再选内容字段和类型。</HelpHint>
           </div>
           <div className="http-node-config__parse-actions">
             <Button type="primary" loading={parseLoading} onClick={handleParseHttp}>
               解析接口
             </Button>
-            <span>填好请求参数后执行一次请求。</span>
           </div>
 
           {parsedJson !== undefined && (

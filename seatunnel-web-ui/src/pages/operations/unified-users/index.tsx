@@ -8,6 +8,7 @@ import { useModel } from '@umijs/max';
 import { Alert, Button, Card, Col, Form, Input, message, Modal, Popover, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import type { FormProps } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import './index.less';
 import {
   bindUnifiedAuthMapping,
@@ -253,11 +254,7 @@ const UnifiedUsersPage: React.FC = () => {
                 <Form.Item
                   label="签发方地址（Issuer）"
                   name="issuer"
-                  extra={(
-                    <Typography.Text style={{ fontSize: 14 }}>
-                      Discovery 与 ID Token 的 Issuer 按字符串精确匹配；修改末尾斜杠不会迁移既有身份映射。
-                    </Typography.Text>
-                  )}
+                  tooltip={fieldHelp('Discovery 与 ID Token 的 Issuer 按字符串精确匹配；修改末尾斜杠不会迁移既有身份映射。', '签发方地址')}
                   rules={oidcEnabled ? [{ required: true, message: '请输入 OIDC Issuer' }] : []}
                 >
                   <Input placeholder="https://identity.example.com" autoComplete="off" />
@@ -272,12 +269,12 @@ const UnifiedUsersPage: React.FC = () => {
                 <Form.Item
                   label="应用密钥"
                   name="clientSecret"
-                  extra={config.clientSecretConfigured ? '已配置，留空可保留当前密钥' : '启用 OIDC 时需要 Client Secret；使用服务端数据源主密钥加密保存'}
+                  tooltip={fieldHelp(config.clientSecretConfigured ? '已配置，留空可保留当前密钥' : '启用 OIDC 时需要 Client Secret；使用服务端数据源主密钥加密保存', '应用密钥')}
                   rules={config.clientSecretConfigured || !oidcEnabled ? [] : [{ required: true, message: '请输入 Client Secret' }]}
                 >
                   <Input.Password autoComplete="new-password" placeholder={config.clientSecretConfigured ? '已配置' : '请输入 Client Secret'} />
                 </Form.Item>
-                <Form.Item label="登录回调地址" name="redirectUri" extra="请将此固定回调地址登记到单点登录服务的回调地址配置中">
+                <Form.Item label="登录回调地址" name="redirectUri" tooltip={fieldHelp('请将此固定回调地址登记到单点登录服务的回调地址配置中', '登录回调地址')}>
                   <Input readOnly />
                 </Form.Item>
               </AdvancedConfig>
@@ -288,7 +285,7 @@ const UnifiedUsersPage: React.FC = () => {
                   name="ticketEnabled"
                   valuePropName="checked"
                   label="启用外部单次票据"
-                  extra="外部 ticket 可独立使用；关闭 OIDC 时无需填写 OIDC Issuer、Client ID 或 Client Secret。"
+                  tooltip={fieldHelp('外部 ticket 可独立使用；关闭 OIDC 时无需填写 OIDC Issuer、Client ID 或 Client Secret。', '外部单次票据')}
                 >
                   <Switch onChange={setTicketExpanded} checkedChildren="启用" unCheckedChildren="停用" />
                 </Form.Item>
@@ -302,7 +299,7 @@ const UnifiedUsersPage: React.FC = () => {
                   label="ticket 验证地址"
                   name="ticketValidationEndpoint"
                   rules={ticketEnabled ? [{ required: true, message: '请输入外部 ticket 验证地址' }] : []}
-                  extra="验证请求会在服务端发送，ticket 不会写入日志或转发给浏览器。"
+                  tooltip={fieldHelp('验证请求会在服务端发送，ticket 不会写入日志或转发给浏览器。', 'ticket 验证地址')}
                 >
                   <Input placeholder="https://identity.example.com/api/ticket/validate" autoComplete="off" />
                 </Form.Item>
@@ -312,7 +309,7 @@ const UnifiedUsersPage: React.FC = () => {
                 <Form.Item
                   label="外部登录入口地址（可选）"
                   name="ticketLoginEntryUrl"
-                  extra="由管理员维护的可信门户 URL；生产使用 HTTPS，本机回环地址可用 HTTP 测试。门户回跳仍使用 /api/v1/unified-auth/sso/entry?ticket=...。留空时仍可接受外部门户主动发起的 ticket 回调。"
+                  tooltip={fieldHelp('由管理员维护的可信门户 URL；生产使用 HTTPS，本机回环地址可用 HTTP 测试。门户回跳仍使用 /api/v1/unified-auth/sso/entry?ticket=...。留空时仍可接受外部门户主动发起的 ticket 回调。', '外部登录入口地址')}
                 >
                   <Input placeholder="https://login.example.com/" autoComplete="off" />
                 </Form.Item>
@@ -320,7 +317,7 @@ const UnifiedUsersPage: React.FC = () => {
                   label="票据签发方地址"
                   name="ticketIssuer"
                   rules={ticketEnabled ? [{ required: true, message: '请输入稳定的外部 Issuer' }] : []}
-                  extra="用于隔离外部身份命名空间，必须是稳定的 HTTPS Issuer 地址。"
+                  tooltip={fieldHelp('用于隔离外部身份命名空间，必须是稳定的 HTTPS Issuer 地址。', '票据签发方地址')}
                 >
                   <Input placeholder="https://identity.example.com" autoComplete="off" />
                 </Form.Item>
@@ -335,7 +332,7 @@ const UnifiedUsersPage: React.FC = () => {
                   label="验证成功字段"
                   name="ticketSuccessField"
                   rules={ticketEnabled ? [{ required: true, message: '请输入成功标记字段路径' }] : []}
-                  extra="使用点分隔 JSON 路径，例如 success 或 data.valid。"
+                  tooltip={fieldHelp('使用点分隔 JSON 路径，例如 success 或 data.valid。', '验证成功字段')}
                 >
                   <Input placeholder="success" autoComplete="off" />
                 </Form.Item>
@@ -350,7 +347,7 @@ const UnifiedUsersPage: React.FC = () => {
                   label="用户名字段路径"
                   name="ticketUsernameField"
                   rules={ticketEnabled ? [{ required: true, message: '请输入用户字段路径' }] : []}
-                  extra="该值作为外部 subject；同一 Issuer 下必须稳定且唯一，例如 data.username。"
+                  tooltip={fieldHelp('该值作为外部 subject；同一 Issuer 下必须稳定且唯一，例如 data.username。', '用户名字段路径')}
                 >
                   <Input placeholder="username" autoComplete="off" />
                 </Form.Item>
@@ -366,7 +363,7 @@ const UnifiedUsersPage: React.FC = () => {
               name="autoProvisionGeneralUser"
               valuePropName="checked"
               label="自动创建普通用户"
-              extra="单点登录和外部单次票据共用此设置。"
+              tooltip={fieldHelp('单点登录和外部单次票据共用此设置。', '自动创建普通用户')}
             >
               <Switch checkedChildren="自动创建" unCheckedChildren="仅待绑定" />
             </Form.Item>
@@ -389,8 +386,7 @@ const UnifiedUsersPage: React.FC = () => {
         <Col className="unified-users-page__column" span={13}>
         <Card
           className="unified-users-page__card unified-users-page__card--mapping"
-          title="外部身份绑定"
-          extra={<Typography.Text type="secondary">角色取自绑定的本地用户</Typography.Text>}
+          title={<>外部身份绑定<HelpHint topic="绑定角色">角色取自绑定的本地用户。</HelpHint></>}
           loading={loading}
         >
           {mappingRefreshError && (

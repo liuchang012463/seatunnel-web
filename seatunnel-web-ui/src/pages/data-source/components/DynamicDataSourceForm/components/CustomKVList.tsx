@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Form, Input } from "antd";
 
@@ -32,7 +33,7 @@ export default function CustomKVList(props: {
   const otherValues = Form.useWatch(field.key, configForm) as Array<{ key?: string }> | undefined;
 
   return (
-    <Form.Item label={field.label} style={{ marginBottom: 18 }}>
+    <Form.Item label={field.label} tooltip={fieldHelp(field.description, field.label)} style={{ marginBottom: 18 }}>
       <Form.List name={field.key}>
         {(fields, { add, remove }) => (
           <div style={{ width: "100%" }}>

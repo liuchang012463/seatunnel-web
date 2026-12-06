@@ -317,7 +317,7 @@ const DuckDbFileSourcePanel: React.FC<DuckDbFileSourcePanelProps> = ({
         badge="输入节点"
         desc="修改后会实时同步到当前画布节点"
         heroTitle={`${databaseType} 数据源`}
-        heroDesc={resource ? 'MinIO 文件资源' : `选择 ${databaseType} 数据库文件`}
+        statusText={resource ? 'MinIO 文件资源' : `选择 ${databaseType} 数据库文件`}
         heroTag="来源"
         dbType="DUCKDB"
         onClose={onClose}
@@ -392,9 +392,6 @@ const DuckDbFileSourcePanel: React.FC<DuckDbFileSourcePanelProps> = ({
               optionFilterProp="label"
               disabled={!catalog || catalog.schemas.length === 0}
             />
-            <div className="mt-1 text-sm leading-5 text-slate-500">
-              选择数据库和 Schema 后，再选择对应范围内的表。
-            </div>
             {catalogError ? (
               <Alert
                 type="error"

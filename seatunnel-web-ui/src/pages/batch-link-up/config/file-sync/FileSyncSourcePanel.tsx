@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import { FileOutlined, FolderOpenOutlined, UploadOutlined } from '@ant-design/icons';
 import { App, Button, Input, InputNumber, Radio, Select, Space, Switch } from 'antd';
@@ -265,7 +266,7 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
       badge="输入节点"
       desc={isWebUpload ? '选择本地文件或文件夹，作为同步来源' : '配置远程文件来源目录'}
       heroTitle={isWebUpload ? '本地文件' : isFileResource ? '湖文件' : fileDataSourceLabel(config.dbType) || '来源'}
-      heroDesc={isWebUpload
+      statusText={isWebUpload
         ? `${assets.length} 个文件已准备`
         : config.path || (isFileResource ? '未选择湖文件' : '未选择目录')}
       heroTag="来源"
@@ -469,7 +470,15 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
             <div className="workflow-panel__group-kicker">文件与二进制策略</div>
           </div>
           <div className="workflow-panel__field workflow-panel__field--full">
-            <div className="mb-1 text-sm text-slate-500">同步方式</div>
+            <div className="mb-1 text-sm text-slate-500">
+              同步方式
+              <HelpHint topic="文件同步规则">
+                <ul className="m-0 pl-5">
+                  <li>同步不会删除目标端已有文件。</li>
+                  <li>增量同步仅复制新增或内容发生变化的文件。</li>
+                </ul>
+              </HelpHint>
+            </div>
             <Radio.Group
               className="file-sync-type-radio"
               value={isWebUpload ? 'FULL' : config.syncType || 'FULL'}
@@ -492,7 +501,6 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
                 : '增量同步须选择同一远程数据源作为来源与去向。S3／MinIO 还须使用 SeaTunnel Engine 3.0.0。'}
             </p>}
           </div>
-          <p className="m-0 mt-2 text-sm text-slate-500">同步不会删除目标端已有文件。</p>
           <AdvancedConfig className="mt-3">
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div>
@@ -519,9 +527,6 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
               </div>
             </div>
           </AdvancedConfig>
-          {incrementalSupported && config.syncType === 'INCREMENTAL' && (
-            <p className="m-0 mt-2 text-sm text-slate-500">增量同步仅复制新增或内容发生变化的文件。</p>
-          )}
         </div>
       </section>
     </PanelShell>

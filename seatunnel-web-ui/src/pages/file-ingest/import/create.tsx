@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { ArrowLeftOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons';
 import { history, useLocation } from '@umijs/max';
 import { Alert, App, Button, Collapse, Form, Input, Popover, Radio, Select, Space, Spin, Tooltip, Upload } from 'antd';
@@ -787,10 +788,10 @@ const CreateOfflineImportPage: React.FC = () => {
       >
         {uploading ? <Spin /> : <p className="ant-upload-drag-icon !mb-2"><InboxOutlined /></p>}
         <p className="ant-upload-text">{file ? file.name : `点击或拖拽上传 ${accept} 文件`}</p>
-        <p className="ant-upload-hint">{file ? `文件大小：${(Number(file.size || 0) / 1024).toFixed(1)} KB，可重新上传覆盖` : '文件将上传到平台文件资源库后执行导入'}</p>
+        {file && <p className="ant-upload-hint">{(Number(file.size || 0) / 1024).toFixed(1)} KB</p>}
       </Upload.Dragger>
       <div className="offline-import-create__file-picker">
-        <span>已有文件在文件资源库？直接选择</span>
+        <HelpHint topic="导入文件">上传文件会先存入平台文件资源库，也可以直接选择已有文件。</HelpHint>
         <Button icon={<UploadOutlined />} disabled={formLocked || uploading} onClick={() => setPickerOpen(true)}>
           从文件资源库选择
         </Button>
@@ -861,7 +862,16 @@ const CreateOfflineImportPage: React.FC = () => {
       <div className="offline-import-create__selected-target">
         <DatabaseIcons dbType={targetDbType} width="24px" height="24px" />
         <div>
-          <strong>{targetLabel}</strong>
+          <strong>
+            {targetLabel}
+            <HelpHint topic="导入去向">{isDatapack
+              ? '仅向已有表追加写入，不创建或覆盖目标表。'
+              : isKingbaseDmp
+                ? '选择目标数据库；目标 Schema 按 DMP 备份中的原名称还原，无需选择表。'
+                : needsTargetDatabase
+                  ? 'SQL 导入会在目标 Schema 下执行对象与数据脚本，无需选择单张表。'
+                  : '达梦目标实例由所选数据源连接确定，Schema 按 DMP 备份中的原名称还原。'}</HelpHint>
+          </strong>
           <span>数据源：{targetDataSourceLabel || (targetDataSourceId ? `ID ${targetDataSourceId}` : '-')}</span>
         </div>
       </div>
@@ -953,19 +963,10 @@ const CreateOfflineImportPage: React.FC = () => {
                   />
                 </Form.Item>
               ))}
-              <div className="offline-import-create__target-hint">仅向已有表追加写入，不创建或覆盖目标表。</div>
             </>
-          ) : isKingbaseDmp ? (
-            <div className="offline-import-create__target-hint">目标 Schema 按 DMP 备份中的原名称还原；无需选择表。</div>
-          ) : (
-            <div className="offline-import-create__target-hint">SQL 导入会在目标 Schema 下执行对象与数据脚本；无需选择单张表。</div>
-          )}
+          ) : null}
         </>
-      ) : (
-        <div className="offline-import-create__target-hint">
-          达梦的目标数据库实例由所选数据源连接确定；Schema 按 DMP 备份中的原名称还原。
-        </div>
-      )}
+      ) : null}
     </>
   );
 
@@ -1134,15 +1135,8 @@ const CreateOfflineImportPage: React.FC = () => {
                       onTabChange={setActiveConfigTab}
                       allowedTabs={['basic', 'schedule']}
                       contentDisabled={formLocked}
-                      tabNotices={{
-                        schedule: (
-                          <Alert
-                            className="mb-3"
-                            type="info"
-                            showIcon
-                            message="当前离线导入支持保存或立即运行；调度配置会一并保存。"
-                          />
-                        ),
+                      tabHelp={{
+                        schedule: '当前离线导入支持保存或立即运行；调度配置会一并保存。',
                       }}
                       basicConfig={basicConfigForPanel}
                       setBasicConfig={updateBasicConfig}

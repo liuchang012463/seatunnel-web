@@ -289,7 +289,7 @@ const DatapackMultiConfig = ({ params, goBack, goPreviousStep }: { params: any; 
             </div>
             {error && <Alert type="error" showIcon message={error} />}
             {!saved?.files && saved?.mappings && (
-              <Alert type="info" showIcon message="重新保存后，已选 CSV 将按文件名和表头导入同名表。" />
+              <Alert type="warning" showIcon message="旧映射将被升级；重新保存后，已选 CSV 将按文件名和表头导入同名表。" />
             )}
             <TableTransferPanel
               key={inspection?.packageFingerprint}

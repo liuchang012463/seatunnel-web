@@ -1,10 +1,10 @@
+import HelpHint from '@/components/HelpHint';
 import {
   CheckCircleFilled,
   FileOutlined,
   FolderOpenOutlined,
-  InfoCircleOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Tag, Tooltip } from 'antd';
+import { Button, Tag } from 'antd';
 import { useEffect, useState } from 'react';
 import { fileResourceApi } from './api';
 import FileResourcePicker from './FileResourcePicker';
@@ -103,24 +103,11 @@ const FileResourceSourceCard: React.FC<FileResourceSourceCardProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1">
               <div className="text-sm font-semibold text-slate-900">{title}</div>
-              <Tooltip
-                trigger={['hover', 'focus']}
-                title={(
-                  <div className="max-w-[280px] space-y-1">
-                    <div>{description}</div>
-                    {sourceBehavior ? <div>{sourceBehavior}</div> : null}
-                  </div>
-                )}
-              >
-                <Button
-                  type="text"
-                  size="small"
-                  shape="circle"
-                  aria-label="文件资源说明"
-                  icon={<InfoCircleOutlined />}
-                  className="!h-6 !w-6 !text-slate-400"
-                />
-              </Tooltip>
+              <HelpHint topic="文件资源">{[
+                description,
+                sourceBehavior,
+                !isResourceSource && '如果要使用平台上传的文件，请在来源类型中选择文件资源；远端 FTP/SFTP/S3/MinIO 目录仍在画布来源节点中配置。',
+              ].filter(Boolean).join('\n')}</HelpHint>
             </div>
           </div>
         </div>
@@ -130,13 +117,7 @@ const FileResourceSourceCard: React.FC<FileResourceSourceCardProps> = ({
       </div>
 
       {!isResourceSource ? (
-        <Alert
-          className="mt-4"
-          type="info"
-          showIcon
-          message="当前来源为远端数据源"
-          description="如果要使用平台上传的文件，请在来源类型中选择文件资源；远端 FTP/SFTP/S3/MinIO 目录仍在画布来源节点中配置。"
-        />
+        <div className="mt-3 text-sm text-slate-500">当前来源为远端数据源</div>
       ) : (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2">

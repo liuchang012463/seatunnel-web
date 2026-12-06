@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import React from "react";
 import { Col, Form, Input, InputNumber, Row, Select, Switch } from "antd";
@@ -145,7 +146,7 @@ const MultiWorkflowParamConfig: React.FC<MultiWorkflowParamConfigProps> = ({
                   label="Doris 提交标签前缀"
                   name="dorisLabelPrefix"
                   dependencies={["dorisEnable2pc"]}
-                  extra="开启两阶段提交 时必填；请使用稳定的任务级值，重建配置时保持不变。"
+                  tooltip={fieldHelp('开启两阶段提交 时必填；请使用稳定的任务级值，重建配置时保持不变。', '事务前缀')}
                   rules={[
                     ({ getFieldValue }) => ({
                       validator: async (_, value) => {

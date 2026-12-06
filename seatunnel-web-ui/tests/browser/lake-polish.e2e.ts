@@ -299,7 +299,10 @@ for (const viewport of viewports) {
       const drawer = page.getByRole('dialog');
       await expect(drawer.getByText('策略预览', { exact: true })).toBeVisible();
       await expect(drawer.locator('.ant-pagination .ant-select-selection-item')).toHaveText('15 条/页');
-      await expect(drawer.getByText(/仅已就绪并设置自动时间分区/)).toBeVisible();
+      await expect(page.getByText(/仅已就绪并设置自动时间分区/)).toBeHidden();
+      await drawer.getByRole('img', { name: '查看策略适用条件说明' }).focus();
+      await expect(page.getByRole('tooltip')).toContainText('仅已就绪并设置自动时间分区');
+      await expect(page.getByRole('tooltip')).toHaveCSS('font-size', '14px');
       await drawer.getByRole('row', { name: /orders_physical/ }).getByRole('radio').check();
       await drawer.getByRole('button', { name: '校验并应用' }).click();
       await expect(drawer).toBeHidden();

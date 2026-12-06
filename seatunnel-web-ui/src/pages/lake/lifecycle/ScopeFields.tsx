@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import { fetchBusinessSystemOptions, fetchDataSourceUnitOptions, unwrapMasterDataList } from '@/pages/data-source/service';
 import type { BusinessSystemOption, DataSourceUnitOption } from '@/pages/data-source/types';
 import { fetchPhysicalSources, normalizeLakePage } from '@/services/lake';
@@ -33,7 +34,7 @@ export default function ScopeFields({ form, open }: { form: FormInstance; open: 
     && (!unitId || same(unitId, source.unitId)) && (!systemId || same(systemId, source.businessSystemId)));
   return <Collapse style={{ marginBottom: 24 }} items={[{ key: 'scope', forceRender: true, label: '适用范围（默认全部数据源）', children: <>
     {error && <Alert type="error" message={error} action={<Button onClick={load}>重试</Button>} />}
-    <Form.Item name="dataSourceType" label="数据类型" extra="使用系统已有的数据源类型。留空表示不限，多个条件同时满足。">
+    <Form.Item name="dataSourceType" label="数据类型" tooltip={fieldHelp('使用系统已有的数据源类型。留空表示不限，多个条件同时满足。', '数据类型')}>
       <Select allowClear showSearch placeholder="全部类型" options={[...new Set(sources.map((source) => source.dbType).filter(Boolean))].map((value) => ({ value, label: value }))}
         onChange={() => form.setFieldValue('sourceDataSourceId', undefined)} /></Form.Item>
     <Form.Item name="unitId" label="单位"><Select allowClear showSearch optionFilterProp="label" placeholder="全部单位"

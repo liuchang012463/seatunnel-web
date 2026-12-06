@@ -1,8 +1,9 @@
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import HttpUtils from '@/utils/HttpUtils';
-import { InfoCircleOutlined, LoadingOutlined } from '@ant-design/icons';
+import { LoadingOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
-import { Alert, Button, Checkbox, Form, Input, InputNumber, message, Select, Switch, Tooltip } from 'antd';
+import { Button, Checkbox, Form, Input, InputNumber, message, Select, Switch } from 'antd';
 import TextArea from 'antd/es/input/TextArea';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import DatabaseIcons from '../../icon/DatabaseIcons';
@@ -21,7 +22,6 @@ const EMPTY_EXCLUDED_CONFIG_FIELDS: string[] = [];
 
 const sectionTitleClass = 'm-0 text-[15px] font-semibold text-slate-800';
 const DATA_SOURCE_NAME_MAX_LENGTH = 100;
-const sectionDescClass = 'mt-1 mb-0 text-[14px] leading-[22px] text-slate-500';
 
 const isEmptyValue = (value: any) => {
   return value === undefined || value === null || value === '';
@@ -361,21 +361,6 @@ const DynamicDataSourceForm: React.FC<DynamicDataSourceFormProps> = ({
     }
   };
 
-const renderFieldLabel = (field: any): React.ReactNode => {
-    if (!field.description) {
-      return field.label;
-    }
-
-    return (
-      <span className="inline-flex items-center">
-        {field.label}
-        <Tooltip title={field.description}>
-          <InfoCircleOutlined className="ml-1 text-slate-400" />
-        </Tooltip>
-      </span>
-    );
-  };
-
   const fieldRules = (field: any) => {
     const rules = transformRules(field?.rules);
     return rules.map((rule) => {
@@ -413,14 +398,10 @@ const renderFieldLabel = (field: any): React.ReactNode => {
     return (
       <Form.Item
         key={field.key}
-        label={renderFieldLabel(field)}
+        label={field.label}
         name={field.key}
         preserve={false}
-        extra={
-          dbType === 'DAMENG' && ['database', 'schemaName'].includes(field.key)
-            ? undefined
-            : field.description || undefined
-        }
+        tooltip={fieldHelp(field.description, field.label)}
         rules={
           field.type === 'PASSWORD' && (configuredSecret || savedSecret || allowExistingPassword)
             ? fieldRules(field).filter((rule) => !rule.required)
@@ -437,16 +418,11 @@ const renderFieldLabel = (field: any): React.ReactNode => {
   if (usageOnly) {
     return (
       <div className="datasource-form-panel datasource-form-panel--compact">
-        <div className="mb-5">
-          <h3 className={sectionTitleClass}>连接用途</h3>
-          <p className={sectionDescClass}>
-            调整此连接可用于源端或目标端。已被任务使用的用途不能移除。
-          </p>
-        </div>
         <Form form={form} layout="vertical">
           <Form.Item
             label="连接用途"
             name="usages"
+            tooltip={fieldHelp('调整此连接可用于源端或目标端。已被任务使用的用途不能移除。', '连接用途')}
             rules={[{
               validator: (_, value) => value?.length
                 ? Promise.resolve()
@@ -587,7 +563,10 @@ const renderFieldLabel = (field: any): React.ReactNode => {
 
       <div className={hideBaseFields ? '' : 'mt-2 border-t border-[var(--st-color-divider)] pt-[18px]'}>
         <div className="mb-4">
-          <h3 className={sectionTitleClass}>连接参数</h3>
+          <h3 className={sectionTitleClass}>
+            连接参数
+            <HelpHint topic="连接测试">连接测试通过仅表示网络与认证成功；账号若不具备读取库表元数据等相应权限，后续元数据扫描与探查可能失败。</HelpHint>
+          </h3>
         </div>
 
 
@@ -611,12 +590,6 @@ const renderFieldLabel = (field: any): React.ReactNode => {
             </AdvancedConfig>
           )}
         </Form>
-        <Alert
-          className="mt-2"
-          type="info"
-          showIcon
-          message="连接测试通过仅表示网络与认证成功；账号若不具备读取库表元数据等相应权限，后续元数据扫描与探查可能失败。"
-        />
       </div>
     </div>
   );

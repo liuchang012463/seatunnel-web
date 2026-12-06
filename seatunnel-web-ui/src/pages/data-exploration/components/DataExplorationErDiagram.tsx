@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import {
   EyeInvisibleOutlined,
   EyeOutlined,
@@ -406,13 +407,12 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
                 </div>
               </div>
               <div className="er-detail-summary">
-                <p><b>{selectedTable.columns.length}</b> 个字段（图上仅作关系概览）</p>
+                <p><b>{selectedTable.columns.length}</b> 个字段</p>
                 <p>
                   {selectedRelationCount
                     ? `参与 ${selectedRelationCount} 个关联关系`
                     : '暂无关联关系'}
                 </p>
-                <p className="er-detail-hint">完整列定义、样本与探查指标请打开表详情，避免与总览重复罗列。</p>
                 <button
                   type="button"
                   className="er-open-detail"
@@ -420,7 +420,7 @@ const DataExplorationErDiagram: React.FC<DataExplorationErDiagramProps> = ({
                 >
                   打开表详情
                 </button>
-                <small className="er-detail-shortcut">也可双击画布节点，或双击左侧表名</small>
+                <HelpHint topic="打开表详情">表详情包含完整列定义、样本与探查指标。也可双击画布节点或左侧表名。</HelpHint>
               </div>
             </>
           ) : (

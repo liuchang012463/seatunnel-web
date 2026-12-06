@@ -197,10 +197,6 @@ const ChannelTypeSelector: React.FC<
         <h3 className="m-0 text-sm font-semibold text-slate-950">
           选择通道类型
         </h3>
-
-        <p className="m-0 mt-1 text-sm leading-5 text-slate-white">
-          选择告警消息需要投递到的平台或服务。
-        </p>
       </div>
 
       {!loading && channelTypes.length === 0 ? (
@@ -819,10 +815,6 @@ const AddOrEditChannelModal =
                       <h3 className="m-0 text-sm font-semibold text-slate-950">
                         基本信息
                       </h3>
-
-                      <p className="m-0 mt-1 text-sm leading-5 text-slate-400">
-                        设置通道名称、用途说明和启用状态。
-                      </p>
                     </div>
 
                     <Form
@@ -901,10 +893,6 @@ const AddOrEditChannelModal =
                         <h3 className="m-0 text-sm font-semibold text-slate-950">
                           通道配置
                         </h3>
-
-                        <p className="m-0 mt-1 text-sm leading-5 text-slate-400">
-                          填写告警消息接收地址和相关认证信息。
-                        </p>
                       </div>
 
                       <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-white">

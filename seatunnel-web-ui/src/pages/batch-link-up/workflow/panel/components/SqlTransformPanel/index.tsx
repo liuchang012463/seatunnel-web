@@ -35,7 +35,7 @@ function SqlTransformPanel({
 
   const title = selectedNode?.data?.title || selectedNode?.data?.label || 'SQL 脚本';
 
-  const description = selectedNode?.data?.description || '支持自定义转换 SQL';
+  const description = selectedNode?.data?.description || '基于上游字段编写自定义转换逻辑';
 
   const config = selectedNode?.data?.config || {};
   const sql = config.sql || '';
@@ -147,9 +147,8 @@ function SqlTransformPanel({
       eyebrow="Transform Config"
       title="SQL 转换"
       badge="处理节点"
-      desc="基于上游字段编写自定义转换逻辑"
+      desc={description}
       heroTitle={title}
-      heroDesc={description}
       heroTag="SQL"
       onClose={onClose}
       footer={

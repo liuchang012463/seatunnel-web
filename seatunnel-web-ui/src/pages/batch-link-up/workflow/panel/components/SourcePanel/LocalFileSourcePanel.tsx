@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Button, Input, InputNumber, Select, Switch, message } from 'antd';
@@ -238,7 +239,7 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
       badge="输入节点"
       desc="文件会由平台自动上传到 MinIO，任务运行时从 MinIO 读取结构化数据"
       heroTitle="本地文件"
-      heroDesc={assets[0]?.originalName || '尚未上传文件'}
+      statusText={assets[0]?.originalName || '尚未上传文件'}
       heroTag="来源"
       onClose={onClose}
       footer={
@@ -334,9 +335,11 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
               </div>
               <AdvancedConfig>
                 <div className="space-y-2">
-                  <label htmlFor="file-excel-engine">Excel 读取引擎</label>
+                  <div>
+                    <label htmlFor="file-excel-engine">Excel 读取引擎</label>
+                    <HelpHint topic="Excel 读取引擎">POI 适合普通工作簿；超过约 65,000 行时建议使用 EasyExcel。</HelpHint>
+                  </div>
                   <Select id="file-excel-engine" value={config.excelEngine ?? 'POI'} options={[{ value: 'POI' }, { value: 'EasyExcel' }]} onChange={(value) => setConfigValue('excelEngine', value)} className="w-full" />
-                  <div className="text-sm leading-5 text-slate-500">POI 适合普通工作簿；超过约 65,000 行时建议使用 EasyExcel。</div>
                 </div>
               </AdvancedConfig>
             </div>
@@ -347,8 +350,10 @@ const LocalFileSourcePanel: FC<LocalFileSourcePanelProps> = ({
           <>
             <div className="workflow-panel__divider" />
             <div className="workflow-panel__group space-y-3">
-              <div className="workflow-panel__group-kicker">JSON 参数</div>
-              <div className="text-sm leading-5 text-slate-500">请上传每行一个 JSON 对象的 NDJSON 文件；JSON 需要配置字段 Schema。</div>
+              <div className="workflow-panel__group-kicker">
+                JSON 参数
+                <HelpHint topic="JSON 文件格式">请上传每行一个 JSON 对象的 NDJSON 文件；JSON 需要配置字段 Schema。</HelpHint>
+              </div>
             </div>
           </>
         )}

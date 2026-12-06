@@ -272,8 +272,11 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   const keySelect = agent.getByRole('combobox', { name: '传输加密密钥' });
   await expect(agent.getByTitle(key.name, { exact: true })).toBeVisible();
   const remark = agent.getByRole('textbox', { name: '备注' });
-  await remark.scrollIntoViewIfNeeded();
-  await expect(remark).toBeInViewport();
+  // Recheck after the expanded panel finishes laying out its scroll area.
+  await expect(async () => {
+    await remark.scrollIntoViewIfNeeded();
+    await expect(remark).toBeInViewport({ timeout: 500 });
+  }).toPass({ timeout: 6000 });
   await expect(agent.getByRole('button', { name: '保存边缘配置' })).toBeInViewport();
   await select(page, keySelect, otherKey.name);
   await expect(agent.getByTitle(otherKey.name, { exact: true })).toBeVisible();
@@ -293,6 +296,10 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await page.getByRole('button', { name: '新建云边协同任务' }).click();
   await expect(page).toHaveURL(/\/sync\/cloud-edge\/create$/);
   const wizard = page.getByRole('form', { name: '新建云边协同任务' });
+  await expect(page.getByText(/持续引接边缘端采集的新记录/)).toBeHidden();
+  await wizard.getByRole('img', { name: '查看云边同步模式说明' }).focus();
+  await expect(page.getByRole('tooltip')).toContainText('持续引接边缘端采集的新记录');
+  await page.keyboard.press('Escape');
   await select(page, wizard.getByRole('combobox', { name: '去向类型' }), 'MySQL');
   await expect(wizard.getByRole('textbox', { name: '任务名称' })).toHaveValue('边缘接入-至-MySQL任务');
   await wizard.getByRole('button', { name: '下一步' }).click();
@@ -305,7 +312,9 @@ test('creates a managed edge configuration and saves and starts a task in the fu
   await wizard.getByRole('button', { name: '测试连通性' }).click();
   await expect(wizard.getByText('连通', { exact: true })).toHaveCount(2);
   await wizard.getByRole('button', { name: '下一步' }).click();
-  await expect(wizard.getByText(/默认按单列 value（原始文本）写入/)).toBeVisible();
+  await expect(page.getByText(/默认按单列 value（原始文本）写入/)).toBeHidden();
+  await wizard.getByRole('img', { name: '查看业务 JSON说明' }).focus();
+  await expect(page.getByRole('tooltip')).toContainText('默认按单列 value（原始文本）写入。');
   const json = wizard.getByRole('switch', { name: 'JSON 结构化字段' });
   await json.click();
   await expect(wizard.getByRole('button', { name: '添加字段' })).toBeVisible();

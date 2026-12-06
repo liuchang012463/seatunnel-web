@@ -530,9 +530,8 @@ function FieldMapperPanel({
       eyebrow="Transform Config"
       title="字段映射"
       badge="处理节点"
-      desc="配置来源字段与目标字段的映射关系"
+      desc={description}
       heroTitle={title}
-      heroDesc={description}
       heroTag="FIELDMAPPER"
       onClose={onClose}
       footer={

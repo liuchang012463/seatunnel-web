@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import { Col, Form, Input, InputNumber, Row, Select, Switch } from "antd";
 import React from "react";
@@ -65,7 +66,7 @@ const MultiWorkflowParamConfig: React.FC<MultiWorkflowParamConfigProps> = ({
               <Form.Item
                 label="逻辑复制槽"
                 name="slotName"
-                extra="PostgreSQL 逻辑复制槽；需由 DBA 预先创建，并且不得被其他任务占用。"
+                tooltip={fieldHelp('PostgreSQL 逻辑复制槽；需由 DBA 预先创建，并且不得被其他任务占用。', '复制槽')}
                 rules={[{ required: true, message: "请输入逻辑复制槽" }]}
               >
                 <Input placeholder="例如：orders_sync" allowClear />
@@ -73,7 +74,7 @@ const MultiWorkflowParamConfig: React.FC<MultiWorkflowParamConfigProps> = ({
               <Form.Item
                 label="复制发布名称"
                 name="publicationName"
-                extra="PostgreSQL 复制发布；需由 DBA 预先创建并覆盖所选表。"
+                tooltip={fieldHelp('PostgreSQL 复制发布；需由 DBA 预先创建并覆盖所选表。', '复制发布')}
                 rules={[{ required: true, message: "请输入复制发布名称" }]}
               >
                 <Input placeholder="例如：orders_sync_pub" allowClear />
@@ -85,7 +86,7 @@ const MultiWorkflowParamConfig: React.FC<MultiWorkflowParamConfigProps> = ({
               <Form.Item
                 label="数据库服务器时区"
                 name="serverTimeZone"
-                extra="跨时区部署时请填写数据库服务器时区；留空使用引擎默认 UTC。"
+                tooltip={fieldHelp('跨时区部署时请填写数据库服务器时区；留空使用引擎默认 UTC。', '数据库时区')}
               >
                 <Input placeholder="例如 Asia/Shanghai" allowClear />
               </Form.Item>
@@ -101,7 +102,7 @@ const MultiWorkflowParamConfig: React.FC<MultiWorkflowParamConfigProps> = ({
             {isMySqlCdc && <Form.Item
               label="读取端编号"
               name="serverId"
-              extra="支持单个 ID 或连续区间，例如 5400 或 5400-5408；同一个 MySQL 集群内必须唯一。"
+              tooltip={fieldHelp('支持单个 ID 或连续区间，例如 5400 或 5400-5408；同一个 MySQL 集群内必须唯一。', 'Server ID')}
               rules={[
                 {
                   validator: async (_, value) => {

@@ -1,9 +1,9 @@
+import HelpHint from '@/components/HelpHint';
 import AdvancedConfig from "@/components/AdvancedConfig";
 import {
   DeleteOutlined,
   EyeOutlined,
   FileSearchOutlined,
-  InfoCircleOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
 import {
@@ -17,7 +17,6 @@ import {
   Select,
   Switch,
   Table,
-  Tooltip,
 } from 'antd';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import FileEncodingSelect from './FileEncodingSelect';
@@ -70,19 +69,6 @@ const TYPE_OPTIONS = [
 // 固定预览列宽，字段较多时让表格按总列宽提供横向滚动。
 const PREVIEW_COLUMN_WIDTH = 160;
 const PREVIEW_TABLE_MIN_WIDTH = 700;
-
-const ConfigHint: React.FC<{ label: string; title: string }> = ({ label, title }) => (
-  <Tooltip title={title} trigger={['hover', 'focus']}>
-    <Button
-      type="text"
-      size="small"
-      shape="circle"
-      aria-label={label}
-      icon={<InfoCircleOutlined />}
-      className="!h-6 !w-6 !text-slate-400"
-    />
-  </Tooltip>
-);
 
 interface FileSourceConfigPanelProps {
   sourceConfig: Record<string, any>;
@@ -650,14 +636,11 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                   ? `${formatLabel} 文件解析`
                   : '文件格式与解析'}
             </div>
-            <ConfigHint
-              label="文件解析说明"
-              title={isDatabaseFile
+            <HelpHint topic="文件解析">{isDatabaseFile
                 ? `${databaseTypeLabel} 文件由 SeaTunnel Engine 以只读方式查询。`
                 : format === 'json'
                   ? 'JSON 建议使用 NDJSON；常用解析参数已采用默认值，可在高级配置中调整。'
-                  : '常用解析参数已采用默认值，可在高级配置中调整。'}
-            />
+                  : '常用解析参数已采用默认值，可在高级配置中调整。'}</HelpHint>
           </div>
           {/* 导入入口预设格式后，仍可预览结构化文件的数据。 */}
           {!isDatabaseFile ? (
@@ -692,7 +675,12 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
           {isDatabaseFile ? (
             <>
               <label className="text-sm text-slate-600">
-                <span className="mb-1 block">{databaseTypeLabel} 表名</span>
+                <span className="mb-1 block">
+                  {databaseTypeLabel} 表名
+                  <HelpHint topic="数据库文件运行要求">{format === 'sqlite'
+                    ? '引擎各节点需预装 DuckDB JDBC 驱动、httpfs 和 sqlite_scanner 扩展；MinIO 凭据与挂载 SQL 随任务配置发送。'
+                    : '引擎各节点需预装 DuckDB JDBC 驱动和 httpfs 扩展；初始化 SQL 随任务配置发送，无需 Web 与 Engine 共享目录。'}</HelpHint>
+                </span>
                 <Input
                   value={sourceConfig?.[format === 'sqlite' ? 'sqliteTable' : 'duckdbTable'] ?? sourceConfig?.table ?? ''}
                   onChange={(event) => onChange({
@@ -702,16 +690,6 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                   placeholder="orders 或 main.orders"
                 />
               </label>
-              <AdvancedConfig label="高级配置 · 数据库文件运行要求">
-                <Alert
-                  type="info"
-                  showIcon
-                  message="数据库文件读取环境"
-                  description={format === 'sqlite'
-                    ? '引擎各节点需预装 DuckDB JDBC 驱动、httpfs 和 sqlite_scanner 扩展；MinIO 凭据与挂载 SQL 随任务配置发送。'
-                    : '引擎各节点需预装 DuckDB JDBC 驱动和 httpfs 扩展；初始化 SQL 随任务配置发送，无需 Web 与 Engine 共享目录。'}
-                />
-              </AdvancedConfig>
             </>
           ) : null}
 
@@ -736,10 +714,7 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                 />
                 首行作为表头
               </label>
-              <ConfigHint
-                label="首行表头说明"
-                title="关闭后，字段名将使用 field_1、field_2 等默认名称。"
-              />
+              <HelpHint topic="首行表头">关闭后，字段名将使用 field_1、field_2 等默认名称。</HelpHint>
             </div>
           ) : null}
           {format === 'excel' ? (
@@ -752,10 +727,7 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
                 />
                 首行作为表头
               </label>
-              <ConfigHint
-                label="Excel 首行表头说明"
-                title="开启后会跳过首行，字段名使用首行内容；关闭后首行会作为数据导入，字段名使用 field_1、field_2 等默认名称。"
-              />
+              <HelpHint topic="Excel 首行表头">开启后会跳过首行，字段名使用首行内容；关闭后首行会作为数据导入，字段名使用 field_1、field_2 等默认名称。</HelpHint>
             </div>
           ) : null}
         </div>
@@ -774,14 +746,11 @@ const FileSourceConfigPanel: React.FC<FileSourceConfigPanelProps> = ({
             {Object.keys(fields).length ? (
               <span className="text-sm text-slate-400">{Object.keys(fields).length} 个字段</span>
             ) : null}
-            <ConfigHint
-              label="字段 Schema 说明"
-              title={isDatabaseFile
+            <HelpHint topic="字段 Schema">{isDatabaseFile
                 ? 'SeaTunnel Engine 会读取查询结果的字段类型；需要固定目标字段时，可在此手动配置。'
                 : format === 'excel'
                   ? 'Excel 字段默认使用 string，避免 20 行预览遗漏后续非数字内容导致导入失败；确认整列为数值后可手动调整类型。'
-                  : '字段名和类型会按文件内容识别，可在列表中调整。'}
-            />
+                  : '字段名和类型会按文件内容识别，可在列表中调整。'}</HelpHint>
           </div>
           <div className="mt-3 flex justify-end gap-2">
             {!isDatabaseFile ? (

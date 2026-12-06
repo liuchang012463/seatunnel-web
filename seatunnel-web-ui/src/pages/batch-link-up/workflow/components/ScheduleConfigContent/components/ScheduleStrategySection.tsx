@@ -1,5 +1,5 @@
 import AdvancedConfig from "@/components/AdvancedConfig";
-import React, { useEffect } from "react";
+import React, { useEffect, useId } from "react";
 import { Checkbox, Form, InputNumber, Radio, Select, Space } from "antd";
 
 import {
@@ -22,6 +22,7 @@ const ScheduleStrategySection: React.FC<Props> = ({
   forceAuto = false,
 }) => {
   const [form] = Form.useForm();
+  const autoReasonId = useId();
   const executionMode = resolveExecutionMode(value, forceAuto);
   const isAuto = executionMode === "AUTO";
 
@@ -71,7 +72,7 @@ const ScheduleStrategySection: React.FC<Props> = ({
             required
             name="executionMode"
           >
-            <Radio.Group disabled={forceAuto}>
+            <Radio.Group disabled={forceAuto} aria-describedby={forceAuto ? autoReasonId : undefined}>
               <Space size={16} wrap>
                 <Radio value="MANUAL">手动触发</Radio>
                 <Radio value="AUTO">自动调度</Radio>
@@ -80,7 +81,7 @@ const ScheduleStrategySection: React.FC<Props> = ({
           </Form.Item>
 
           {forceAuto ? (
-            <div style={{ margin: "-4px 0 16px 118px", color: "var(--st-color-text-muted)", fontSize: 14 }}>
+            <div id={autoReasonId} style={{ margin: "-4px 0 16px 118px", color: "var(--st-color-text-muted)", fontSize: 14 }}>
               单表增量依赖调度窗口和水位推进，必须使用自动调度。
             </div>
           ) : null}

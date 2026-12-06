@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { SettingOutlined } from "@ant-design/icons";
 import { Button, Col, Form, Input, Modal, Row, Select, Switch } from "antd";
 import React from "react";
@@ -5,7 +6,6 @@ import {
   connectorNameOptions,
   connectorTypeOptions,
 } from "../../constants/options";
-import { TEXT_SECONDARY } from "../../constants/ui";
 import { FormValues, ParamItem } from "../../types";
 
 const { TextArea } = Input;
@@ -75,21 +75,11 @@ const ConnectorParamModal: React.FC<Props> = ({
               {isEdit ? "编辑 Connector 参数" : "新增 Connector 参数"}
             </div>
 
-            <div className="mt-[2px] text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              维护 Connector 参数的名称、说明、类型、默认规则与深度语义
-            </div>
           </div>
         </div>
       }
       footer={
-        <div className="flex items-center justify-between gap-3">
-          <div
-            className="text-[14px] leading-5"
-            style={{ color: TEXT_SECONDARY }}
-          >
-            建议补充默认值、示例值和参数深度语义，方便后续推荐与复用
-          </div>
-
+        <div className="flex justify-end">
           <div className="flex items-center gap-2">
             <Button onClick={onCancel} style={{ borderRadius: 16 }}>
               取消
@@ -120,12 +110,9 @@ const ConnectorParamModal: React.FC<Props> = ({
             className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
             style={{ paddingBottom: 28 }}
           >
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               基础信息
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              先定义参数归属、名称和用途说明，便于后续统一维护
-            </div>
 
             <Row gutter={24}>
               <Col span={12}>
@@ -181,12 +168,9 @@ const ConnectorParamModal: React.FC<Props> = ({
           </div>
 
           <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               参数规则
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              配置参数类型、是否必填等核心规则，帮助使用者快速理解输入要求
-            </div>
 
             <div className="flex items-start gap-4">
               <Form.Item
@@ -213,12 +197,9 @@ const ConnectorParamModal: React.FC<Props> = ({
           </div>
 
           <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               默认值与示例
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              可选填写，适合沉淀通用配置，减少重复输入
-            </div>
 
             <div className="flex gap-4">
               <Form.Item
@@ -243,12 +224,10 @@ const ConnectorParamModal: React.FC<Props> = ({
             className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
             style={{ paddingBottom: 28 }}
           >
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               参数深度语义
+              <HelpHint topic="参数深度语义">用于补充处理逻辑、影响范围、推荐依据和示例，主要供 AI 参数推荐使用。</HelpHint>
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              用于补充处理逻辑、影响范围、推荐依据和示例，主要供 AI 参数推荐使用
-            </div>
 
             <Form.Item
               label="参数上下文"

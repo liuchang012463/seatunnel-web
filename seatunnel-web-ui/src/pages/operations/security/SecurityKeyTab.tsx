@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import { useSecurityImpact } from './impact';
 import AdvancedConfig from '@/components/AdvancedConfig';
 import { useAccess } from '@umijs/max';
@@ -117,7 +118,7 @@ function EditKey({ row, onClose, onSaved }: { row: SecurityKey | null; onClose: 
         {materialRequired && creationMode === 'MANUAL_IMPORT' && <>
           <Form.Item name="encoding" label="编码"><Select options={[{ value: 'HEX', label: 'Hex' }, { value: 'BASE64', label: 'Base64' }]} /></Form.Item>
           <Form.Item name="keyMaterial" label="密钥材料" preserve={false} rules={[{ required: true }]}
-            extra={algorithm === 'SM2' ? '导入 sm2p256v1 的 PKCS#8 私钥。' : '后端校验密钥长度并加密存储。'}>
+            tooltip={fieldHelp(algorithm === 'SM2' ? '导入 sm2p256v1 的 PKCS#8 私钥。' : '后端校验密钥长度并加密存储。', '私钥格式')}>
             <Input.Password autoComplete="off" maxLength={16384} /></Form.Item>
         </>}
       </>}

@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { ArrowLeftOutlined, InboxOutlined, UploadOutlined } from '@ant-design/icons';
 import { history, useLocation, useParams } from '@umijs/max';
 import { Alert, App, Button, Form, Input, Popover, Select, Space, Tooltip, Upload } from 'antd';
@@ -93,13 +94,6 @@ const OfflineImportConfigPage: React.FC = () => {
     [targetDbType],
   );
   const targetLabel = targetOption?.rawLabel || targetDbType;
-  const targetDescription = isDatapack
-    ? '选择目标数据库、已有表和字段映射'
-    : isSql
-      ? '数据库连接，可在下方选择数据库和 Schema'
-      : isKingbaseDmp
-        ? '选择目标数据库；Schema 按备份中的原名称还原'
-        : '目标实例由数据源连接决定；Schema 按备份中的原名称还原';
   const targetDataSourceId = Form.useWatch('targetDatasourceId', { form, preserve: true });
   const targetDatabase = Form.useWatch('targetDatabase', { form, preserve: true });
   const targetSchema = Form.useWatch('targetSchema', { form, preserve: true });
@@ -861,8 +855,16 @@ const OfflineImportConfigPage: React.FC = () => {
       <div className="offline-import-create__selected-target">
         <DatabaseIcons dbType={targetDbType} width="24px" height="24px" />
         <div>
-          <strong>{targetLabel}</strong>
-          <span>{targetDescription}</span>
+          <strong>
+            {targetLabel}
+            <HelpHint topic="导入去向">{isDatapack
+              ? '仅向已有表追加写入，不创建或覆盖目标表。'
+              : isKingbaseDmp
+                ? '选择目标数据库；目标 Schema 按 DMP 备份中的原名称还原，无需选择表。'
+                : needsTargetDatabase
+                  ? 'SQL 导入会在目标 Schema 下执行对象与数据脚本，无需选择单张表。'
+                  : '达梦目标实例由所选数据源连接确定，Schema 按 DMP 备份中的原名称还原。'}</HelpHint>
+          </strong>
         </div>
       </div>
       {isDmp && task?.targetSchema ? (
@@ -974,19 +976,10 @@ const OfflineImportConfigPage: React.FC = () => {
                   />
                 </Form.Item>
               ))}
-              <div className="offline-import-create__target-hint">仅向已有表追加写入，不创建或覆盖目标表。</div>
             </>
-          ) : isKingbaseDmp ? (
-            <div className="offline-import-create__target-hint">目标 Schema 按 DMP 备份中的原名称还原；无需选择表。</div>
-          ) : (
-            <div className="offline-import-create__target-hint">先选择数据源连接，再选择目标数据库和 Schema；不需要选择表。</div>
-          )}
+          ) : null}
         </>
-      ) : (
-        <div className="offline-import-create__target-hint">
-          达梦的目标数据库实例由所选数据源连接确定；Schema 按 DMP 备份中的原名称还原。
-        </div>
-      )}
+      ) : null}
     </>
   );
 
@@ -1135,15 +1128,8 @@ const OfflineImportConfigPage: React.FC = () => {
                   onTabChange={setActiveConfigTab}
                   allowedTabs={['basic', 'schedule']}
                   contentDisabled={isLocked}
-                  tabNotices={{
-                    schedule: (
-                      <Alert
-                        className="mb-3"
-                        type="info"
-                        showIcon
-                        message="当前离线导入支持保存或立即运行；调度配置会一并保存。"
-                      />
-                    ),
+                  tabHelp={{
+                    schedule: '当前离线导入支持保存或立即运行；调度配置会一并保存。',
                   }}
                   basicConfig={basicConfigForPanel}
                   setBasicConfig={handleBasicConfigChange}

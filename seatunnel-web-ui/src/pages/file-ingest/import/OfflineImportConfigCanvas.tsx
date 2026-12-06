@@ -256,7 +256,7 @@ const OfflineImportConfigCanvas: React.FC<OfflineImportConfigCanvasProps> = ({
       badge={activeNode === 'source' ? '输入节点' : '输出节点'}
       desc={activeNode === 'source' ? '选择导入文件并配置解析参数。' : '选择目标数据源和 Schema。'}
       heroTitle={activeNode === 'source' ? sourceTitle : sinkTitle}
-      heroDesc={activeNode === 'source' ? sourceSummary : sinkSummary}
+      statusText={activeNode === 'source' ? sourceSummary : sinkSummary}
       heroTag={activeNode === 'source' ? 'SOURCE' : 'SINK'}
       dbType={activeNode === 'source' ? 'FILE_RESOURCE' : sinkDbType}
       onClose={() => onActiveNodeChange(null)}

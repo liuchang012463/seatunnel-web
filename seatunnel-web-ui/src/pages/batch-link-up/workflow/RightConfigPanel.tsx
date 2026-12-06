@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { Settings2 } from "lucide-react";
 import type { GovernanceContext } from "@/pages/common/workflow/GovernanceEnvFields";
 import { useState, type ReactNode } from "react";
@@ -10,7 +11,7 @@ interface RightConfigPanelProps {
   onTabChange?: (tab: TabKey | null) => void;
   allowedTabs?: TabKey[];
   contentDisabled?: boolean;
-  tabNotices?: Partial<Record<TabKey, ReactNode>>;
+  tabHelp?: Partial<Record<TabKey, ReactNode>>;
   params?: any;
   basicConfig?: any;
   setBasicConfig?: React.Dispatch<React.SetStateAction<any>>;
@@ -26,7 +27,7 @@ export default function RightConfigPanel({
   onTabChange,
   allowedTabs,
   contentDisabled = false,
-  tabNotices,
+  tabHelp,
   params,
   basicConfig,
   setBasicConfig,
@@ -56,7 +57,7 @@ export default function RightConfigPanel({
   const currentContent = activeTab
     ? visibleTabDefinitions.find((item: any) => item.key === activeTab)?.content
     : null;
-  const activeNotice = activeTab ? tabNotices?.[activeTab] : null;
+  const activeHelp = activeTab ? tabHelp?.[activeTab] : null;
 
   const handleTabClick = (tab: TabKey) => {
     if (activeTab === tab) {
@@ -84,11 +85,11 @@ export default function RightConfigPanel({
                 style={{ fontWeight: 600, fontSize: 15 }}
               >
                 配置面板
+                <HelpHint topic="面板配置">{activeHelp}</HelpHint>
               </div>
             </div>
 
             <div className={styles.sidePanelBody}>
-              {activeNotice}
               {contentDisabled ? (
                 <fieldset disabled style={{ border: 0, margin: 0, minWidth: 0, padding: 0 }}>
                   {currentContent}

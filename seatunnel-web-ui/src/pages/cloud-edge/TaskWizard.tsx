@@ -1,6 +1,7 @@
 import { buildGroupedDataSourceOptions, DATA_SOURCE_REGISTRY, dataSourceTypeLabel } from '@/constants/dataSourceTaxonomy';
 import AdvancedConfig from '@/components/AdvancedConfig';
 import StatusChip from '@/components/StatusChip';
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import { dataSourceCatalogApi, testDataSourceConnection } from '@/pages/data-source/service';
 import { cloudBase, listEdgeConfigs, listEngineOptions, type CloudTask } from '@/services/cloud-edge';
 import { getData, postData, putData, type Id } from '@/services/protocol';
@@ -15,7 +16,7 @@ const workspace = '/sync/cloud-edge';
 const targetTypes = DATA_SOURCE_REGISTRY.filter(({ cloudEdgeTarget }) => cloudEdgeTarget).map(({ dbType }) => dbType);
 const targetOptions = buildGroupedDataSourceOptions(targetTypes);
 const syncModes = [
-  { value: 'INCREMENTAL', label: '增量差异同步（推荐）', description: '持续引接边缘端采集的新记录' },
+  { value: 'INCREMENTAL', label: '增量差异同步（推荐）' },
   { value: 'FULL', label: '全量镜像同步' },
 ];
 const steps = ['基础配置', '连接与引擎', '写入配置与环境'];
@@ -221,13 +222,13 @@ function TaskWizard({ row }: { row?: CloudTask }) {
         <h3>任务信息</h3>
         <Form.Item name="name" label="任务名称" rules={[{ required: true, whitespace: true }]}><Input maxLength={128} showCount /></Form.Item>
         <Form.Item name="remark" label="任务描述"><Input.TextArea maxLength={512} showCount rows={2} /></Form.Item>
-        <h3>同步模式</h3>
+        <h3>同步模式<HelpHint topic="云边同步模式">增量差异同步持续引接边缘端采集的新记录。</HelpHint></h3>
         <div className="cloud-edge-grid" role="group" aria-label="同步模式">
           <Form.Item name="syncMode" hidden><Input /></Form.Item>
           {syncModes.map((mode) => <Button key={mode.value} className="cloud-edge-mode-card"
             aria-pressed={values?.syncMode === mode.value} type={values?.syncMode === mode.value ? 'primary' : 'default'}
             onClick={() => form.setFieldValue('syncMode', mode.value)}>
-            <strong>{mode.label}</strong>{mode.description && <span>{mode.description}</span>}
+            <strong>{mode.label}</strong>
           </Button>)}
         </div>
       </section>
@@ -278,8 +279,9 @@ function TaskWizard({ row }: { row?: CloudTask }) {
             rules={[{ required: true, whitespace: true }]}><AutoComplete options={asOptions(tables)} /></Form.Item>
           {tabular && <Form.Item name="autoCreateTable" label="自动创建目标表" valuePropName="checked"><Switch /></Form.Item>}
           <Form.Item name="jsonMode" label="JSON 结构化字段" valuePropName="checked"
-            tooltip="开启后用 JsonPath 解析 Edge Agent 采集的业务 JSON，再用 FieldMapper 映射字段。"
-            extra={tabular && !values?.jsonMode ? <>默认按单列 <code>value</code>（原始文本）写入。</> : undefined}><Switch /></Form.Item>
+            tooltip={fieldHelp(tabular && !values?.jsonMode
+              ? '默认按单列 value（原始文本）写入。开启后用 JsonPath 解析业务 JSON，再用 FieldMapper 映射字段。'
+              : '开启后用 JsonPath 解析 Edge Agent 采集的业务 JSON，再用 FieldMapper 映射字段。', '业务 JSON')}><Switch /></Form.Item>
           {values?.jsonMode && <Form.List name="fields" rules={[{ validator: async (_, fields: Fields['fields']) => {
             if (!fields?.length || new Set(fields.map((field) => field?.name)).size !== fields.length) throw new Error('请添加至少一个字段，字段名不能重复');
           } }]}>{(fields, { add, remove }, { errors }) => <>
@@ -298,7 +300,7 @@ function TaskWizard({ row }: { row?: CloudTask }) {
             <Form.Item name="priority" label="传输优先级" rules={[{ required: true }]}><Select options={[{ value: 'HIGH', label: '高' }, { value: 'MEDIUM', label: '中' }, { value: 'LOW', label: '低' }]} /></Form.Item>
           </div>
           <AdvancedConfig label="EdgeSocket 队列与背压">
-            {tuning.map(({ key, value, label, tip }) => <Form.Item key={key} name={key} label={label} tooltip={tip} initialValue={value}>
+            {tuning.map(({ key, value, label, tip }) => <Form.Item key={key} name={key} label={label} tooltip={fieldHelp(tip, label)} initialValue={value}>
               <InputNumber min={key === 'max_retries' ? -1 : key.includes('ratio') ? 0.01 : 1} max={key.includes('ratio') ? 1 : undefined} step={key.includes('ratio') ? 0.1 : 1} />
             </Form.Item>)}
           </AdvancedConfig>

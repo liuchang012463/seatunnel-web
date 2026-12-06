@@ -852,10 +852,6 @@ export default function HoconEditorPanel({
                     </span>
                   ) : null}
                 </div>
-
-                <div className="mt-1 text-[14px] leading-5 text-slate-400">
-                  选择后会自动填充 datasourceId
-                </div>
               </div>
 
               {dropdownState.loading ? (

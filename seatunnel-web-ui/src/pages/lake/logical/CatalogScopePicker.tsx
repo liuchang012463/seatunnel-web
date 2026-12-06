@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import { dataSourceCatalogApi } from '@/pages/data-source/service';
 import HttpUtils from '@/utils/HttpUtils';
 import { Alert, Button, Form, Input, Radio, Space, Tree, Typography } from 'antd';
@@ -64,13 +65,16 @@ export default function CatalogScopePicker({ form, sourceId, adapter }: { form: 
   })) : nodes;
   if (!sourceId || !adapter) return <Typography.Text type="secondary">请先选择数据源，再勾选要挂载的库表。</Typography.Text>;
   return <Space direction="vertical" style={{ width: '100%' }} size="middle">
-    <Form.Item name="scope" label="挂载范围" style={{ marginBottom: 0 }}>
-      <Radio.Group options={[{ value: 'DATABASE', label: adapter === 'MYSQL' ? '按数据库（推荐）' : '按 Schema（推荐）' }, { value: 'TABLE', label: '指定表' }, { value: 'ALL', label: '全部库表' }]}
+    <Form.Item name="scope" label="挂载范围" tooltip={fieldHelp([
+      scope === 'ALL' ? '挂载此连接可访问的全部库表，后续新增对象也会包含在内。'
+        : scope === 'TABLE' ? '展开库 / Schema，勾选需要的表。' : '所选范围包含现有和后续新增的表。',
+      adapter === 'POSTGRESQL' && 'PostgreSQL 仅挂载当前连接数据库中的 Schema。',
+    ].filter(Boolean).join(' '), '挂载范围')} style={{ marginBottom: 0 }}>
+      <Radio.Group options={[{ value: 'DATABASE', label: adapter === 'MYSQL' ? '按数据库（推荐）' : '按 Schema（推荐）' }, { value: 'TABLE', label: '指定表' }, { value: 'ALL', label: '全部库表（含后续新增）' }]}
         onChange={() => form.setFieldsValue({ databaseInclude: [], tableInclude: [] })} /></Form.Item>
     <Form.Item name="databaseInclude" hidden rules={[{ validator: async (_, value) => { if (scope !== 'ALL' && !value?.length) throw new Error('请勾选要挂载的库、Schema 或表'); } }]}><StoreValue /></Form.Item>
     <Form.Item name="tableInclude" hidden rules={[{ validator: async (_, value) => { if (scope === 'TABLE' && !value?.length) throw new Error('请至少勾选一张表'); } }]}><StoreValue /></Form.Item>
-    {scope === 'ALL' ? <Alert type="info" message="挂载此连接可访问的全部库表，后续新增对象也会包含在内。" /> : <>
-      <Typography.Text type="secondary">{scope === 'TABLE' ? '展开库 / Schema，勾选需要的表。' : '所选范围包含现有和后续新增的表。'}{adapter === 'POSTGRESQL' ? ' PostgreSQL 仅挂载当前连接数据库中的 Schema。' : ''}</Typography.Text>
+    {scope !== 'ALL' && <>
       {error && <Alert type="error" message={error} action={<Button onClick={() => setRevision((value) => value + 1)}>重新读取</Button>} />}
       {scope === 'TABLE' && nodes.some((node) => node.children?.length) ? <Input allowClear aria-label="搜索已展开库中的表名" placeholder="搜索已展开库中的表名" value={tableSearch} onChange={(event) => setTableSearch(event.target.value)} /> : null}
       <div aria-label="源端库表选择" style={{ minHeight: 240, maxHeight: 360, overflow: 'auto', border: '1px solid var(--ant-color-border-secondary)', padding: 12, borderRadius: 8 }}>

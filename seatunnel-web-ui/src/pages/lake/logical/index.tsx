@@ -2,6 +2,7 @@ import StandardPagination from '@/components/StandardPagination';
 import { LIST_PAGINATION } from '@/config/pagination';
 import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { presentOperationFailure } from '@/utils/operationFailure';
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import type {
   LakeApiResponse,
   LakeCatalog,
@@ -214,7 +215,7 @@ const CreateCatalogDrawer: React.FC<{
   return (
     <Drawer
       open={open}
-      title="创建逻辑挂载"
+      title={<>创建逻辑挂载<HelpHint topic="逻辑挂载">数据保留在源端，可在数据湖目录查看和联合查询。</HelpHint></>}
       width={760}
       destroyOnHidden
       onClose={onClose}
@@ -232,9 +233,6 @@ const CreateCatalogDrawer: React.FC<{
         </Space>
       }
     >
-      <Typography.Paragraph type="secondary">
-        选择已有数据源，勾选要挂载的库表。数据保留在源端，可在数据湖目录查看和联合查询。
-      </Typography.Paragraph>
       {capabilityLoading ? <Alert type="info" showIcon message="正在检查数据源能力…" /> : null}
       {capabilityError ? <Alert type="error" showIcon message="能力检查失败" description={capabilityError} /> : null}
       {!capabilityLoading && !capabilityError && capability ? (
@@ -322,7 +320,7 @@ const CreateCatalogDrawer: React.FC<{
                 <Form.Item
                   name="targetCatalogName"
                   label="挂载标识"
-                  extra="系统自动生成，通常无需修改。创建后保持不变。"
+                  tooltip={fieldHelp('系统自动生成，通常无需修改。创建后保持不变。', '挂载标识')}
                   rules={[
                     {
                       required: true,

@@ -1,3 +1,4 @@
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import {
   ArrowLeftOutlined,
   CheckCircleOutlined,
@@ -5,7 +6,7 @@ import {
   LinkOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import { Button, Checkbox, Form, Input, InputNumber, Select, Space, Tag, Typography, message } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, InputNumber, Select, Space, Tag, Typography, message } from 'antd';
 import { useFormSave } from '@/pages/common/hooks/useFormSave';
 import { returnToTrigger } from '@/pages/common/utils/returnFocus';
 import React, { useEffect, useState } from 'react';
@@ -19,7 +20,7 @@ import {
 } from '@/services/metadata/server';
 import './index.less';
 
-const { Text, Title } = Typography;
+const { Title } = Typography;
 
 type FormValues = {
   baseUrl: string;
@@ -49,6 +50,8 @@ const toPayload = (values: FormValues): OpenMetadataServerPayload => ({
 
 const MetadataEngineConfigPage: React.FC = () => {
   const [form] = Form.useForm<FormValues>();
+  const replacedToken = Form.useWatch('token', form);
+  const rebuildBindings = Form.useWatch('rebuildBindings', form);
   const [config, setConfig] = useState<OpenMetadataServerConfig>();
   const [domainInfo, setDomainInfo] = useState<OpenMetadataServerConfig>();
   const [loading, setLoading] = useState(true);
@@ -168,7 +171,10 @@ const MetadataEngineConfigPage: React.FC = () => {
       <div className="meta-engine-config-layout">
         <main className="meta-engine-config-main">
           <div className="meta-engine-config-section-heading">
-            <Title level={2}>OpenMetadata 连接参数</Title>
+            <Title level={2}>
+              OpenMetadata 连接参数
+              <HelpHint topic="OpenMetadata 版本">{`期望版本固定为 Server ${expectedServer} / Ingestion ${expectedIngestion}，不可在此修改。`}</HelpHint>
+            </Title>
             <Tag color={config?.configured ? 'success' : 'default'}>
               {config?.configured ? '已配置' : '待配置'}
             </Tag>
@@ -187,7 +193,7 @@ const MetadataEngineConfigPage: React.FC = () => {
             <Form.Item
               name="baseUrl"
               label="Base URL"
-              extra="地址必须以 /api 结尾。"
+              tooltip={fieldHelp('地址必须以 /api 结尾。', 'Base URL')}
               rules={[
                 { required: true, message: '请输入 OpenMetadata Base URL' },
                 {
@@ -211,11 +217,9 @@ const MetadataEngineConfigPage: React.FC = () => {
               name="token"
               label="Bot Token"
               rules={[{ required: !config?.tokenConfigured, whitespace: true, message: '首次配置必须填写 Bot JWT' }]}
-              extra={
-                config?.tokenConfigured
-                  ? '已配置 Token。凭据不会回显，留空保存将保留现有 Token。'
-                  : '首次配置必须填写 Bot JWT。'
-              }
+              tooltip={fieldHelp(config?.tokenConfigured
+                ? '已配置 Token。凭据不会回显，留空保存将保留现有 Token。'
+                : '首次配置必须填写 Bot JWT。', 'Bot Token')}
             >
               <Input.Password
                 placeholder={config?.tokenConfigured ? '已配置，留空保留' : '请输入 Bot JWT'}
@@ -225,17 +229,12 @@ const MetadataEngineConfigPage: React.FC = () => {
             <Form.Item
               name="defaultDomainFqn"
               label="Domain 读写范围"
-              extra={(
-                <Space direction="vertical" size={2}>
-                  <Text type="secondary">
-                    Bot Domain 信息（仅供参考）：{botDomainLookupLabel}
-                  </Text>
-                  <Text type={domainInfo?.configured && !domainInfo.domainListAvailable ? 'danger' : 'secondary'}>
-                    可见 Domain 列表：{domainListLookupLabel}
-                  </Text>
-                  <Text>{domainHelp}</Text>
-                </Space>
-              )}
+              tooltip={fieldHelp(`Bot Domain 信息（仅供参考）：${botDomainLookupLabel}
+可见 Domain 列表：${domainListLookupLabel}
+${domainHelp}`, 'Domain 读写范围')}
+              extra={domainInfo?.configured && !domainInfo.domainListAvailable ? (
+                <Alert type="warning" showIcon message="Domain 列表读取失败，留空将不限制 Domain。" />
+              ) : undefined}
             >
               <Select
                 allowClear
@@ -243,14 +242,15 @@ const MetadataEngineConfigPage: React.FC = () => {
                 options={visibleDomainOptions.map((domain) => ({ value: domain, label: domain }))}
               />
             </Form.Item>
-            <Form.Item name="rebuildBindings" valuePropName="checked" initialValue={false}>
-              <Checkbox>
-                此地址对应一个新的 OpenMetadata 实例，重建现有数据源绑定
-              </Checkbox>
-            </Form.Item>
-            <Text type="secondary">
-              勾选后，保存会为仍在使用的数据源重建服务和探查任务，删除中的数据源按原流程清理。更新 Token 时也必须勾选，否则现有探查任务仍会使用旧凭据并无法通过认证。
-            </Text>
+            <div className="flex items-baseline">
+              <Form.Item name="rebuildBindings" valuePropName="checked" initialValue={false}>
+                <Checkbox>此地址对应一个新的 OpenMetadata 实例，重建现有数据源绑定</Checkbox>
+              </Form.Item>
+              <HelpHint topic="重建绑定">勾选后会为仍在使用的数据源重建服务和探查任务；删除中的数据源按原流程清理。更新 Token 时也需要重建。</HelpHint>
+            </div>
+            {config?.tokenConfigured && replacedToken?.trim() && !rebuildBindings ? (
+              <Alert type="warning" showIcon message="更新 Token 时请勾选重建绑定，否则已有探查任务仍使用旧凭据。" />
+            ) : null}
             <div className="meta-engine-timeout-row">
               <Form.Item
                 name="connectTimeoutMs"
@@ -267,9 +267,6 @@ const MetadataEngineConfigPage: React.FC = () => {
                 <InputNumber min={500} max={300000} style={{ width: '100%' }} />
               </Form.Item>
             </div>
-            <Text type="secondary" className="meta-engine-version-note">
-              期望版本固定为 Server {expectedServer} / Ingestion {expectedIngestion}，不可在此修改。
-            </Text>
           </Form>
 
           {testResult ? (

@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { seatunnelJobDefinitionApi } from '../../api';
 import SaveAndActivateControls from '@/pages/common/workflow/SaveAndActivateControls';
 import { ArrowLeftOutlined } from "@ant-design/icons";
@@ -153,9 +154,6 @@ export default function CustomWorkflow({
               <div className="mb-0 text-[20px] font-bold leading-[1.2] text-slate-900">
                 同步配置
               </div>
-              <div className="text-[14px] leading-6 text-slate-500">
-                直接编写 HOCON 配置，并补充基础信息、调度策略与运行参数。
-              </div>
             </div>
           </div>
 
@@ -190,10 +188,7 @@ export default function CustomWorkflow({
                   <div>
                     <div className="text-[15px] font-semibold text-slate-800">
                       任务配置
-                    </div>
-
-                    <div className="mt-0.5 text-[14px] text-slate-400">
-                      自定义脚本模式，适合复杂链路与高级参数配置
+                      <HelpHint topic="脚本配置">直接编写 HOCON。基础信息、调度策略与运行参数可在右侧配置。</HelpHint>
                     </div>
                   </div>
 
@@ -268,8 +263,9 @@ export default function CustomWorkflow({
                       </div>
                     )}
 
-                    <Tooltip title={publishStatusView.tooltip}>
+                    <Tooltip title={publishStatusView.tooltip} trigger={["hover", "focus"]}>
                       <span
+                        tabIndex={0}
                         className={[
                           "inline-flex h-[34px] select-none items-center justify-center rounded-full border px-3 text-[14px] font-medium leading-none",
                           publishStatusView.className,

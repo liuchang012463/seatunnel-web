@@ -1,5 +1,6 @@
 import { LIST_PAGINATION } from '@/config/pagination';
 import AdvancedConfig from '@/components/AdvancedConfig';
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import { cloudBase, downloadArtifact, edgeBase, listEngineOptions, readPackage, uploadPackage, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
 import { deleteData, getData, postData, putData, type Id } from '@/services/protocol';
 import { listCredentialOptions, listKeyOptions, type ClientCredential, type SecurityKey } from '@/services/security';
@@ -81,8 +82,10 @@ export default function EdgeAccessTab({ tasks, configs, taskId, agentId, createR
       </Space>}
       {!hosted.data && !hosted.error && <p>尚未托管发行包。</p>}
       {hosted.error && <Alert type="error" message={hosted.error} action={<Button onClick={hosted.reload}>重试</Button>} />}
-      {access.canAdmin && <><p>选择包含 bin/seatunnel-edge-agent.sh 与 Agent JAR 的 3.0.0 发行包，最大 500MB。</p>
-        <input aria-label="选择 Edge Agent 部署包" type="file" accept=".tar.gz,.zip" onChange={(e) => setFile(e.target.files?.[0])} /></>}
+      {access.canAdmin && <div className="mt-3">
+        <input aria-label="选择 Edge Agent 部署包" type="file" accept=".tar.gz,.zip" onChange={(e) => setFile(e.target.files?.[0])} />
+        <HelpHint topic="Edge Agent 部署包">3.0.0 发行包须包含 bin/seatunnel-edge-agent.sh 与 Agent JAR，最大 500MB。</HelpHint>
+      </div>}
       {action.error && <Alert type="error" message={action.error} />}</Modal>}
   </div>;
 }
@@ -172,53 +175,53 @@ function AgentEditor({ row, tasks, taskId, onClose, onSaved }: { row: EdgeConfig
   }, [allValues]);
   return <Modal open width={1180} title={row ? '编辑边缘配置' : '新建边缘配置'} onCancel={onClose} okText="保存边缘配置" cancelText="取消" confirmLoading={action.busy} onOk={() => form.submit()}>
     <div className="edge-config-editor"><Form form={form} layout="vertical" initialValues={defaults} onFinish={(values) => action.run(() => row ? putData(`${edgeBase}/configs/${row.id}`, body(values)) : postData(edgeBase + '/configs', body(values)))}>
-      <Form.Item name="name" label="边缘配置名称" tooltip="给这台边缘采集设备起一个便于识别的名称，如“机房日志节点-01”。"
+      <Form.Item name="name" label="边缘配置名称" tooltip={fieldHelp('给这台边缘采集设备起一个便于识别的名称，如“机房日志节点-01”。', '边缘配置名称')}
         rules={[{ required: true, message: '请输入边缘配置名称' }]}><Input maxLength={128} showCount /></Form.Item>
       {legacy ? <>
-        <Form.Item name="cloudEdgeTaskId" label="关联云边协同任务" tooltip="继承既有任务的 endpoint、Token 与 AES 密钥。" rules={[{ required: !manual }]}><Select disabled={manual} options={tasks.map((t) => ({ value: t.id, label: t.name }))} /></Form.Item>
+        <Form.Item name="cloudEdgeTaskId" label="关联云边协同任务" tooltip={fieldHelp('继承既有任务的 endpoint、Token 与 AES 密钥。', '关联云边协同任务')} rules={[{ required: !manual }]}><Select disabled={manual} options={tasks.map((t) => ({ value: t.id, label: t.name }))} /></Form.Item>
         {!manual && task && <Space direction="vertical"><span>接入地址 {task.endpoint}</span><span>安全模式 {task.encryptionKeyId ? 'Token + AES-256-GCM' : 'Token'} · {task.packetMode}</span></Space>}
       </> : <>
         <Form.Item name="manualConnection" hidden valuePropName="checked"><Switch /></Form.Item>
         <div className="edge-receiver-fields">
-          <Form.Item name="clientId" label="接收引擎集群" tooltip="选择接收这台边缘设备数据的中心 SeaTunnel 引擎。"
+          <Form.Item name="clientId" label="接收引擎集群" tooltip={fieldHelp('选择接收这台边缘设备数据的中心 SeaTunnel 引擎。', '接收引擎集群')}
             rules={[{ required: true }]}><Select loading={engines.loading} options={engines.data || []}
               onChange={() => form.setFields([{ name: 'port', touched: false }])} /></Form.Item>
-          <Form.Item name="port" label="监听端口" tooltip="中心引擎用这个端口接收数据，系统会推荐一个可用端口。"
+          <Form.Item name="port" label="监听端口" tooltip={fieldHelp('中心引擎用这个端口接收数据，系统会推荐一个可用端口。', '监听端口')}
             rules={[{ required: true }]}><InputNumber min={1} max={65535} onChange={(value) => updateEndpoint(value ?? undefined)} /></Form.Item>
         </div>
         {engines.error && <Alert type="error" message={engines.error} action={<Button onClick={engines.reload}>重试</Button>} />}
       </>}
       {manual && <>
-        <Form.Item name="endpoint" label="对外地址 endpoint" tooltip="系统会根据集群和端口推荐地址。若边缘端经公网或 NAT 访问，可改为边缘设备能连通的 IP:端口。"
+        <Form.Item name="endpoint" label="对外地址 endpoint" tooltip={fieldHelp('系统会根据集群和端口推荐地址。若边缘端经公网或 NAT 访问，可改为边缘设备能连通的 IP:端口。', '对外地址 endpoint')}
           rules={[{ required: true }]}><Input placeholder="worker.example:9999" /></Form.Item>
-        <Form.Item name="clientAuthId" label="采集端凭证（Auth Token）" tooltip="边缘端连接时出示这个令牌，只有获授权的设备才能接入。凭证关联的 AES-256-GCM 密钥会自动带入。"
+        <Form.Item name="clientAuthId" label="采集端凭证（Auth Token）" tooltip={fieldHelp('边缘端连接时出示这个令牌，只有获授权的设备才能接入。凭证关联的 AES-256-GCM 密钥会自动带入。', '采集端凭证（Auth Token）')}
           rules={[{ required: true }]}><Select options={credentials.map((c) => ({ value: c.id, label: c.name }))}
             onChange={(id) => form.setFieldValue('encryptionKeyId', packet === 'RAW' ? null : credentialKey(id))} /></Form.Item>
       </>}
-      <Form.Item label="边缘采集路径（input.paths）" required tooltip="填写边缘设备上要采集的日志或文本文件绝对路径，支持通配符，例如 /mnt/lc/seatunnel-web/seatunnel-web-logs/*.log。">
+      <Form.Item label="边缘采集路径（input.paths）" required tooltip={fieldHelp('填写边缘设备上要采集的日志或文本文件绝对路径，支持通配符，例如 /mnt/lc/seatunnel-web/seatunnel-web-logs/*.log。', '边缘采集路径（input.paths）')}>
       <Form.List name="inputPaths" rules={[{ validator: async (_, paths) => { if (!paths?.length) throw new Error('请至少添加一个采集路径'); } }]}>{(fields, { add, remove }, { errors }) => <>
         {fields.map((field) => <Space key={field.key} className="edge-input-path" align="baseline"><Form.Item name={field.name} rules={[{ required: true, whitespace: true, message: '请输入边缘终端本地文件路径' }]}><Input aria-label={`采集路径 ${field.name + 1}`} placeholder="/var/log/app/*.log" maxLength={2048} /></Form.Item><Button onClick={() => remove(field.name)}>移除</Button></Space>)}
         <Form.ErrorList errors={errors} /><Button onClick={() => add('')}>添加采集路径</Button>
       </>}</Form.List></Form.Item>
       <AdvancedConfig open={advanced} onOpenChange={setAdvanced}>
-        {legacy && <Form.Item name="manualConnection" label="手动指定接入参数" valuePropName="checked" tooltip="外部独立部署云端作业时，可手动选择地址、凭证与密钥。"><Switch /></Form.Item>}
+        {legacy && <Form.Item name="manualConnection" label="手动指定接入参数" valuePropName="checked" tooltip={fieldHelp('外部独立部署云端作业时，可手动选择地址、凭证与密钥。', '手动指定接入参数')}><Switch /></Form.Item>}
         {manual && <>
-          <Form.Item name="packetMode" label="帧格式" tooltip="默认 PACKET 支持数据包校验和 AES-256-GCM 加密。只有调试纯明文文本时才选 RAW。">
+          <Form.Item name="packetMode" label="帧格式" tooltip={fieldHelp('默认 PACKET 支持数据包校验和 AES-256-GCM 加密。只有调试纯明文文本时才选 RAW。', '帧格式')}>
             <Select options={['PACKET', 'RAW'].map((value) => ({ value, label: value }))}
               onChange={(value) => form.setFieldValue('encryptionKeyId', value === 'RAW' ? null : credentialKey(form.getFieldValue('clientAuthId')))} />
           </Form.Item>
-          <Form.Item name="encryptionKeyId" label="传输加密密钥" tooltip="把边缘到云端的网络传输内容加密。默认跟随上方凭证，一般不必修改。">
+          <Form.Item name="encryptionKeyId" label="传输加密密钥" tooltip={fieldHelp('把边缘到云端的网络传输内容加密。默认跟随上方凭证，一般不必修改。', '传输加密密钥')}>
             <Select allowClear disabled={packet === 'RAW'} options={keys.map((k) => ({ value: k.id, label: k.name }))} />
           </Form.Item>
         </>}
-        <Form.Item name="deliveryGuarantee" label="离线缓存模式" tooltip="有缓存时，暂时发不出的数据先保存在边缘设备，恢复后再重试。极简模式不写盘，发送失败的数据会丢弃。"><Select options={[{ value: 'BEST_EFFORT', label: 'WAL 离线缓存（BEST_EFFORT）' }, { value: 'NON', label: '极简低功耗（NON）' }]} /></Form.Item>
-        <Form.Item name="agentId" label="Agent 标识" tooltip="这台采集程序的编号，同一设备重启或升级时请保持不变。"><Input maxLength={128} /></Form.Item>
-        <Form.Item name="inputId" label="Input 标识" tooltip="这组采集文件的编号，Agent 用它记住读到哪里。重启时与缓存文件一起保留。"><Input maxLength={128} /></Form.Item>
-        {delivery === 'BEST_EFFORT' && <Form.Item name="walSqlitePath" label="WAL 缓存路径" tooltip="边缘设备保存读取进度和未发数据的位置。要选 Agent 有写权限的路径。"><Input maxLength={512} /></Form.Item>}
-        <Form.Item name="max-attempts" label="最大重试次数" tooltip="发送一批数据失败后最多重试几次。留空使用 Agent 默认设置。"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="backoff-ms" label="初始退避（毫秒）" tooltip="第一次失败后，等待多久才再次尝试发送。"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="backoff-max-ms" label="最大退避（毫秒）" tooltip="连续失败时等待时间会延长，最长不超过填写的时间。"><InputNumber min={1} /></Form.Item>
-        <Form.Item name="remark" label="备注" tooltip="可记录设备位置或用途，不会写进发给 Agent 的配置。"><Input.TextArea maxLength={512} showCount /></Form.Item>
+        <Form.Item name="deliveryGuarantee" label="离线缓存模式" tooltip={fieldHelp('有缓存时，暂时发不出的数据先保存在边缘设备，恢复后再重试。极简模式不写盘，发送失败的数据会丢弃。', '离线缓存模式')}><Select options={[{ value: 'BEST_EFFORT', label: 'WAL 离线缓存（BEST_EFFORT）' }, { value: 'NON', label: '极简低功耗（NON）' }]} /></Form.Item>
+        <Form.Item name="agentId" label="Agent 标识" tooltip={fieldHelp('这台采集程序的编号，同一设备重启或升级时请保持不变。', 'Agent 标识')}><Input maxLength={128} /></Form.Item>
+        <Form.Item name="inputId" label="Input 标识" tooltip={fieldHelp('这组采集文件的编号，Agent 用它记住读到哪里。重启时与缓存文件一起保留。', 'Input 标识')}><Input maxLength={128} /></Form.Item>
+        {delivery === 'BEST_EFFORT' && <Form.Item name="walSqlitePath" label="WAL 缓存路径" tooltip={fieldHelp('边缘设备保存读取进度和未发数据的位置。要选 Agent 有写权限的路径。', 'WAL 缓存路径')}><Input maxLength={512} /></Form.Item>}
+        <Form.Item name="max-attempts" label="最大重试次数" tooltip={fieldHelp('发送一批数据失败后最多重试几次。留空使用 Agent 默认设置。', '最大重试次数')}><InputNumber min={1} /></Form.Item>
+        <Form.Item name="backoff-ms" label="初始退避（毫秒）" tooltip={fieldHelp('第一次失败后，等待多久才再次尝试发送。', '初始退避（毫秒）')}><InputNumber min={1} /></Form.Item>
+        <Form.Item name="backoff-max-ms" label="最大退避（毫秒）" tooltip={fieldHelp('连续失败时等待时间会延长，最长不超过填写的时间。', '最大退避（毫秒）')}><InputNumber min={1} /></Form.Item>
+        <Form.Item name="remark" label="备注" tooltip={fieldHelp('可记录设备位置或用途，不会写进发给 Agent 的配置。', '备注')}><Input.TextArea maxLength={512} showCount /></Form.Item>
       </AdvancedConfig>
       {action.error && <Alert role="alert" type="error" showIcon message={action.error} />}
     </Form><section className="edge-yaml-preview"><strong>config/agent.yaml</strong>{previewError && <Alert type="error" message={previewError} />}<pre className="governance-code">{yaml}</pre></section></div>

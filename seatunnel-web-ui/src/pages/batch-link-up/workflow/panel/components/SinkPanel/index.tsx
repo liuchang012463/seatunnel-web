@@ -48,7 +48,6 @@ function SinkPanel({
   const {
     title,
     dbType,
-    description,
 
     dataSourceId,
     database,
@@ -147,7 +146,6 @@ function SinkPanel({
         badge="输出节点"
         desc={`${isElasticsearch ? 'Elasticsearch' : 'Kafka'} 节点不使用关系型表、SQL 或自动建表配置`}
         heroTitle={title}
-        heroDesc={description}
         heroTag="去向"
         dbType={dbType}
         onClose={onClose}
@@ -212,7 +210,6 @@ function SinkPanel({
       badge="输出节点"
       desc="修改后会实时同步到当前画布节点"
       heroTitle={title}
-      heroDesc={description}
       heroTag="去向"
       dbType={dbType}
       onClose={onClose}

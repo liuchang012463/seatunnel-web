@@ -98,6 +98,9 @@ test('filters alarms without losing the instance ID and keeps edit actions in dr
     await expect(page.getByText('检查点处理中', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: /编\s*辑$/ }).click();
     const ruleDrawer = page.getByRole('dialog');
+    await expect(page.getByText('选择规则生效的任务范围和触发状态。')).toBeHidden();
+    await ruleDrawer.getByRole('img', { name: '查看目标任务说明' }).hover();
+    await expect(page.getByRole('tooltip')).toContainText('可使用排除列表');
     await expect(ruleDrawer.getByText('未知状态', { exact: true })).toBeVisible();
     await expect(ruleDrawer.getByText('DOING_SAVEPOINT', { exact: true })).toHaveCount(0);
     await expect(ruleDrawer.locator('.ant-drawer-header').getByRole('button', { name: /保\s*存$/ })).toHaveCount(0);

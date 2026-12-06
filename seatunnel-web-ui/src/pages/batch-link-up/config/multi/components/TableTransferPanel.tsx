@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { Spin, Transfer, type TransferProps } from "antd";
 import React from "react";
 import { TableItem } from "../types";
@@ -45,11 +46,11 @@ const TableTransferPanel: React.FC<Props> = ({
 
   return (
     <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div className="text-base font-medium text-slate-800">{files ? "选择 CSV 文件" : "选择同步表"}</div>
-        <div className="text-base text-slate-400">
-          {description ?? (matchMode === "4" ? "整库模式下自动全选" : "支持手动筛选与勾选")}
-        </div>
+      <div className="mb-3 text-base font-medium text-slate-800">
+        {files ? "选择 CSV 文件" : "选择同步表"}
+        <HelpHint topic={files ? "CSV 导入规则" : "选表规则"}>
+          {description ?? (matchMode === "4" ? "整库模式下自动全选。" : undefined)}
+        </HelpHint>
       </div>
 
       <Spin spinning={loading}>

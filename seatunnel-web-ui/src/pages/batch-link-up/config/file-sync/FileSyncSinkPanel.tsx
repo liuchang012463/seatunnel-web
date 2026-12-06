@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { FolderOpenOutlined } from '@ant-design/icons';
 import { App, Button, Input, Select, Space } from 'antd';
 import { useMemo, useState } from 'react';
@@ -54,7 +55,7 @@ const FileSyncSinkPanel: React.FC<FileSyncSinkPanelProps> = ({
       badge="输出节点"
       desc="文件将被写入所选数据源的目标目录"
       heroTitle={fileDataSourceLabel(config.dbType) || '去向'}
-      heroDesc={config.targetPath || '未选择目标目录'}
+      statusText={config.targetPath || '未选择目标目录'}
       heroTag="去向"
       dbType={config.dbType}
       onClose={onClose}
@@ -90,7 +91,10 @@ const FileSyncSinkPanel: React.FC<FileSyncSinkPanelProps> = ({
             />
           </div>
           <div className="workflow-panel__field workflow-panel__field--full mt-3">
-            <div className="mb-1 text-sm text-slate-500">目标目录</div>
+            <div className="mb-1 text-sm text-slate-500">
+              目标目录
+              <HelpHint topic="目标端文件保留">复制时不会删除目标端已有文件。增量同步仅复制新增或内容发生变化的文件。</HelpHint>
+            </div>
             <Space.Compact block>
               <Input
                 value={config.targetPath}
@@ -111,9 +115,6 @@ const FileSyncSinkPanel: React.FC<FileSyncSinkPanelProps> = ({
                 浏览
               </Button>
             </Space.Compact>
-          </div>
-          <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm leading-5 text-slate-500">
-            复制时不会删除目标端已有文件。增量同步仅复制新增或内容发生变化的文件。
           </div>
         </div>
       </section>

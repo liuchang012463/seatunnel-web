@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import DatabaseIcons from "@/pages/data-source/icon/DatabaseIcons";
 import { useEffect, useRef, type PropsWithChildren, type ReactNode } from "react";
 import CloseIcon from "../../../icon/CloseIcon";
@@ -9,7 +10,8 @@ interface PanelShellProps extends PropsWithChildren {
   badge?: string;
   desc?: string;
   heroTitle?: string;
-  heroDesc?: string;
+  /** Live state or selected path, not explanatory copy (use desc for help). */
+  statusText?: string;
   heroTag?: string;
   dbType?: string;
   icon?: ReactNode;
@@ -18,12 +20,10 @@ interface PanelShellProps extends PropsWithChildren {
 }
 
 export default function PanelShell({
-  eyebrow,
   title,
-  badge,
   desc,
   heroTitle,
-  heroDesc,
+  statusText,
   heroTag,
   dbType,
   icon,
@@ -32,7 +32,7 @@ export default function PanelShell({
   children,
 }: PanelShellProps) {
   const drawerRef = useRef<HTMLElement>(null);
-  const showMiniMeta = Boolean(heroTitle || heroDesc || heroTag || dbType || icon);
+  const showMiniMeta = Boolean(heroTitle || statusText || heroTag || dbType || icon || desc);
 
   useEffect(() => {
     const handleCanvasPointerDown = (event: PointerEvent) => {
@@ -69,11 +69,12 @@ export default function PanelShell({
 
                 <div className="workflow-panel__mini-meta-content">
                   <div className="workflow-panel__mini-meta-title">
-                    {heroTitle || dbType || "未命名节点"}
+                    {heroTitle || dbType || title}
+                    <HelpHint topic={title}>{desc}</HelpHint>
                   </div>
 
-                  {heroDesc ? (
-                    <div className="workflow-panel__mini-meta-desc">{heroDesc}</div>
+                  {statusText ? (
+                    <div className="workflow-panel__mini-meta-desc">{statusText}</div>
                   ) : null}
                 </div>
 

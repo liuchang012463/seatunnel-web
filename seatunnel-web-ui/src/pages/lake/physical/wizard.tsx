@@ -1,3 +1,4 @@
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import { presentOperationFailure } from '@/utils/operationFailure';
 import { PageContainer } from '@ant-design/pro-components';
 import { history, useLocation } from '@umijs/max';
@@ -368,13 +369,14 @@ const ManagedTableWizard: React.FC = () => {
               {tableDetail && !tableLoading && <>
                 <Form.Item name="targetTableName" label="目标入湖表名" rules={[{ required: true, message: '请输入表名' }, { pattern: /^[A-Za-z0-9_]+$/, message: '仅支持字母、数字和下划线' }]}>
                   <Input style={{ maxWidth: 560 }} /></Form.Item>
-                <Form.Item name="tableModel" label="表模型" extra={keySummary}>
+                <Form.Item name="tableModel" label="表模型" extra={keySummary}
+                  tooltip={fieldHelp(unique ? '用于合并的字段组合应唯一标识一条记录。相同组合的后续写入会覆盖原记录。' : '追加模型按排序字段组织数据，不按键覆盖原记录。', '表模型')}>
                   <Select style={{ maxWidth: 360 }} options={Object.entries(TABLE_MODEL_LABELS).map(([value, label]) => ({ value, label }))}
                     onChange={(value) => {
                       if (value === 'UNIQUE' && !(customKeyFields.UNIQUE?.length ?? usablePrimaryKey)) setAdvanced(['structure']);
                     }} />
                 </Form.Item>
-                <Form.Item name="lifecyclePolicyId" label="生命周期策略" extra="只展示适用于当前数据源的启用策略。选定策略后自动开启时间分区。">
+                <Form.Item name="lifecyclePolicyId" label="生命周期策略" tooltip={fieldHelp('只展示适用于当前数据源的启用策略。选定策略后自动开启时间分区。', '生命周期策略')}>
                   <Select allowClear style={{ maxWidth: 560 }} placeholder="长期保留（默认）"
                     options={policies.map((policy, index) => ({ value: policy.id, label: `${index === 0 ? '推荐 · ' : ''}${policy.policyName} · ${policy.retentionCount} 个历史${({ DAY: '日', MONTH: '月', YEAR: '年' })[policy.granularity || 'DAY']}分区` }))}
                     onChange={(id) => {
@@ -385,11 +387,10 @@ const ManagedTableWizard: React.FC = () => {
                     }} /></Form.Item>
                 <Collapse activeKey={advanced} onChange={(keys) => setAdvanced(Array.isArray(keys) ? keys : [keys])} items={[
                   { key: 'structure', label: `字段映射（${columns.length} 个字段）`, children: <>
-                    {unique && <Typography.Paragraph type="secondary">用于合并的字段组合应唯一标识一条记录。相同组合的后续写入会覆盖原记录。</Typography.Paragraph>}
                     <Table rowKey="sourceField" columns={sourceColumns} dataSource={columns} pagination={false} scroll={{ x: 920 }} />
                   </> },
                   { key: 'partition', label: '时间分区与存储设置', children: <>
-                    <Typography.Paragraph type="secondary">自动分桶（{unique ? '按用于合并的字段分布' : '随机分布'}）</Typography.Paragraph>
+                    <div className="mb-3">自动分桶<HelpHint topic="自动分桶">{unique ? '按用于合并的字段分布。' : '随机分布。'}</HelpHint></div>
                     <Space style={{ marginBottom: 16 }}><Switch aria-label="启用时间分区" checked={!!partitionEnabled} onChange={(enabled) => {
                       form.setFieldsValue({ partitionEnabled: enabled, ...(enabled ? {} : { partitionColumn: undefined, lifecyclePolicyId: undefined }) });
                     }} />启用时间分区</Space>

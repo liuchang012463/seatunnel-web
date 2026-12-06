@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { ClockCircleOutlined } from "@ant-design/icons";
 import {
   Alert,
@@ -13,7 +14,6 @@ import {
 import React, { useMemo, useState } from "react";
 import { previewTimeVariable } from "../../api";
 import { timeFormatOptions } from "../../constants/options";
-import { TEXT_SECONDARY } from "../../constants/ui";
 import { FormValues, MenuKey, ParamItem, TimeParamItem } from "../../types";
 
 const { TextArea } = Input;
@@ -117,22 +117,12 @@ const TimeParamModal: React.FC<Props> = ({
               {modalTitle}
             </div>
 
-            <div className="mt-[2px] text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              维护 HOCON 中可替换的时间变量、输出格式与动态表达式
-            </div>
           </div>
         </div>
       }
       footer={
         isSystem ? <Button onClick={onCancel}>关闭</Button> : (
-        <div className="flex items-center justify-between gap-3">
-          <div
-            className="text-[14px] leading-5"
-            style={{ color: TEXT_SECONDARY }}
-          >
-            保存前建议先预览一次结果，确认变量会按预期替换到任务配置中
-          </div>
-
+        <div className="flex justify-end">
           <div className="flex items-center gap-2">
             <Button onClick={onCancel} style={{ borderRadius: 16 }}>
               取消
@@ -157,17 +147,14 @@ const TimeParamModal: React.FC<Props> = ({
               type="info"
               showIcon
               message="系统内置变量仅支持查看"
-              description="这类变量用于覆盖常见同步场景，不建议直接修改。需要定制时，可以新增一个自定义时间变量。"
+              description="需要定制时，请新增自定义时间变量。"
             />
           )}
 
           <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               基础信息
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              先定义时间变量名称与用途，保证含义清晰、易于复用
-            </div>
 
             <div className="grid grid-cols-2 gap-4">
               <Form.Item
@@ -215,12 +202,9 @@ const TimeParamModal: React.FC<Props> = ({
           </div>
 
           <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               格式与取值
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              先确定变量的取值方式，再配置固定值或动态表达式
-            </div>
 
             <Form.Item
               label="取值方式"
@@ -289,12 +273,10 @@ const TimeParamModal: React.FC<Props> = ({
 
           {valueType === "DYNAMIC" && (
             <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-              <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+              <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
                 表达式预览
+                <HelpHint topic="表达式预览">使用当前时间作为基准时间，快速检查表达式是否符合预期。</HelpHint>
               </h3>
-              <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-                使用当前时间作为基准时间，快速检查表达式是否符合预期
-              </div>
 
               <div className="flex items-center gap-3">
                 <Button loading={previewLoading} onClick={handlePreview}>
@@ -313,12 +295,9 @@ const TimeParamModal: React.FC<Props> = ({
           )}
 
           <div className="rounded-2xl border border-[#EEF2F6] bg-white p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-            <h3 className="m-0 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
+            <h3 className="m-0 mb-3 text-[15px] font-semibold leading-6 text-[color:var(--st-color-text-primary)]">
               备注
             </h3>
-            <div className="mb-4 mt-1 text-[14px] leading-5 text-[color:var(--st-color-text-muted)]">
-              可补充变量适用场景，方便后续维护
-            </div>
 
             <Form.Item label="备注" name="remark" style={{ marginBottom: 0 }}>
               <TextArea

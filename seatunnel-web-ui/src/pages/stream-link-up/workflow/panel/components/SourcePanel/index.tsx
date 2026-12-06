@@ -76,7 +76,6 @@ function SourcePanel({
   const {
     title,
     dbType,
-    description,
     dataSourceId,
     table,
     extraParams,
@@ -149,7 +148,6 @@ function SourcePanel({
         badge="输入节点"
         desc={`${isHttp ? "HTTP" : isElasticsearch ? "Elasticsearch" : "Kafka"} 节点不支持关系型表、SQL、列解析或数据预览`}
         heroTitle={title}
-        heroDesc={description}
         heroTag="来源"
         dbType={dbType}
         onClose={onClose}
@@ -223,7 +221,6 @@ function SourcePanel({
         badge="CDC 输入节点"
         desc="修改后会实时同步到当前画布节点"
         heroTitle={title}
-        heroDesc={description}
         heroTag="实时来源"
         dbType={dbType}
         onClose={onClose}

@@ -11,6 +11,7 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { PageContainer, ProTable } from '@ant-design/pro-components';
+import HelpHint, { fieldHelp } from '@/components/HelpHint';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { useLocation } from '@umijs/max';
 import {
@@ -65,7 +66,7 @@ import ScopeFields from './ScopeFields';
 import { explainLifecycleReason } from './presentation';
 import './index.less';
 
-const { Paragraph, Text, Title } = Typography;
+const { Text, Title } = Typography;
 
 const statusLabels: Record<string, string> = {
   DRAFT: '草稿',
@@ -161,7 +162,7 @@ const PolicyEditorDrawer: React.FC<{
     <Drawer
       open={open}
       width={520}
-      title={policy ? '编辑生命周期策略' : '新建生命周期策略'}
+      title={<>{policy ? '编辑生命周期策略' : '新建生命周期策略'}<HelpHint topic="策略模板">每张表保存自己的策略快照；更新模板后，已应用表需要在表详情中单独调整。</HelpHint></>}
       destroyOnHidden
       onClose={onClose}
       footer={<Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -169,13 +170,6 @@ const PolicyEditorDrawer: React.FC<{
         <Button type="primary" loading={loading} onClick={() => form.submit()}>保存策略</Button>
       </Space>}
     >
-      <Alert
-        type="info"
-        showIcon
-        message="模板变更不会批量改变已应用表"
-        description="每张表保存自己的策略快照；更新模板后，已应用表需要在表详情中单独调整。"
-        className="lake-lifecycle-alert"
-      />
       <Form name="lake-policy-editor" form={form} layout="vertical" onFinish={submit} className="lake-policy-form">
         <Form.Item
           name="policyName"
@@ -190,7 +184,7 @@ const PolicyEditorDrawer: React.FC<{
         <Form.Item
           name="retentionCount"
           label="历史分区保留数"
-          extra="按历史分区数量保留数据，不按实际经过的天数计算。"
+          tooltip={fieldHelp('按历史分区数量保留数据，不按实际经过的天数计算。', '历史分区保留数')}
           rules={[{ required: true, message: '请输入保留数' }, { type: 'number', min: 1, max: 100000, message: '请输入 1 至 100000 的整数' }]}
         >
           <InputNumber min={1} max={100000} precision={0} style={{ width: '100%' }} />
@@ -391,13 +385,6 @@ const ApplyPolicyDrawer: React.FC<{
           <Descriptions.Item label="历史分区保留数">{retentionText(policy?.retentionCount, policy?.granularity)}</Descriptions.Item>
         </Descriptions>
       </Card>
-      <Alert
-        type="info"
-        showIcon
-        className="lake-lifecycle-alert"
-        message="仅已就绪并设置自动时间分区的物理入湖表可应用策略"
-        description="系统会先检查表是否适用，校验通过后才应用策略。"
-      />
       {validation ? (
         <Alert
           type={validation.valid ? 'success' : 'warning'}
@@ -408,7 +395,7 @@ const ApplyPolicyDrawer: React.FC<{
         />
       ) : null}
       <Spin spinning={loading}>
-        <Title level={5}>可应用表（{eligible.length}）</Title>
+        <Title level={5}>可应用表（{eligible.length}）<HelpHint topic="策略适用条件">仅已就绪并设置自动时间分区的物理入湖表可应用策略。系统校验通过后才应用。</HelpHint></Title>
         <Table<LifecycleTableCandidate>
           rowKey="mappingId"
           size="small"
@@ -585,8 +572,7 @@ const LifecycleTableDetail: React.FC<{
           </Descriptions>
           {detail?.partitionSummary?.unknown ? <Alert type="warning" showIcon message={`有 ${detail.partitionSummary.unknown} 个分区无法归类`} /> : null}
         </Card>
-        <Card size="small" title="调整生命周期" className="lake-detail-card">
-          <Paragraph type="secondary">减少历史分区保留数前，系统会列出受影响的分区，请确认后再应用。</Paragraph>
+        <Card size="small" title={<>调整生命周期<HelpHint topic="减少保留分区">减少历史分区保留数前，系统会列出受影响的分区，请确认后再应用。</HelpHint></>} className="lake-detail-card">
           <Space.Compact block>
             <Select
               value={selectedPolicyId}

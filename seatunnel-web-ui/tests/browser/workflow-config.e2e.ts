@@ -81,6 +81,12 @@ test('OIDC and Ticket settings can each be collapsed without losing input', asyn
     await appId.fill('unsaved-client');
     await ticketSwitch.click();
     await expect(ticketUrl).toBeVisible();
+    const issuerHint = oidc.getByRole('img', { name: '查看签发方地址说明' });
+    await expect(page.getByText(/Discovery 与 ID Token 的 Issuer/)).toBeHidden();
+    await issuerHint.focus();
+    await expect(page.getByRole('tooltip')).toContainText('Issuer 按字符串精确匹配');
+    await ticketUrl.focus();
+    await expect(page.getByRole('tooltip')).toBeHidden();
     await ticketUrl.fill('https://example.test/ticket');
     await oidcSwitch.click();
     await expect(appId).toBeHidden();
@@ -143,7 +149,7 @@ test('reveals invalid auth settings and saves shared provisioning with Ticket on
   await expect(provisioning).toBeVisible();
   await provisioning.click();
   await ticket.getByPlaceholder('https://identity.example.com/api/ticket/validate').fill('https://example.test/ticket');
-  await ticket.getByLabel('票据签发方地址').fill('https://example.test');
+  await ticket.getByRole('textbox', { name: /票据签发方地址/ }).fill('https://example.test');
   await ticketPanel.click();
   await save.click();
   await expect.poll(() => saves).toBe(1);
@@ -276,6 +282,18 @@ test('keeps file block sizes in bytes on save and displays editable megabytes', 
     };
     expect(await readSavedChunkSize()).toBe(1048576);
     await page.locator('.react-flow__node[data-id="file-source"]').click();
+    await expect(page.locator('.workflow-panel__drawer').getByText('/incoming', { exact: true })).toBeVisible();
+    const fileRule = page.getByRole('img', { name: '查看文件同步规则说明' });
+    await expect(page.getByText(/同步不会删除目标端已有文件/)).toBeHidden();
+    // Disabled option reasons remain part of the form.
+    await expect(page.getByText(/增量同步须选择同一远程数据源/)).toBeVisible();
+    await fileRule.focus();
+    const rules = page.getByRole('tooltip');
+    await expect(rules).toContainText('增量同步仅复制新增或内容发生变化的文件');
+    await expect(rules.getByRole('listitem').first()).toHaveCSS('font-size', '14px');
+    expect((await rules.boundingBox())!.width).toBeLessThanOrEqual(360);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toBeHidden();
     const advanced = page.getByRole('button', { name: '高级配置', exact: true });
     await expect(advanced).toHaveAttribute('aria-expanded', 'false');
     await advanced.click();
@@ -343,6 +361,11 @@ test('saves a streaming single-table configuration with its timestamp and interv
     expect(initial.env.checkpointInterval).toBe(30000);
     expect(initial.workflow.nodes[0].data.config.serverId).toBe('5400-5408');
     await page.locator('.react-flow__node[data-id="cdc-source"]').click();
+    const header = page.locator('.workflow-panel__drawer .workflow-panel__mini-meta');
+    await expect(header.getByText('读取源端数据', { exact: true })).toBeHidden();
+    await header.getByRole('img', { name: '查看来源配置说明' }).focus();
+    await expect(page.getByRole('tooltip')).toContainText('修改后会实时同步到当前画布节点');
+    await page.keyboard.press('Escape');
     const advanced = page.getByRole('button', { name: '高级配置', exact: true });
     await expect(advanced).toHaveAttribute('aria-expanded', 'false');
     const date = page.getByRole('textbox', { name: '开始读取时间' });
@@ -561,8 +584,12 @@ test('imports DMP and SQL from the three-step canvas flow and retries only the f
     await expect(page.locator('.ant-select-selection-item', { hasText: '验收目标库' })).toBeVisible();
     await page.getByRole('button', { name: '下一步：导入配置' }).click();
     await expect(page.locator('.react-flow')).toBeVisible();
+    await page.locator('.react-flow__node[data-id="sink"]').click();
+    const guidance = sql ? 'SQL 导入会在目标 Schema 下执行对象与数据脚本' : '达梦目标实例由所选数据源连接确定';
+    await expect(page.getByText(new RegExp(guidance))).toBeHidden();
+    await page.getByRole('img', { name: '查看导入去向说明' }).hover();
+    await expect(page.getByRole('tooltip')).toContainText(guidance);
     if (sql) {
-      await page.locator('.react-flow__node[data-id="sink"]').click();
       await page.getByRole('combobox', { name: /数据库/ }).click();
       await page.getByText('warehouse', { exact: true }).last().click();
     }

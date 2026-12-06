@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { Radio } from 'antd';
 import type { SyncMode } from '../types';
 
@@ -12,7 +13,7 @@ interface Props {
 
 /**
  * 配置模式卡片。
- * - Radio 单独占位，标题/描述不放进 Radio 子节点，避免主题样式叠字
+ * - Radio 单独占位，标题和说明入口不放进 Radio 子节点，避免主题样式叠字
  * - 选中描边用主题强调色（青蓝），不用白色
  */
 const ModeCard: React.FC<Props> = ({
@@ -88,16 +89,9 @@ const ModeCard: React.FC<Props> = ({
             }}
           >
             {title}
-          </div>
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 14,
-              lineHeight: '20px',
-              color: 'var(--st-color-text-secondary, #d5d5d5)',
-            }}
-          >
-            {desc}
+            <span onClick={(event) => event.stopPropagation()}>
+              <HelpHint topic={title}>{desc}</HelpHint>
+            </span>
           </div>
         </div>
       </div>

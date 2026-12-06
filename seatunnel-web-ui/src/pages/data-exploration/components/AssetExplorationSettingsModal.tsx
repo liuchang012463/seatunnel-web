@@ -1,3 +1,4 @@
+import HelpHint from '@/components/HelpHint';
 import { Alert, Button, Input, Modal, Space, Spin, Switch, Tag, message } from 'antd';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -331,7 +332,7 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
                 <div className="asset-exploration-settings__section-head">
                   <div>
                     <strong>样本数据采集</strong>
-                    <p>{sampleDescription(dbType)}</p>
+                    <HelpHint topic="样本数据采集">{sampleDescription(dbType)}</HelpHint>
                   </div>
                   <Switch
                     aria-label="样本数据采集"
@@ -351,12 +352,12 @@ const AssetExplorationSettingsModal: React.FC<AssetExplorationSettingsModalProps
                 <div className="asset-exploration-settings__section-head">
                   <div>
                     <strong>结构化容器清单</strong>
-                    <p>
+                    <HelpHint topic="结构化容器清单">
                       元数据引擎用这份清单把普通容器识别成有 Schema 的结构化容器。
                       内容与桶里的 <code>openmetadata.json</code> 相同，必须包含 entries 数组，
                       例如 <code>{'{"entries":[{"dataPath":"orders/**","structureFormat":"parquet"}]}'}</code>。
                       保存后需要重新扫描。
-                    </p>
+                    </HelpHint>
                   </div>
                 </div>
                 <Input.TextArea

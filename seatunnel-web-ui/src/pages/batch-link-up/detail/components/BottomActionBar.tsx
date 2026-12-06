@@ -1,6 +1,5 @@
-import { Button, Typography } from "antd";
-
-const { Text } = Typography;
+import HelpHint from '@/components/HelpHint';
+import { Button } from "antd";
 
 interface Props {
   onCancel: () => void;
@@ -32,14 +31,9 @@ const BottomActionBar: React.FC<Props> = ({
         transition: "left var(--pro-sider-transition-duration) ease",
       }}
     >
-      <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4">
-        {hintText ? (
-          <Text className="text-[14px] text-[color:var(--st-color-text-secondary)]">{hintText}</Text>
-        ) : (
-          <span />
-        )}
-
+      <div className="mx-auto flex max-w-[1120px] items-center justify-end gap-4">
         <div className="flex items-center gap-3">
+          <HelpHint topic="下一步">{hintText}</HelpHint>
           <Button className="!h-10 !rounded-full !px-5" onClick={onCancel}>
             取消
           </Button>

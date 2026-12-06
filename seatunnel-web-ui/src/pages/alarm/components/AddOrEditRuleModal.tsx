@@ -1,3 +1,4 @@
+import { fieldHelp } from '@/components/HelpHint';
 import { useIntl } from '@umijs/max';
 import { textLengthRule } from '@/pages/common/utils/textLengthRule';
 import {
@@ -516,10 +517,6 @@ const AddOrEditRuleModal = forwardRef<
                   <h3 className="m-0 text-[14px] font-semibold text-slate-950">
                     基本信息
                   </h3>
-
-                  <p className="m-0 mt-1 text-[14px] leading-5 text-slate-400">
-                    设置规则名称、严重级别和启用状态。
-                  </p>
                 </div>
 
                 <Form.Item
@@ -607,10 +604,6 @@ const AddOrEditRuleModal = forwardRef<
                   <h3 className="m-0 text-[14px] font-semibold text-slate-950">
                     触发条件
                   </h3>
-
-                  <p className="m-0 mt-1 text-[14px] leading-5 text-slate-400">
-                    选择规则生效的任务范围和触发状态。
-                  </p>
                 </div>
 
                 <Form.Item
@@ -619,11 +612,11 @@ const AddOrEditRuleModal = forwardRef<
                     defaultMessage: '目标任务',
                   })}
                   name="targetJobs"
-                  tooltip={intl.formatMessage({
+                  tooltip={fieldHelp(intl.formatMessage({
                     id: 'pages.alarm.field.jobDefinition.tooltip',
                     defaultMessage:
                       '不选择表示全部任务，选择多个表示仅对这些任务生效',
-                  })}
+                  }), '目标任务')}
                 >
                   <Select
                     mode="multiple"
@@ -699,11 +692,11 @@ const AddOrEditRuleModal = forwardRef<
                             '排除任务',
                         })}
                         name="excludes"
-                        tooltip={intl.formatMessage({
+                        tooltip={fieldHelp(intl.formatMessage({
                           id: 'pages.alarm.field.excludes.tooltip',
                           defaultMessage:
                             '从目标任务范围中排除不需要告警的任务',
-                        })}
+                        }), '排除任务')}
                         className="mb-0"
                       >
                         <Select
@@ -729,10 +722,6 @@ const AddOrEditRuleModal = forwardRef<
                   <h3 className="m-0 text-[14px] font-semibold text-slate-950">
                     投递配置
                   </h3>
-
-                  <p className="m-0 mt-1 text-[14px] leading-5 text-slate-400">
-                    选择规则触发后需要发送消息的告警通道。
-                  </p>
                 </div>
 
                 <Form.Item
@@ -741,11 +730,11 @@ const AddOrEditRuleModal = forwardRef<
                     defaultMessage: '告警通道',
                   })}
                   name="channelIds"
-                  tooltip={intl.formatMessage({
+                  tooltip={fieldHelp(intl.formatMessage({
                     id: 'pages.alarm.field.channelIds.tooltip',
                     defaultMessage:
                       '可以同时关联一个或多个告警通道',
-                  })}
+                  }), '告警通道')}
                   className="mb-0"
                 >
                   <Select

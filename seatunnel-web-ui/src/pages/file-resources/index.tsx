@@ -8,6 +8,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
+import HelpHint from '@/components/HelpHint';
 import type { GetRef, UploadProps } from 'antd';
 import {
   Alert,
@@ -387,8 +388,7 @@ const FileResourcesPage: React.FC = () => {
           className="file-resources-page__selection-alert"
           type="info"
           showIcon
-          message="正在为任务选择文件资源"
-          description="请选择一个文件，选定后将返回任务配置页并保留当前选择上下文。"
+          message={<>正在为任务选择文件资源<HelpHint topic="任务文件选择">选择文件后会返回任务配置页，并保留当前配置。</HelpHint></>}
           action={<Button onClick={() => returnTo && history.push(returnTo)}>返回任务</Button>}
         />
       ) : null}

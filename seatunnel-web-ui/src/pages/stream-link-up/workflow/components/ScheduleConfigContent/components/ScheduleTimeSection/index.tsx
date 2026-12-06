@@ -1,4 +1,5 @@
-import { Alert, Form, Radio, Select, Space } from "antd";
+import { fieldHelp } from '@/components/HelpHint';
+import { Form, Radio, Select, Space } from "antd";
 import React, { useEffect, useMemo } from "react";
 import { formItemStyle, labelNodeStyle } from "./constants";
 import HourScheduleFields from "./components/HourScheduleFields";
@@ -61,13 +62,6 @@ const ScheduleTimeSection: React.FC<ScheduleTimeSectionProps> = ({
   return (
     <div className="schedule-section-body" style={{ marginBottom: 40 }}>
       <div className="schedule-inner-panel">
-        <Alert
-          className="mb-4 rounded-lg"
-          type="info"
-          showIcon
-          message={<span className="text-[14px]">调度时区为 Asia/Shanghai</span>}
-        />
-
         <Form
           layout="horizontal"
           component={false}
@@ -78,6 +72,7 @@ const ScheduleTimeSection: React.FC<ScheduleTimeSectionProps> = ({
           <Form.Item
             style={formItemStyle}
             label={<span style={labelNodeStyle}>调度周期</span>}
+            tooltip={fieldHelp('调度时区为 Asia/Shanghai。', '调度时区')}
             required
           >
             <Select
