@@ -1,5 +1,6 @@
 package org.apache.seatunnel.web.api.metadata;
 
+import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
 import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
 import org.apache.seatunnel.web.dao.entity.MetadataSourceBinding;
 import org.junit.jupiter.api.Test;
@@ -37,5 +38,14 @@ class MetadataSyncStatusViewTest {
         binding.setSyncStatus(MetadataSyncStatus.READY);
 
         assertEquals("READY", MetadataSyncStatusView.project(binding));
+    }
+    @Test
+    void keepsClaimedCleanupVisibleAsDeletingButPreservesErrorsForRetry() {
+        MetadataSourceBinding binding = new MetadataSourceBinding();
+        binding.setDesiredState(MetadataDesiredState.DELETED);
+        binding.setSyncStatus(MetadataSyncStatus.SYNCING);
+        assertEquals("DELETING", MetadataSyncStatusView.project(binding));
+        binding.setSyncStatus(MetadataSyncStatus.ERROR);
+        assertEquals("ERROR", MetadataSyncStatusView.project(binding));
     }
 }

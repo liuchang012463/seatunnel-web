@@ -11,6 +11,8 @@ import java.util.List;
 
 public interface DataSourceDao extends IDao<DataSource> {
 
+    DataSource queryByIdForUpdate(Long id);
+
     boolean checkName(String name);
 
     boolean checkNameExcludeId(String name, Long id);

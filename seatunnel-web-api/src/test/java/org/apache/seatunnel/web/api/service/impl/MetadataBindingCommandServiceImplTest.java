@@ -88,7 +88,11 @@ class MetadataBindingCommandServiceImplTest {
         binding.setSyncStatus(MetadataSyncStatus.READY);
         binding.setConfigVersion(4L);
         binding.setVersion(3L);
-        when(metadataBindingDao.queryByDataSourceId(eq(1024L))).thenReturn(binding);
+        binding.setRetryCount(10);
+        binding.setNextRetryTime(new java.util.Date());
+        binding.setLastSyncError("previous error");
+        binding.setLastSyncErrorCode("previous code");
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(eq(1024L))).thenReturn(binding);
 
         MetadataSourceBinding changed = service.markDeleted(1024L);
 
@@ -96,7 +100,11 @@ class MetadataBindingCommandServiceImplTest {
         assertEquals(MetadataSyncStatus.DELETING, changed.getSyncStatus());
         assertEquals(5L, changed.getConfigVersion());
         assertEquals(4L, changed.getVersion());
-        verify(metadataBindingDao).updateById(binding);
+        assertEquals(0, changed.getRetryCount());
+        assertNull(changed.getNextRetryTime());
+        assertNull(changed.getLastSyncError());
+        assertNull(changed.getLastSyncErrorCode());
+        verify(metadataBindingDao).updateDeletionRequest(binding);
     }
 
     @Test

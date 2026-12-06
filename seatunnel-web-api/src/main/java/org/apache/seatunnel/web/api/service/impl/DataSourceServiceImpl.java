@@ -7,7 +7,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.plugin.datasource.api.jdbc.DataSourceProcessor;
 import org.apache.seatunnel.plugin.datasource.api.jdbc.JdbcDriverDirectoryResolver;
 import org.apache.seatunnel.plugin.datasource.api.utils.DataSourceUtils;
+import org.apache.seatunnel.web.api.governance.CloudEdgeTaskService;
+import org.apache.seatunnel.web.api.metadata.MetadataErrorCode;
 import org.apache.seatunnel.web.api.metadata.MetadataInventoryCache;
+import org.apache.seatunnel.web.api.metadata.OpenMetadataConfigResolver;
 import org.apache.seatunnel.web.api.metadata.MetadataSyncStatusView;
 import org.apache.seatunnel.web.api.metadata.adapter.MetadataConnectorAdapter;
 import org.apache.seatunnel.web.api.metadata.adapter.MetadataConnectorRegistry;
@@ -21,6 +24,8 @@ import org.apache.seatunnel.web.api.security.CurrentUserProvider;
 import org.apache.seatunnel.web.common.enums.ConnStatus;
 import org.apache.seatunnel.web.common.enums.DataSourceLifecycleStatus;
 import org.apache.seatunnel.web.common.enums.JobDefinitionMode;
+import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
+import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
 import org.apache.seatunnel.web.common.enums.DataSourceUsage;
 import org.apache.seatunnel.web.common.utils.ConvertUtil;
 import org.apache.seatunnel.web.common.utils.JSONUtils;
@@ -97,6 +102,13 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
     @Resource
     private MetadataBindingDao metadataBindingDao;
+
+    @Resource
+    private OpenMetadataConfigResolver metadataConfigResolver;
+
+    // Cloud-edge is available only on the MySQL deployment profile.
+    @Autowired(required = false)
+    private CloudEdgeTaskService cloudEdgeTasks;
 
     /** The connector registry is the single source of truth for the supported agents. */
     @Resource
@@ -230,10 +242,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
 
         DataSource existing = getDataSourceOrThrow(id);
         ensureUserManaged(existing);
-        if (existing.getStatus() == DataSourceLifecycleStatus.REVOKED) {
-            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                    "数据源正在等待元数据删除，无法修改。");
-        }
+        ensureNotRevokedOrDeleting(existing);
         applyUpdateUsageDefaults(existing, dto);
         validateUpdateRequest(id, dto);
         validateUsageChangeAllowed(existing, dto);
@@ -261,24 +270,29 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
                 checkConnection(dto.getDbType(), connectionParam);
             }
 
+            // Connection validation ran without a row lock. Recheck after taking the lock
+            // so an edit prepared before deletion cannot restore the source or its binding.
+            DataSource current = lockUserManagedDataSource(id);
+            ensureNotRevokedOrDeleting(current);
+
             DataSource entity = ConvertUtil.sourceToTarget(dto, DataSource.class);
             entity.setId(id);
             entity.setName(dto.getName().trim());
             entity.setBusinessSystemId(ownership.system().getId());
             // Do not mutate the legacy compatibility value on canonical updates.
-            entity.setDataSourceUnit(existing.getDataSourceUnit());
+            entity.setDataSourceUnit(current.getDataSourceUnit());
             entity.setSourceEnabled(dto.getSourceEnabled());
             entity.setSinkEnabled(dto.getSinkEnabled());
             entity.setConnectionParams(normalizedConnectionJson);
             entity.setOriginalJson(connectionJson);
-            entity.setConnStatus(verifyConnection ? ConnStatus.CONNECTED_SUCCESS : existing.getConnStatus());
-            entity.setStatus(existing.getStatus() == null
+            entity.setConnStatus(verifyConnection ? ConnStatus.CONNECTED_SUCCESS : current.getConnStatus());
+            entity.setStatus(current.getStatus() == null
                     ? DataSourceLifecycleStatus.ENABLED
-                    : existing.getStatus());
+                    : current.getStatus());
             entity.initUpdate();
-            entity.setCreateUserId(existing.getCreateUserId());
+            entity.setCreateUserId(current.getCreateUserId());
             entity.setUpdateUserId(currentUserProvider.getCurrentUserId());
-            entity.setCreateTime(existing.getCreateTime());
+            entity.setCreateTime(current.getCreateTime());
 
             dataSourceDao.updateById(entity);
             metadataBindingCommandService.markConfigurationChanged(id);
@@ -305,12 +319,8 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
                     "At least one data source usage must be enabled.");
         }
 
-        DataSource existing = getDataSourceOrThrow(id);
-        ensureUserManaged(existing);
-        if (existing.getStatus() == DataSourceLifecycleStatus.REVOKED) {
-            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                    "数据源正在等待元数据删除，无法修改。");
-        }
+        DataSource existing = lockUserManagedDataSource(id);
+        ensureNotRevokedOrDeleting(existing);
         if (sourceEnabled && !DataSourceUsageValidator.supportsConnector(
                 existing.getDbType(), DataSourceUsage.SOURCE, null)) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
@@ -343,8 +353,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     public DataSource assignBusinessSystem(Long id, Long businessSystemId) {
         validateId(id);
 
-        DataSource existing = getDataSourceOrThrow(id);
-        ensureUserManaged(existing);
+        DataSource existing = lockUserManagedDataSource(id);
         if (existing.getStatus() == DataSourceLifecycleStatus.REVOKED) {
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                     "已注销的数据源无法重新归属。");
@@ -394,9 +403,10 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             Map<Long, BusinessSystem> systems = loadBusinessSystems(pageResult.getRecords());
             Map<Long, DataSourceUnit> units = loadUnits(systems);
             Map<Long, MetadataSourceBinding> bindings = loadMetadataBindings(pageResult.getRecords());
+            boolean metadataEnabled = metadataConfigResolver != null && metadataConfigResolver.isEnabled();
             records.forEach(record -> {
                 fillDerivedFields(record, systems, units);
-                fillMetadataFields(record, bindings.get(record.getId()));
+                fillMetadataFields(record, bindings.get(record.getId()), metadataEnabled);
                 fillAgentCapabilities(record);
                 DataSourceSecretSupport.redact(record);
             });
@@ -421,13 +431,12 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long datasourceId) {
         validateId(datasourceId);
-        ensureUserManaged(getDataSourceOrThrow(datasourceId));
+        lockUserManagedDataSource(datasourceId);
 
         try {
             checkDataSourceNotUsedByAnyJob(datasourceId);
             checkDataSourceNotUsedByLake(datasourceId);
-            metadataBindingCommandService.markDeleted(datasourceId);
-            markDataSourcePendingDeletion(datasourceId);
+            requestDataSourceDeletion(datasourceId, metadataConfigResolver.isEnabled());
             invalidateInventorySnapshots();
         } catch (ServiceException e) {
             throw e;
@@ -452,8 +461,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "status");
         }
 
-        DataSource existing = getDataSourceOrThrow(id);
-        ensureUserManaged(existing);
+        DataSource existing = lockUserManagedDataSource(id);
         DataSourceLifecycleStatus currentStatus = existing.getStatus() == null
                 ? DataSourceLifecycleStatus.ENABLED
                 : existing.getStatus();
@@ -505,6 +513,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             List<Long> distinctIds = ids.stream()
                     .filter(id -> id != null && id > 0)
                     .distinct()
+                    .sorted()
                     .collect(Collectors.toList());
 
             if (distinctIds.isEmpty()) {
@@ -512,15 +521,15 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             }
 
             for (Long id : distinctIds) {
-                ensureUserManaged(getDataSourceOrThrow(id));
+                lockUserManagedDataSource(id);
             }
 
             checkDataSourcesNotUsed(distinctIds);
 
+            boolean metadataEnabled = metadataConfigResolver.isEnabled();
             for (Long id : distinctIds) {
                 checkDataSourceNotUsedByLake(id);
-                metadataBindingCommandService.markDeleted(id);
-                markDataSourcePendingDeletion(id);
+                requestDataSourceDeletion(id, metadataEnabled);
             }
             invalidateInventorySnapshots();
             return true;
@@ -627,9 +636,10 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             Map<Long, BusinessSystem> systems = loadBusinessSystems(entities);
             Map<Long, DataSourceUnit> units = loadUnits(systems);
             Map<Long, MetadataSourceBinding> bindings = loadMetadataBindings(entities);
+            boolean metadataEnabled = metadataConfigResolver != null && metadataConfigResolver.isEnabled();
             result.forEach(record -> {
                 fillDerivedFields(record, systems, units);
-                fillMetadataFields(record, bindings.get(record.getId()));
+                fillMetadataFields(record, bindings.get(record.getId()), metadataEnabled);
                 fillAgentCapabilities(record);
                 DataSourceSecretSupport.redact(record);
             });
@@ -897,21 +907,40 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
                 && (lakeOdsDatabaseBindingDao.existsActiveBySourceDataSourceId(datasourceId)
                 || lakeOdsDatabaseBindingDao.existsActiveByLakeDataSourceId(datasourceId))) {
             throw new LakeServiceException(LakeErrorCode.LAKE_RESOURCE_CONFLICT,
-                    "The data source is referenced by an active lake ODS database");
+                    "数据源正在被物理入湖的 ODS 库绑定使用。");
+        }
+        if ((lakeExternalCatalogBindingDao != null
+                && lakeExternalCatalogBindingDao.existsActiveBySourceDataSourceId(datasourceId))
+                || (lakeSourceObjectRefDao != null
+                && lakeSourceObjectRefDao.existsActiveBySourceDataSourceId(datasourceId))) {
+            throw new LakeServiceException(LakeErrorCode.LAKE_RESOURCE_CONFLICT,
+                    "数据源正在被入湖目录或入湖源对象引用。");
         }
     }
 
     private boolean isReferencedByAnyJob(Long datasourceId) {
         List<Long> datasourceIds = Collections.singletonList(datasourceId);
         return !jobDefinitionDao.selectReferencedDatasourceIds(datasourceIds).isEmpty()
-                || !streamingJobDefinitionDao.selectReferencedDatasourceIds(datasourceIds).isEmpty();
+                || !streamingJobDefinitionDao.selectReferencedDatasourceIds(datasourceIds).isEmpty()
+                || isReferencedByOtherJob(datasourceId);
+    }
+
+    private boolean isReferencedByOtherJob(Long datasourceId) {
+        return isReferencedByOfflineImport(datasourceId)
+                || (cloudEdgeTasks != null && cloudEdgeTasks.referencesSink(datasourceId))
+                || (scriptJobDefinitionParser != null && (hasScriptDatasourceReference(datasourceId, DataSourceUsage.SOURCE)
+                    || hasScriptDatasourceReference(datasourceId, DataSourceUsage.SINK)));
+    }
+
+    private boolean isReferencedByOfflineImport(Long datasourceId) {
+        return offlineImportTaskDao != null && offlineImportTaskDao.existsByTargetDatasourceId(datasourceId);
     }
 
     private void checkDataSourceNotUsed(Long datasourceId, String operation) {
         boolean usedByBatchJob = jobDefinitionDao.existsByDatasourceId(datasourceId);
         boolean usedByStreamingJob = streamingJobDefinitionDao.existsByDatasourceId(datasourceId);
 
-        if (usedByBatchJob || usedByStreamingJob) {
+        if (usedByBatchJob || usedByStreamingJob || isReferencedByOfflineImport(datasourceId)) {
             throw new ServiceException("数据源正在被任务使用，无法" + operation + "。");
         }
     }
@@ -921,14 +950,15 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         List<Long> streamingReferencedIds = streamingJobDefinitionDao.selectReferencedDatasourceIds(datasourceIds);
 
         List<Long> referencedIds = java.util.stream.Stream
-                .concat(batchReferencedIds.stream(), streamingReferencedIds.stream())
+                .concat(java.util.stream.Stream.concat(batchReferencedIds.stream(), streamingReferencedIds.stream()),
+                        datasourceIds.stream().filter(this::isReferencedByOtherJob))
                 .distinct()
                 .collect(Collectors.toList());
 
         if (!referencedIds.isEmpty()) {
             throw new ServiceException(
                     Status.REQUEST_PARAMS_NOT_VALID_ERROR,
-                    "以下数据源仍被批量或实时任务引用，无法删除。数据源 ID：" + referencedIds
+                    "以下数据源仍被批量、实时、文件导入或云边任务引用，无法删除。数据源 ID：" + referencedIds
             );
         }
     }
@@ -1104,6 +1134,73 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         }
     }
 
+    private DataSource lockUserManagedDataSource(Long id) {
+        // Match the editor's lock order: data source row first, then metadata binding.
+        DataSource source = dataSourceDao.queryByIdForUpdate(id);
+        if (source == null) {
+            throw new ServiceException(Status.DATASOURCE_NOT_EXIST);
+        }
+        ensureUserManaged(source);
+        return source;
+    }
+
+    private void ensureNotRevokedOrDeleting(DataSource source) {
+        if (source.getStatus() != DataSourceLifecycleStatus.REVOKED) {
+            return;
+        }
+        MetadataSourceBinding binding = metadataBindingDao.queryByDataSourceId(source.getId());
+        if (binding != null && binding.getDesiredState() == MetadataDesiredState.DELETED
+                && binding.getSyncStatus() != MetadataSyncStatus.ERROR) {
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "数据源正在等待元数据删除，无法修改。");
+        }
+        throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "数据源已注销，无法修改。");
+    }
+
+    private void requestDataSourceDeletion(Long id, boolean metadataEnabled) {
+        // Reconciliation claims this same row before contacting OpenMetadata. Lock the binding
+        // while choosing the local fast path so an unclaimed worker cannot start provisioning it.
+        MetadataSourceBinding binding = metadataBindingDao.queryByDataSourceIdForUpdate(id);
+        if (!metadataEnabled || hasNeverCreatedMetadata(binding)) {
+            if (binding != null) {
+                metadataBindingDao.deleteByDataSourceId(id);
+            }
+            dataSourceDao.deleteById(id);
+            log.info("Deleted local data source, id={}, metadataEnabled={}", id, metadataEnabled);
+            return;
+        }
+        if (binding.getDesiredState() == MetadataDesiredState.DELETED
+                && (binding.getSyncStatus() == MetadataSyncStatus.DELETING
+                    || binding.getSyncStatus() == MetadataSyncStatus.SYNCING)) {
+            return; // An existing delete request already owns the cleanup.
+        }
+        if (binding.getSyncStatus() == MetadataSyncStatus.SYNCING) {
+            // An active reconciler can be creating remote assets before it persists their IDs.
+            // Do not release its claim and let a different worker delete those assets out of order.
+            throw new ServiceException("数据源正在同步元数据，完成后请重试删除。");
+        }
+        metadataBindingCommandService.markDeleted(id);
+        markDataSourcePendingDeletion(id);
+        log.info("Requested OpenMetadata cleanup before deleting data source, id={}", id);
+    }
+
+    private boolean hasNeverCreatedMetadata(MetadataSourceBinding binding) {
+        if (binding == null) {
+            return true;
+        }
+        boolean noExternalIdentifiers = StringUtils.isAllBlank(binding.getOmServiceId(), binding.getOmServiceFqn(),
+                binding.getOmMetadataPipelineId(), binding.getOmMetadataPipelineFqn(),
+                binding.getOmProfilerPipelineId(), binding.getOmProfilerPipelineFqn());
+        if (!noExternalIdentifiers || binding.getDesiredState() != MetadataDesiredState.ACTIVE
+                || (binding.getSyncedConfigVersion() != null && binding.getSyncedConfigVersion() > 0L)) {
+            return false;
+        }
+        // A failed or in-flight reconciliation may have created assets before persisting identifiers.
+        // Preserve the stable-name cleanup unless this binding is new or explicitly unsupported.
+        return (binding.getSyncStatus() == MetadataSyncStatus.PENDING && Long.valueOf(0L).equals(binding.getVersion()))
+                || (binding.getSyncStatus() == MetadataSyncStatus.ERROR
+                    && MetadataErrorCode.CONNECTOR_NOT_SUPPORTED.name().equals(binding.getLastSyncErrorCode()));
+    }
+
     private void markDataSourcePendingDeletion(Long id) {
         DataSource entity = new DataSource();
         entity.setId(id);
@@ -1232,7 +1329,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         }
     }
 
-    private static void fillMetadataFields(DataSourceVO vo, MetadataSourceBinding binding) {
+    private static void fillMetadataFields(DataSourceVO vo, MetadataSourceBinding binding, boolean metadataEnabled) {
         if (binding == null) {
             vo.setMetadataSyncStatus("NOT_INITIALIZED");
             vo.setScanStatus(org.apache.seatunnel.web.common.enums.MetadataRunStatus.NEVER);
@@ -1240,7 +1337,10 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
             vo.setSampleStatus(org.apache.seatunnel.web.common.enums.MetadataRunStatus.NEVER);
             return;
         }
-        vo.setMetadataSyncStatus(MetadataSyncStatusView.project(binding));
+        String metadataStatus = MetadataSyncStatusView.project(binding);
+        // A previously queued delete cannot progress while OpenMetadata is off. Let the user
+        // retry via the local deletion path instead of presenting a permanent in-progress state.
+        vo.setMetadataSyncStatus(!metadataEnabled && "DELETING".equals(metadataStatus) ? "DELETE_PAUSED" : metadataStatus);
         vo.setScanStatus(effectiveRunStatus(binding.getScanStatus(), binding.getScanLastError(), binding.getScanLastRunTime()));
         vo.setScanLastError(binding.getScanLastError());
         vo.setScanLastRunTime(binding.getScanLastRunTime());

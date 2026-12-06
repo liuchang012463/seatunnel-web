@@ -14,6 +14,10 @@ public interface MetadataBindingDao extends IDao<MetadataSourceBinding> {
 
     int deleteByDataSourceId(Long dataSourceId);
 
+    MetadataSourceBinding queryByDataSourceIdForUpdate(Long dataSourceId);
+
+    void updateDeletionRequest(MetadataSourceBinding binding);
+
     List<MetadataSourceBinding> queryReconcileCandidates(Date now, Date staleClaimBefore, int limit);
 
     /** Atomically claims a candidate. A false result means another node owns it. */

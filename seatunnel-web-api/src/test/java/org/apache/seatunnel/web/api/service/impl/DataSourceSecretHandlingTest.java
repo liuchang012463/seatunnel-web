@@ -204,6 +204,7 @@ class DataSourceSecretHandlingTest {
         doReturn(true).when(validatingService).checkConnection(
                 org.mockito.ArgumentMatchers.eq(DbType.MYSQL),
                 org.mockito.ArgumentMatchers.any(org.apache.seatunnel.web.spi.datasource.ConnectionParam.class));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(existing);
         validatingService.updateDataSource(DATA_SOURCE_ID, request);
 
         ArgumentCaptor<DataSource> saved = ArgumentCaptor.forClass(DataSource.class);

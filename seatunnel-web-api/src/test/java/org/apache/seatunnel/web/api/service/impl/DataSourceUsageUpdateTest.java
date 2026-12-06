@@ -74,7 +74,7 @@ class DataSourceUsageUpdateTest {
     @Test
     void allowsAddingTargetPurposeToAJobReferencedSourceWithoutChangingConnectionSettings() {
         DataSource existing = dataSource(true, false);
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(existing);
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(existing);
         when(currentUserProvider.getCurrentUserId()).thenReturn(9);
 
         assertTrue(service.updateDataSourceUsage(DATA_SOURCE_ID, true, true));
@@ -92,7 +92,7 @@ class DataSourceUsageUpdateTest {
 
     @Test
     void protectsASecondScriptSourceIdNotStoredInTheDefinitionScalarColumn() {
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
         when(jobDefinitionDao.existsBySourceDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(streamingJobDefinitionDao.existsBySourceDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(lakeOdsDatabaseBindingDao.existsActiveBySourceDataSourceId(DATA_SOURCE_ID)).thenReturn(false);
@@ -114,7 +114,7 @@ class DataSourceUsageUpdateTest {
 
     @Test
     void protectsASecondStreamingScriptSinkIdNotStoredInTheDefinitionScalarColumn() {
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
         when(jobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(streamingJobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(offlineImportTaskDao.existsByTargetDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
@@ -134,7 +134,7 @@ class DataSourceUsageUpdateTest {
 
     @Test
     void protectsAnExtraSinkReferenceWhenTheSameConnectionIsTheEntitySource() {
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
         when(jobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(streamingJobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(offlineImportTaskDao.existsByTargetDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
@@ -153,8 +153,26 @@ class DataSourceUsageUpdateTest {
     }
 
     @Test
+    void rejectsDeletionWhenOnlyTheCurrentScriptReferencesTheDataSource() {
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(jobDefinitionDao.queryAll()).thenReturn(List.of(batchDefinition(4L, 2)));
+        when(jobDefinitionContentDao.queryAll()).thenReturn(List.of(batchScript(4L, 2, """
+                source = [{ plugin_name = "Jdbc", dataSourceId = 11 }]
+                sink = [
+                  { plugin_name = "Jdbc", dataSourceId = 22 },
+                  { plugin_name = "Jdbc", dataSourceId = 73 }
+                ]
+                """)));
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.delete(DATA_SOURCE_ID));
+
+        assertTrue(error.getMessage().contains("被任务使用"));
+        verify(dataSourceDao, never()).deleteById(DATA_SOURCE_ID);
+    }
+
+    @Test
     void ignoresScriptContentThatIsNotTheDefinitionCurrentVersion() {
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
         when(currentUserProvider.getCurrentUserId()).thenReturn(9);
         when(jobDefinitionDao.existsBySourceDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(streamingJobDefinitionDao.existsBySourceDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
@@ -173,7 +191,7 @@ class DataSourceUsageUpdateTest {
 
     @Test
     void ignoresStreamingScriptContentThatIsNotTheDefinitionCurrentVersion() {
-        when(dataSourceDao.queryById(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
+        when(dataSourceDao.queryByIdForUpdate(DATA_SOURCE_ID)).thenReturn(dataSource(true, true));
         when(currentUserProvider.getCurrentUserId()).thenReturn(9);
         when(jobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);
         when(streamingJobDefinitionDao.existsBySinkDatasourceId(DATA_SOURCE_ID)).thenReturn(false);

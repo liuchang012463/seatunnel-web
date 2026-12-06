@@ -43,6 +43,29 @@ public class MetadataBindingDaoImpl extends BaseDao<MetadataSourceBinding, Metad
     }
 
     @Override
+    public MetadataSourceBinding queryByDataSourceIdForUpdate(Long dataSourceId) {
+        return metadataSourceBindingMapper.selectOne(new LambdaQueryWrapper<MetadataSourceBinding>()
+                .eq(MyBatisColumn.getter(MetadataSourceBinding::getDataSourceId), dataSourceId)
+                .last("FOR UPDATE"));
+    }
+
+    @Override
+    public void updateDeletionRequest(MetadataSourceBinding binding) {
+        // Explicit setters persist NULLs without changing the global entity update strategy.
+        metadataSourceBindingMapper.update(null, new LambdaUpdateWrapper<MetadataSourceBinding>()
+                .eq(MyBatisColumn.getter(MetadataSourceBinding::getId), binding.getId())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getDesiredState), binding.getDesiredState())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getSyncStatus), binding.getSyncStatus())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getConfigVersion), binding.getConfigVersion())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getVersion), binding.getVersion())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getUpdateTime), binding.getUpdateTime())
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getRetryCount), 0)
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getNextRetryTime), null)
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getLastSyncError), null)
+                .set(MyBatisColumn.getter(MetadataSourceBinding::getLastSyncErrorCode), null));
+    }
+
+    @Override
     public int deleteByDataSourceId(Long dataSourceId) {
         return metadataSourceBindingMapper.delete(new LambdaQueryWrapper<MetadataSourceBinding>()
                 .eq(MyBatisColumn.getter(MetadataSourceBinding::getDataSourceId), dataSourceId));

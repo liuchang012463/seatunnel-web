@@ -55,6 +55,11 @@ public class CloudEdgeTaskService {
         }
         return rows;
     }
+    public boolean referencesSink(Long datasourceId) {
+        return !tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>()
+                .select("id").eq("sink_datasource_id", datasourceId).last("LIMIT 1")).isEmpty();
+    }
+
     CloudEdgeTaskEntity get(Long id) {
         return required(tasks.selectList(new QueryWrapper<CloudEdgeTaskEntity>().eq("id",id)).stream().findFirst().orElse(null),"云边任务不存在");
     }

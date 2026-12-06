@@ -1,5 +1,6 @@
 package org.apache.seatunnel.web.api.metadata;
 
+import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
 import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
 import org.apache.seatunnel.web.dao.entity.MetadataSourceBinding;
 
@@ -17,6 +18,10 @@ public final class MetadataSyncStatusView {
     public static String project(MetadataSourceBinding binding) {
         if (binding == null || binding.getSyncStatus() == null) {
             return "NOT_INITIALIZED";
+        }
+        if (binding.getDesiredState() == MetadataDesiredState.DELETED
+                && binding.getSyncStatus() == MetadataSyncStatus.SYNCING) {
+            return "DELETING";
         }
         if (binding.getSyncStatus() == MetadataSyncStatus.ERROR
                 && MetadataErrorCode.CONNECTOR_NOT_SUPPORTED.name().equals(binding.getLastSyncErrorCode())) {

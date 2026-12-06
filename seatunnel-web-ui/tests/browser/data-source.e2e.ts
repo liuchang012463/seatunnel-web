@@ -155,3 +155,50 @@ test('数据源新增表单显示计数和行内提交结果，并阻止重复�
   await expect(create).toBeFocused();
   expect(requests).toBe(2);
 });
+
+for (const view of ['卡片', '列表']) {
+  test(`数据源${view}注销后可删除，删除中的操作仍禁用`, async ({ page }) => {
+    const api = '**/api/v1/data-source';
+    const name = '待注销数据源';
+    let current = { ...records[0], name, status: 'ENABLED' };
+    let deleted = false;
+    const archived = { ...records[1], name: '正在清理的数据源', status: 'REVOKED', metadataSyncStatus: 'DELETING' };
+    const json = (data: unknown) => ({ json: { code: 0, data } });
+    await page.route(`${api}/page`, (route) => {
+      const list = deleted ? [archived] : [current, archived];
+      return route.fulfill(json({ bizData: list, pagination: { pageNo: 1, pageSize: 12, total: list.length } }));
+    });
+    await page.route(`${api}/1/status`, (route) => {
+      current = { ...current, status: route.request().postDataJSON().status };
+      return route.fulfill(json(true));
+    });
+    await page.route(`${api}/1/usage`, (route) => route.fulfill(json(false)));
+    await page.route(`${api}/1`, (route) => {
+      expect(route.request().method()).toBe('DELETE');
+      expect(current.status).toBe('REVOKED');
+      deleted = true;
+      return route.fulfill(json(true));
+    });
+
+    await page.goto('/data-source');
+    await page.getByText(view, { exact: true }).click();
+    const currentRow = view === '列表'
+      ? page.getByRole('row').filter({ hasText: name })
+      : page.locator('.datasource-card').filter({ hasText: name });
+    const more = currentRow.getByRole('button', { name: `更多数据源操作 ${name}` });
+    await expect(page.getByRole('button', { name: '更多数据源操作 正在清理的数据源' })).toBeDisabled();
+    await more.click();
+    await page.getByRole('menuitem', { name: '注销' }).click();
+    await page.getByRole('dialog', { name: '确认注销数据源？' }).getByRole('button', { name: /确\s*认/ }).click();
+    await expect(currentRow.getByText('已注销', { exact: true })).toBeVisible();
+    await expect(currentRow.getByRole('button', { name: /测试连接/ })).toBeDisabled();
+    await expect(currentRow.getByRole('button', { name: /编辑/ })).toBeDisabled();
+    await more.click();
+    await expect(page.getByRole('menuitem', { name: '注销' })).toBeDisabled();
+    await expect(page.getByRole('menuitem', { name: '停用' })).toBeDisabled();
+    await page.getByRole('menuitem', { name: '删除' }).click();
+    await page.getByRole('dialog', { name: '确认要删除吗？' }).getByRole('button', { name: /删\s*除/ }).click();
+    await expect(more).toHaveCount(0);
+    expect(deleted).toBe(true);
+  });
+}

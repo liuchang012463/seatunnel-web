@@ -30,10 +30,11 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
 }) => {
   const currentStatus = record.status || 'ENABLED';
   const isRevoked = currentStatus === 'REVOKED';
-  const isDeleting = isRevoked || record.metadataSyncStatus === 'DELETING';
+  const isDeleting = record.metadataSyncStatus === 'DELETING';
+  const isActionDisabled = isRevoked || isDeleting;
   const nextStatus = currentStatus === 'DISABLED' ? 'ENABLED' : 'DISABLED';
   const statusActionLabel = currentStatus === 'DISABLED' ? '启用' : '停用';
-  const assetStatus = isAssetExplorationDbType(record.dbType)
+  const assetStatus = isAssetExplorationDbType(record.dbType) || isDeleting || record.metadataSyncStatus === 'DELETE_PAUSED'
     ? explorationMetadataStatus(record) : undefined;
   const profileStatus = profileStatusConfig(record.profileStatus);
 
@@ -49,7 +50,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
           <button
             type="button"
             className="datasource-card-detail-link"
-            disabled={isDeleting}
+            disabled={isActionDisabled}
             onClick={() => onEdit(record)}
           >
             编辑
@@ -72,7 +73,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
               ? (assetStatus.color === 'default' ? 'neutral' : assetStatus.color)
               : profileStatus.tone}
             label={assetStatus ? assetStatus.label : profileStatus.text}
-            detail={assetStatus ? '元数据同步状态' : profileStatus.detail}
+            detail={assetStatus ? assetStatus.detail || '元数据同步状态' : profileStatus.detail}
           />
         </div>
 
@@ -80,7 +81,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
           <button
             type="button"
             className="datasource-card-action datasource-card-action--test"
-            disabled={isDeleting}
+            disabled={isActionDisabled}
             onClick={() => onTestConnection(record)}
           >
             测试连接
@@ -88,7 +89,7 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
           <button
             type="button"
             className="datasource-card-action datasource-card-action--primary"
-            disabled={isDeleting}
+            disabled={isActionDisabled}
             onClick={() => onViewExploration(record)}
           >
             {explorationActionLabel(record)}
@@ -101,13 +102,13 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
                 {
                   key: 'lifecycle',
                   label: statusActionLabel,
-                  disabled: isDeleting,
+                  disabled: isActionDisabled,
                   onClick: () => onStatusChange(record, nextStatus),
                 },
                 {
                   key: 'revoke',
                   label: '注销',
-                  disabled: isDeleting || isRevoked,
+                  disabled: isActionDisabled,
                   onClick: () => onStatusChange(record, 'REVOKED'),
                 },
                 { type: 'divider' },
@@ -124,6 +125,8 @@ const DataSourceCard: React.FC<DataSourceCardProps> = ({
             <button
               type="button"
               className="datasource-card-action datasource-card-action--neutral"
+              aria-haspopup="menu"
+              aria-label={`更多数据源操作 ${record.name || ''}`}
               disabled={isDeleting}
             >
               更多

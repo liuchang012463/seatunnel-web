@@ -31,6 +31,13 @@ public class DataSourceDaoImpl extends BaseDao<DataSource, DataSourceMapper> imp
     }
 
     @Override
+    public DataSource queryByIdForUpdate(Long id) {
+        return dataSourceMapper.selectOne(new LambdaQueryWrapper<DataSource>()
+                .eq(MyBatisColumn.getter(DataSource::getId), id)
+                .last("FOR UPDATE"));
+    }
+
+    @Override
     public boolean checkName(String name) {
         LambdaQueryWrapper<DataSource> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(MyBatisColumn.getter(DataSource::getName), name.trim());

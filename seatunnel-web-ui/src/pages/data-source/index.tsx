@@ -385,7 +385,7 @@ const DataSourcePage: React.FC = () => {
     try {
       const usageResponse = await checkDataSourceUsage(dataSourceId);
       if (usageResponse.code !== 0) {
-        message.error(usageResponse.message || '检查数据源任务关联失败，请稍后重试');
+        message.error(usageResponse.message || usageResponse.msg || '检查数据源任务关联失败，请稍后重试');
         return;
       }
 
@@ -451,7 +451,7 @@ const DataSourcePage: React.FC = () => {
           const response = await deleteDataSource(dataSourceId);
 
           if (response.code !== 0) {
-            message.error(response.message || '删除数据源失败，请稍后重试');
+            message.error(response.message || response.msg || '删除数据源失败，请稍后重试');
             return;
           }
 
@@ -650,10 +650,11 @@ const DataSourcePage: React.FC = () => {
       align: 'center',
       width: 140,
       render: (_value, record) => {
-        if (isAssetExplorationDbType(record.dbType)) {
+        if (isAssetExplorationDbType(record.dbType)
+          || ['DELETING', 'DELETE_PAUSED'].includes(record.metadataSyncStatus || '')) {
           const status = explorationMetadataStatus(record);
           const tone = status.color === 'default' ? 'neutral' : status.color;
-          return <StatusChip tone={tone} label={status.label} detail="元数据同步状态" />;
+          return <StatusChip tone={tone} label={status.label} detail={status.detail || "元数据同步状态"} />;
         }
         const status = profileStatusConfig(record.profileStatus);
         return <StatusChip tone={status.tone} label={status.text} detail={status.detail} />;
@@ -668,7 +669,8 @@ const DataSourcePage: React.FC = () => {
       render: (_value, record) => {
         const currentStatus = record.status || 'ENABLED';
         const isRevoked = currentStatus === 'REVOKED';
-        const isDeleting = isRevoked || record.metadataSyncStatus === 'DELETING';
+        const isDeleting = record.metadataSyncStatus === 'DELETING';
+        const isActionDisabled = isRevoked || isDeleting;
         const nextStatus = currentStatus === 'DISABLED' ? 'ENABLED' : 'DISABLED';
         const statusActionLabel = currentStatus === 'DISABLED' ? '启用' : '停用';
 
@@ -676,13 +678,13 @@ const DataSourcePage: React.FC = () => {
           {
             key: 'lifecycle',
             label: statusActionLabel,
-            disabled: isDeleting,
+            disabled: isActionDisabled,
             onClick: () => handleStatusChange(record, nextStatus),
           },
           {
             key: 'revoke',
             label: '注销',
-            disabled: isDeleting || isRevoked,
+            disabled: isActionDisabled,
             onClick: () => handleStatusChange(record, 'REVOKED'),
           },
           { type: 'divider' as const },
@@ -701,7 +703,7 @@ const DataSourcePage: React.FC = () => {
               type="button"
               className="datasource-catalog-action datasource-catalog-action--test"
               aria-label={`测试连接 ${record.name || ''}`}
-              disabled={isDeleting}
+              disabled={isActionDisabled}
               onClick={() => void handleTestConnection(record)}
             >
               测试连接
@@ -710,7 +712,7 @@ const DataSourcePage: React.FC = () => {
               type="button"
               className="datasource-catalog-action datasource-catalog-action--primary"
               aria-label={`编辑 ${record.name || ''}`}
-              disabled={isDeleting}
+              disabled={isActionDisabled}
               onClick={() => handleEdit(record)}
             >
               编辑
@@ -719,7 +721,7 @@ const DataSourcePage: React.FC = () => {
               type="button"
               className="datasource-catalog-action datasource-catalog-action--primary"
               aria-label={`${explorationActionLabel(record)} ${record.name || ''}`}
-              disabled={isDeleting}
+              disabled={isActionDisabled}
               onClick={() => handleViewExploration(record)}
             >
               {explorationActionLabel(record)}

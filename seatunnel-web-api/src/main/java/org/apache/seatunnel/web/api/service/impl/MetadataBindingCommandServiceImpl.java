@@ -192,7 +192,7 @@ public class MetadataBindingCommandServiceImpl implements MetadataBindingCommand
     @Transactional(rollbackFor = Exception.class)
     public MetadataSourceBinding markDeleted(Long dataSourceId) {
         validateDataSourceId(dataSourceId);
-        MetadataSourceBinding binding = metadataBindingDao.queryByDataSourceId(dataSourceId);
+        MetadataSourceBinding binding = metadataBindingDao.queryByDataSourceIdForUpdate(dataSourceId);
         if (binding == null) {
             binding = createForDataSource(dataSourceId);
         }
@@ -202,8 +202,12 @@ public class MetadataBindingCommandServiceImpl implements MetadataBindingCommand
         binding.setDesiredState(MetadataDesiredState.DELETED);
         binding.setSyncStatus(MetadataSyncStatus.DELETING);
         binding.setVersion((binding.getVersion() == null ? 0L : binding.getVersion()) + 1L);
+        binding.setRetryCount(0);
+        binding.setNextRetryTime(null);
+        binding.setLastSyncError(null);
+        binding.setLastSyncErrorCode(null);
         binding.initUpdate();
-        metadataBindingDao.updateById(binding);
+        metadataBindingDao.updateDeletionRequest(binding);
         return binding;
     }
 

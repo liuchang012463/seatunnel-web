@@ -1,6 +1,12 @@
 package org.apache.seatunnel.web.api.service.impl;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.apache.seatunnel.web.api.governance.CloudEdgeTaskService;
+import org.apache.seatunnel.web.api.metadata.OpenMetadataConfigResolver;
+import org.apache.seatunnel.web.common.enums.MetadataDesiredState;
+import org.apache.seatunnel.web.common.enums.MetadataSyncStatus;
+import org.apache.seatunnel.web.dao.entity.MetadataSourceBinding;
+import org.apache.seatunnel.web.dao.repository.OfflineImportTaskDao;
 import org.apache.seatunnel.web.api.metadata.adapter.MetadataConnectorAdapter;
 import org.apache.seatunnel.web.api.metadata.adapter.MetadataConnectorRegistry;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
@@ -70,6 +76,15 @@ class DataSourceServiceMasterDataTest {
 
     @Mock
     private MetadataBindingDao metadataBindingDao;
+
+    @Mock
+    private OpenMetadataConfigResolver metadataConfigResolver;
+
+    @Mock
+    private OfflineImportTaskDao offlineImportTaskDao;
+
+    @Mock
+    private CloudEdgeTaskService cloudEdgeTasks;
 
     @Mock
     private JobDefinitionDao jobDefinitionDao;
@@ -186,8 +201,19 @@ class DataSourceServiceMasterDataTest {
         verify(metadataBindingCommandService, never()).markConfigurationChanged(42L);
 
         dto.setConnectionParams("{\"schemaName\":\"orders\"}");
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(existing);
         validatingService.updateDataSource(42L, dto);
 
+        verify(dataSourceDao).updateById(any(DataSource.class));
+        verify(metadataBindingCommandService).markConfigurationChanged(42L);
+
+        DataSource revokedDuringValidation = new DataSource();
+        revokedDuringValidation.setId(42L);
+        revokedDuringValidation.setStatus(DataSourceLifecycleStatus.REVOKED);
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(revokedDuringValidation);
+        ServiceException concurrentDelete = assertThrows(ServiceException.class,
+                () -> validatingService.updateDataSource(42L, dto));
+        assertTrue(concurrentDelete.getMessage().contains("已注销"));
         verify(dataSourceDao).updateById(any(DataSource.class));
         verify(metadataBindingCommandService).markConfigurationChanged(42L);
     }
@@ -240,10 +266,15 @@ class DataSourceServiceMasterDataTest {
         DataSource source = new DataSource();
         source.setId(42L);
         source.setStatus(DataSourceLifecycleStatus.ENABLED);
-        when(dataSourceDao.queryById(42L)).thenReturn(source);
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(source);
         when(jobDefinitionDao.selectReferencedDatasourceIds(List.of(42L))).thenReturn(List.of());
         when(streamingJobDefinitionDao.selectReferencedDatasourceIds(List.of(42L))).thenReturn(List.of());
         when(currentUserProvider.getCurrentUserId()).thenReturn(1);
+
+        MetadataSourceBinding binding = new MetadataSourceBinding();
+        binding.setOmServiceId("existing-service");
+        when(metadataConfigResolver.isEnabled()).thenReturn(true);
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(42L)).thenReturn(binding);
 
         service.delete(42L);
 
@@ -255,11 +286,93 @@ class DataSourceServiceMasterDataTest {
     }
 
     @Test
+    void removesRevokedSourceAndItsBindingImmediatelyWhenOpenMetadataIsDisabled() {
+        DataSource source = new DataSource();
+        source.setId(42L);
+        source.setStatus(DataSourceLifecycleStatus.REVOKED);
+        MetadataSourceBinding binding = new MetadataSourceBinding();
+        binding.setOmServiceId("metadata-no-longer-enabled");
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(source);
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(42L)).thenReturn(binding);
+
+        service.delete(42L);
+
+        verify(metadataBindingDao).deleteByDataSourceId(42L);
+        verify(dataSourceDao).deleteById(42L);
+        verify(metadataBindingCommandService, never()).markDeleted(42L);
+    }
+
+    @Test
+    void batchDeleteUsesLocalPathForFreshBindingAndSchedulesCleanupForExistingMetadata() {
+        DataSource source = new DataSource();
+        source.setStatus(DataSourceLifecycleStatus.REVOKED);
+        when(dataSourceDao.queryByIdForUpdate(41L)).thenReturn(source);
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(source);
+        when(metadataConfigResolver.isEnabled()).thenReturn(true);
+        MetadataSourceBinding fresh = new MetadataSourceBinding();
+        fresh.setDesiredState(MetadataDesiredState.ACTIVE);
+        fresh.setSyncedConfigVersion(0L);
+        fresh.setVersion(0L);
+        fresh.setSyncStatus(MetadataSyncStatus.PENDING);
+        MetadataSourceBinding claimed = new MetadataSourceBinding();
+        claimed.setDesiredState(MetadataDesiredState.ACTIVE);
+        claimed.setVersion(1L);
+        claimed.setSyncStatus(MetadataSyncStatus.READY);
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(41L)).thenReturn(fresh);
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(42L)).thenReturn(claimed);
+
+        assertTrue(service.batchDelete(List.of(42L, 41L)));
+
+        verify(metadataBindingDao).deleteByDataSourceId(41L);
+        verify(dataSourceDao).deleteById(41L);
+        verify(dataSourceDao, never()).deleteById(42L);
+        verify(metadataBindingCommandService).markDeleted(42L);
+    }
+
+    @Test
+    void deletionCannotInvalidateAnActiveMetadataReconcilerClaim() {
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(new DataSource());
+        when(metadataConfigResolver.isEnabled()).thenReturn(true);
+        MetadataSourceBinding binding = new MetadataSourceBinding();
+        binding.setDesiredState(MetadataDesiredState.ACTIVE);
+        binding.setSyncStatus(MetadataSyncStatus.SYNCING);
+        when(metadataBindingDao.queryByDataSourceIdForUpdate(42L)).thenReturn(binding);
+
+        ServiceException error = assertThrows(ServiceException.class, () -> service.delete(42L));
+
+        assertTrue(error.getMessage().contains("正在同步元数据"));
+        verify(dataSourceDao, never()).deleteById(42L);
+        verify(metadataBindingCommandService, never()).markDeleted(42L);
+    }
+
+    @Test
+    void offlineImportReferencePreventsImmediateDeletion() {
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(new DataSource());
+        when(offlineImportTaskDao.existsByTargetDatasourceId(42L)).thenReturn(true);
+
+        assertThrows(ServiceException.class, () -> service.delete(42L));
+
+        verify(dataSourceDao, never()).deleteById(42L);
+        verify(metadataBindingCommandService, never()).markDeleted(42L);
+    }
+
+    @Test
+    void cloudEdgeReferencePreventsImmediateDeletion() {
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(new DataSource());
+        when(cloudEdgeTasks.referencesSink(42L)).thenReturn(true);
+
+        assertThrows(ServiceException.class, () -> service.delete(42L));
+
+        verify(dataSourceDao, never()).deleteById(42L);
+        verify(metadataBindingCommandService, never()).markDeleted(42L);
+    }
+
+    @Test
     void deletionIsBlockedWhileSourceIsBoundToAnActiveLakeDatabase() {
         DataSource source = new DataSource();
         source.setId(42L);
         source.setStatus(DataSourceLifecycleStatus.ENABLED);
-        when(dataSourceDao.queryById(42L)).thenReturn(source);
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(source);
         when(jobDefinitionDao.selectReferencedDatasourceIds(List.of(42L))).thenReturn(List.of());
         when(streamingJobDefinitionDao.selectReferencedDatasourceIds(List.of(42L))).thenReturn(List.of());
         when(lakeOdsDatabaseBindingDao.existsActiveBySourceDataSourceId(42L)).thenReturn(true);
@@ -288,6 +401,7 @@ class DataSourceServiceMasterDataTest {
         unit.setId(7L);
         unit.setStatus(1);
 
+        when(dataSourceDao.queryByIdForUpdate(42L)).thenReturn(source);
         when(dataSourceDao.queryById(42L)).thenReturn(source);
         when(businessSystemDao.queryById(9L)).thenReturn(system);
         when(dataSourceUnitDao.queryById(7L)).thenReturn(unit);

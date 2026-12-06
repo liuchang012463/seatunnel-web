@@ -103,6 +103,24 @@ class MetadataBindingDaoImplTest {
         assertTrue(update.getParamNameValuePairs().containsValue(MetadataSyncStatus.PENDING));
     }
 
+    @Test
+    void deletionRequestExplicitlyClearsPreviousRetryFields() {
+        AtomicReference<LambdaUpdateWrapper<MetadataSourceBinding>> captured = new AtomicReference<>();
+        MetadataSourceBinding binding = new MetadataSourceBinding();
+        binding.setId(11L);
+        binding.setVersion(9L);
+        binding.setSyncStatus(MetadataSyncStatus.DELETING);
+        new MetadataBindingDaoImpl(capturingMapper(captured)).updateDeletionRequest(binding);
+
+        var update = captured.get();
+        assertTrue(update.getSqlSet().contains("retry_count"));
+        assertTrue(update.getSqlSet().contains("next_retry_time"));
+        assertTrue(update.getSqlSet().contains("last_sync_error"));
+        assertTrue(update.getSqlSet().contains("last_sync_error_code"));
+        assertTrue(update.getParamNameValuePairs().containsValue(null));
+        assertTrue(update.getParamNameValuePairs().containsValue(0));
+    }
+
     private static MetadataSourceBindingMapper capturingMapper(
             AtomicReference<LambdaUpdateWrapper<MetadataSourceBinding>> captured) {
         return (MetadataSourceBindingMapper) Proxy.newProxyInstance(

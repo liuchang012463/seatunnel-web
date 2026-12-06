@@ -17,6 +17,7 @@ const STATUS = {
   SYNCING: { label: '同步中', color: 'processing' },
   SYNC_ERROR: { ...ERROR, detail: '元数据同步失败' },
   DELETING: { label: '删除中', color: 'warning' },
+  DELETE_PAUSED: { label: '删除待重试', color: 'warning', detail: 'OpenMetadata 未启用，可重新删除本地数据源' },
   NOT_INTEGRATED: { label: '未接入', color: 'default' },
   UNINITIALIZED: { label: '未初始化', color: 'default' },
 } satisfies Record<string, ExplorationStatus>;
@@ -29,6 +30,7 @@ function metadataStatusKey(record: MetadataStatusInput): keyof typeof STATUS {
     case 'ERROR': return 'SYNC_ERROR';
     case 'UNSUPPORTED': return 'NOT_INTEGRATED';
     case 'DELETING': return 'DELETING';
+    case 'DELETE_PAUSED': return 'DELETE_PAUSED';
     case 'PENDING':
     case 'SYNCING':
     case 'WAITING': return 'SYNCING';
