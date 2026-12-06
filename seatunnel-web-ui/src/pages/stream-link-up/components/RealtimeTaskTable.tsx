@@ -278,8 +278,8 @@ const RealtimeTaskTable: React.FC<RealtimeTaskTableProps> = ({
           'aria-label': '选择全部任务',
         }),
       }}
-      scroll={{ x: getTaskTableScrollWidth(columns, true) }}
-      className="task-table"
+      scroll={{ x: getTaskTableScrollWidth(columns, true), y: '100%' }}
+      className="task-table st-list-table st-list-table--task"
       locale={{ emptyText }}
     />
   );

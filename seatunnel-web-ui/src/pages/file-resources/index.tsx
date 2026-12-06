@@ -1,3 +1,5 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   ClockCircleOutlined,
   DownloadOutlined,
@@ -15,7 +17,6 @@ import {
   Form,
   Input,
   Modal,
-  Pagination,
   Space,
   Progress,
   Table,
@@ -81,7 +82,7 @@ const uploadRecordStatusColor: Record<string, string> = {
   FAILED: 'error',
 };
 
-const defaultUploadRecordsPageSize = 20;
+const defaultUploadRecordsPageSize: number = LIST_PAGINATION.single.pageSize;
 
 const emptyUploadRecords: FileResourceUploadRecordPage = {
   bizData: [],
@@ -379,7 +380,7 @@ const FileResourcesPage: React.FC = () => {
   ];
 
   return (
-    <PageContainer className="file-resources-page" title={false}>
+    <PageContainer className="file-resources-page st-list-page" title={false}>
       {contextHolder}
       {selectionMode ? (
         <Alert
@@ -431,6 +432,7 @@ const FileResourcesPage: React.FC = () => {
               children: (
                 <div className="file-resources-page__view">
                   <FileResourceBrowser
+                    standardList
                     path={path}
                     onPathChange={setPath}
                     refreshToken={refreshToken}
@@ -482,6 +484,7 @@ const FileResourcesPage: React.FC = () => {
                   </div>
                   <div className="file-resources-page__history-table">
                     <Table<FileResourceUploadRecord>
+                      className="st-list-table"
                       ref={historyTableRef}
                       rowKey={(record) => String(record.id || `${record.path}-${record.createTime}`)}
                       columns={recordColumns}
@@ -492,14 +495,11 @@ const FileResourcesPage: React.FC = () => {
                       pagination={false}
                     />
                   </div>
-                  <Pagination
-                    className="file-resources-page__history-pagination"
+                  <StandardPagination
                     current={records.pagination.pageNo}
                     pageSize={records.pagination.pageSize}
                     total={records.pagination.total}
                     disabled={recordsLoading || records.pagination.total === 0}
-                    showSizeChanger
-                    showLessItems
                     showTotal={(total) => `共 ${total} 条`}
                     onChange={(page, pageSize) => {
                       historyTableRef.current?.scrollTo({ top: 0 });

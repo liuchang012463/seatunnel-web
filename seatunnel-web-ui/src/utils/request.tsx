@@ -102,7 +102,7 @@ const errorHandler = (error: any): Response | undefined => {
             <div
               style={{
                 marginTop: 6,
-                fontSize: 12,
+                fontSize: 14,
                 color: "rgba(23, 32, 51, 0.45)",
               }}
             >

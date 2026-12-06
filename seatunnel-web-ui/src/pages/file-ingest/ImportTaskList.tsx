@@ -1,3 +1,4 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   CloudDownloadOutlined,
   CloudUploadOutlined,
@@ -125,7 +126,7 @@ const ImportTaskList: React.FC<{
     const pageSize = Number(params.get('pageSize'));
     return {
       current: Number.isSafeInteger(current) && current > 0 ? current : 1,
-      pageSize: [10, 20, 50].includes(pageSize) ? pageSize : 10,
+      pageSize: LIST_PAGINATION.task.pageSizeOptions.some((option) => option === pageSize) ? pageSize : LIST_PAGINATION.task.pageSize,
     };
   });
   const [executingId, setExecutingId] = useState<string>();
@@ -623,8 +624,8 @@ const ImportTaskList: React.FC<{
             }}
             pagination={false}
             tableLayout="fixed"
-            scroll={{ x: getTaskTableScrollWidth(columns) }}
-            className="task-table"
+            scroll={{ x: getTaskTableScrollWidth(columns), y: '100%' }}
+            className="task-table st-list-table st-list-table--task"
             locale={{
               emptyText: (
                 <TaskListEmpty

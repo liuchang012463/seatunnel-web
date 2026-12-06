@@ -19,7 +19,7 @@ const SortIndicator: React.FC<{ active: boolean; order: TaskSortOrder }> = ({ ac
 
 const TaskSortControls: React.FC<TaskSortControlsProps> = ({ field, order, onChange }) => (
   <div className="flex items-center gap-2" aria-label="任务排序">
-    <span className="text-xs text-slate-500">排序</span>
+    <span className="text-sm text-slate-500">排序</span>
     <Tooltip title={`按任务名称${field === 'name' ? (order === 'asc' ? '升序' : '降序') : '升序'}排列`}>
       <Button
         size="small"

@@ -294,6 +294,7 @@ for (const viewport of viewports) {
       await row.getByRole('button', { name: /应\s*用/ }).click();
       const drawer = page.getByRole('dialog');
       await expect(drawer.getByText('策略预览', { exact: true })).toBeVisible();
+      await expect(drawer.locator('.ant-pagination .ant-select-selection-item')).toHaveText('15 条/页');
       await expect(drawer.getByText(/仅已就绪并设置自动时间分区/)).toBeVisible();
       await drawer.getByRole('row', { name: /orders_physical/ }).getByRole('radio').check();
       await drawer.getByRole('button', { name: '校验并应用' }).click();

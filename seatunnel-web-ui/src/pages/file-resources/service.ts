@@ -457,6 +457,7 @@ export function normalizeFileResourcePage(
   const rows = normalizeRows<FileResourceEntry>(value, ['bizData', 'records', 'items', 'list', 'content', 'resources']);
   const pagination = normalizePagination(object.pagination || object.page || object, fallback);
   return {
+    ...(Array.isArray(value) ? { unpaged: true } : {}),
     bizData: rows,
     pagination: {
       ...pagination,

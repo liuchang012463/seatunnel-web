@@ -25,7 +25,7 @@ async function expectActionsFit(page: Page, status?: string) {
   const row = table.locator('tbody tr[data-row-key]').first();
   await expect(row).toBeVisible();
   await expect.poll(() => row.evaluate((element) => {
-    const viewport = element.closest('.ant-table-content')!;
+    const viewport = element.closest('.ant-table-body')!;
     const actions = element.lastElementChild!.getBoundingClientRect();
     return viewport.scrollWidth <= viewport.clientWidth + 1
       && [...element.lastElementChild!.querySelectorAll('button')].every((button) => button.getBoundingClientRect().right <= actions.right);

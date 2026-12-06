@@ -1,8 +1,11 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
+import CatalogText from '@/pages/data-source/components/CatalogText';
 import AdvancedConfig from "@/components/AdvancedConfig";
-import { LockOutlined, ReloadOutlined, SaveOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { InfoCircleOutlined, LockOutlined, ReloadOutlined, SaveOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useModel } from '@umijs/max';
-import { Alert, Button, Card, Col, Form, Input, message, Modal, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Input, message, Modal, Popover, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import type { FormProps } from 'antd';
 import React, { useCallback, useEffect, useState } from 'react';
 import './index.less';
@@ -54,6 +57,9 @@ const UnifiedUsersPage: React.FC = () => {
   const [ticketExpanded, setTicketExpanded] = useState(true);
   const [config, setConfig] = useState<UnifiedAuthConfig>({});
   const [identities, setIdentities] = useState<UnifiedAuthIdentity[]>([]);
+  const [identityPage, setIdentityPage] = useState(1);
+  const [identityPageSize, setIdentityPageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
+  const visibleIdentityPage = Math.min(identityPage, Math.max(1, Math.ceil(identities.length / identityPageSize)));
   const [users, setUsers] = useState<UnifiedAuthLocalUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -224,7 +230,7 @@ const UnifiedUsersPage: React.FC = () => {
     : mappingAction?.identity.localUserName || `用户 ${mappingAction?.identity.localUserId}`;
 
   return (
-    <PageContainer title={false}>
+    <PageContainer className="st-list-page" title={false}>
       <Row className="unified-users-page__layout" gutter={16} wrap={false}>
         <Col className="unified-users-page__column" span={11}>
         <Card
@@ -399,8 +405,10 @@ const UnifiedUsersPage: React.FC = () => {
           )}
           <Table<UnifiedAuthIdentity>
             rowKey="identityId"
-            dataSource={identities}
-            pagination={{ pageSize: 6, showSizeChanger: false }}
+            className="st-list-table"
+            dataSource={identities.slice((visibleIdentityPage - 1) * identityPageSize, visibleIdentityPage * identityPageSize)}
+            pagination={false}
+            scroll={{ x: '100%', y: '100%' }}
             size="middle"
             tableLayout="fixed"
             columns={[
@@ -409,11 +417,16 @@ const UnifiedUsersPage: React.FC = () => {
                 width: '28%',
                 dataIndex: 'displayName',
                 render: (_value, identity) => (
-                  <Space direction="vertical" size={2}>
-                    <span>{identityName(identity)}</span>
-                    <Typography.Text type="secondary">{identity.email || identity.issuer}</Typography.Text>
-                    <Typography.Text copyable={{ text: identity.subject }}>sub: {identity.subject}</Typography.Text>
-                  </Space>
+                  <div className="unified-users-page__identity">
+                    <CatalogText text={identityName(identity)} />
+                    <Popover trigger="click" title="外部身份资料" content={<Space direction="vertical" size={4}>
+                      <Typography.Text>签发方 {identity.issuer}</Typography.Text>
+                      {identity.email && <Typography.Text>邮箱 {identity.email}</Typography.Text>}
+                      <Typography.Text copyable={{ text: identity.subject }}>sub: {identity.subject}</Typography.Text>
+                    </Space>}>
+                      <Button type="text" icon={<InfoCircleOutlined />} aria-label={`查看 ${identityName(identity)} 的外部身份资料`} />
+                    </Popover>
+                  </div>
                 ),
               },
               {
@@ -424,12 +437,12 @@ const UnifiedUsersPage: React.FC = () => {
                 title: '本地用户',
                 width: '34%',
                 render: (_value, identity) => identity.localUserId ? (
-                  <Space wrap>
-                    <span>{identity.localUserName || `用户 ${identity.localUserId}`}</span>
+                  <div className="unified-users-page__identity">
+                    <CatalogText text={identity.localUserName || `用户 ${identity.localUserId}`} />
                     <Button size="small" danger disabled={mappingRefreshing || mappingRefreshError}
                       loading={binding === identity.identityId}
                       onClick={() => requestMapping({ type: 'unbind', identity })}>解除绑定</Button>
-                  </Space>
+                  </div>
                 ) : (
                   <Select
                     aria-label={`绑定 ${identityName(identity)}`}
@@ -451,9 +464,12 @@ const UnifiedUsersPage: React.FC = () => {
                   />
                 ),
               },
-              { title: '最近验证', dataIndex: 'lastObservedAt' },
+              { title: '最近验证', dataIndex: 'lastObservedAt',
+                render: (value) => <CatalogText text={value || '-'} /> },
             ]}
           />
+          <StandardPagination current={visibleIdentityPage} pageSize={identityPageSize} total={identities.length}
+            onChange={(page, size) => { setIdentityPage(page); setIdentityPageSize(size); }} />
         </Card>
         </Col>
       </Row>

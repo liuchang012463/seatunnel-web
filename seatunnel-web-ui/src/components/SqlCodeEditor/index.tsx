@@ -431,7 +431,7 @@ function syncSqlCompletion(view: EditorView): void {
 
 const editorBaseTheme = EditorView.theme({
   '&': {
-    fontSize: '13px',
+    fontSize: '14px',
     backgroundColor: '#FCFDFF',
     color: '#334155',
     outline: 'none !important',
@@ -466,7 +466,7 @@ const editorBaseTheme = EditorView.theme({
 
   '.cm-lineNumbers .cm-gutterElement': {
     padding: '0 10px 0 12px',
-    fontSize: '12px',
+    fontSize: '14px',
     lineHeight: `${LINE_HEIGHT}px`,
   },
 

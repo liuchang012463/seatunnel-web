@@ -55,7 +55,7 @@ test('lake file resources show only the selected tab panel', async ({ page }) =>
   await expect(directory).toBeInViewport();
 });
 
-test('lake upload history defaults to 20 records and fills the space above pagination', async ({ page }) => {
+test('lake upload history defaults to 15 records and fills the space above pagination', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   let total = 21;
   await page.route('**/api/v1/file-resources/upload-records?*', route => {
@@ -76,7 +76,7 @@ test('lake upload history defaults to 20 records and fills the space above pagin
   const body = history.locator('.ant-table-body');
   const pagination = history.locator('.ant-pagination');
   await expect(history.getByText('共 21 条', { exact: true })).toBeVisible();
-  await expect(history.locator('tbody tr[data-row-key]')).toHaveCount(20);
+  await expect(history.locator('tbody tr[data-row-key]')).toHaveCount(15);
   await expect(pagination).toBeInViewport({ ratio: 1 });
   const paginationTop = (await pagination.boundingBox())!.y;
   const bodyBox = (await body.boundingBox())!;
@@ -85,11 +85,11 @@ test('lake upload history defaults to 20 records and fills the space above pagin
   expect(gap).toBeLessThanOrEqual(16);
 
   await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
-  await expect(history.getByText('upload-20.csv', { exact: true })).toBeInViewport();
+  await expect(history.getByText('upload-15.csv', { exact: true })).toBeInViewport();
   expect((await pagination.boundingBox())!.y).toBe(paginationTop);
 
   await pagination.locator('.ant-pagination-next button').click();
-  await expect(history.getByText('upload-21.csv', { exact: true })).toBeInViewport();
+  await expect(history.getByText('upload-16.csv', { exact: true })).toBeInViewport();
   expect((await pagination.boundingBox())!.y).toBe(paginationTop);
 
   total = 0;

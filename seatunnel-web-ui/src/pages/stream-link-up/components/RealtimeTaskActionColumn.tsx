@@ -68,7 +68,7 @@ interface RealtimeTaskActionColumnProps {
 }
 
 const actionBaseClass =
-  "inline-flex h-8 min-w-[64px] items-center justify-center whitespace-nowrap border text-base font-medium transition-all duration-150";
+  "inline-flex h-8 min-w-[64px] items-center justify-center whitespace-nowrap border text-sm font-medium transition-all duration-150";
 
 /* 动作按钮配色与批量/文件同步共用 SyncTaskList 的令牌类 */
 const actionButtonClass = `${actionBaseClass} gap-1.5 px-2.5`;

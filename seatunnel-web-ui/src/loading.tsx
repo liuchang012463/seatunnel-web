@@ -17,7 +17,7 @@ const Loading: React.FC = () => {
           <div className="leg leg-right" />
         </div>
 
-        <span className="text-[13px] font-medium" style={{ color: 'var(--st-color-text-secondary)' }}>
+        <span className="text-sm font-medium" style={{ color: 'var(--st-color-text-secondary)' }}>
           加载中…
         </span>
       </div>

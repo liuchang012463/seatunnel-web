@@ -195,6 +195,11 @@ test('confirms identity mutations before sending them and does not overwrite the
 
     const table = page.locator('.unified-users-page__card--mapping');
     await expect(table.getByRole('row', { name: /外部值班人/ })).toBeVisible();
+    const identityInfo = table.getByRole('button', { name: '查看 外部值班人 的外部身份资料' });
+    await identityInfo.click();
+    await expect(page.getByText('签发方 https://identity.example.com', { exact: true })).toBeVisible();
+    await expect(page.getByText('sub: operator-66', { exact: true })).toBeVisible();
+    await identityInfo.click();
     await expect.poll(() => table.evaluate((card) => {
       const available = card.querySelector('.ant-table-wrapper')?.getBoundingClientRect().width || 0;
       const used = card.querySelector('table')?.getBoundingClientRect().width || 0;

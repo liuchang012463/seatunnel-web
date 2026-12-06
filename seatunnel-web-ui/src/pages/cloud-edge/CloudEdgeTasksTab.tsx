@@ -1,3 +1,4 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import { cloudBase, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
 import { TASK_DETAILS_ACTION, taskDetailsTitle } from '@/pages/common/utils/taskDetails';
 import { deleteData, getData, postData, type Id } from '@/services/protocol';
@@ -30,7 +31,9 @@ export default function CloudEdgeTasksTab({ active, tasks, configs, loading, onP
   const access = useAccess(); const { initialState } = useModel('@@initialState');
   const [keyword, setKeyword] = useState(''); const [status, setStatus] = useState<string>();
   const [deleting, setDeleting] = useState<CloudTask>();
-  const [detail, setDetail] = useState<CloudTask>(); const [page, setPage] = useState(1); const [size, setSize] = useState(10);
+  const [detail, setDetail] = useState<CloudTask>();
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const action = usePanelAction(onChanged);
   const shouldPoll = active && !detail && !deleting && !action.busy
     && tasks.some((task) => liveStatuses.includes(task.status));

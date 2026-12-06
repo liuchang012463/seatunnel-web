@@ -744,7 +744,7 @@ export default function HttpNodeConfig({ streaming, isIncremental = false, confi
                     style={{ width: '100%' }}
                   />
                   {timeFieldOptions.length === 0 && (
-                    <div className="mt-1 text-xs text-slate-400">
+                    <div className="mt-1 text-sm text-slate-400">
                       如需按响应时间增量，请先把上方时间字段类型设为 date、time 或 timestamp。
                     </div>
                   )}

@@ -1,3 +1,4 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import type { Protocol, ProtocolComponent } from '@/services/protocol';
 import { Button, Input, Segmented, Select, Space, Tag } from 'antd';
 import { useState } from 'react';
@@ -13,7 +14,7 @@ export default function ProtocolListTab({ protocols, components, loading, onDocs
   const [category, setCategory] = useState<string>();
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const query = keyword.trim().toLowerCase();
   const connector = direction === 'SOURCE' || direction === 'SINK';
   const rows: Row[] = connector ? protocols

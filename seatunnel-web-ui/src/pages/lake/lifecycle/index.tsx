@@ -1,3 +1,5 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   CheckCircleOutlined,
   EditOutlined,
@@ -28,7 +30,6 @@ import {
   Space,
   Spin,
   Steps,
-  Pagination,
   Table,
   Tag,
   Typography,
@@ -414,7 +415,12 @@ const ApplyPolicyDrawer: React.FC<{
           columns={tableColumns}
           dataSource={eligible}
           rowSelection={{ type: 'radio', selectedRowKeys: selectedId ? [selectedId] : [], onChange: (keys) => setSelectedId(Number(keys[0])) }}
-          pagination={{ pageSize: 8 }}
+          pagination={{
+            defaultPageSize: LIST_PAGINATION.single.pageSize,
+            pageSizeOptions: [...LIST_PAGINATION.single.pageSizeOptions],
+            showSizeChanger: true,
+            showQuickJumper: true,
+          }}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的表" /> }}
           scroll={{ x: 680 }}
         />
@@ -621,7 +627,7 @@ const LifecyclePage: React.FC = () => {
   const [policies, setPolicies] = useState<LakeLifecyclePolicy[]>([]);
   const [listError, setListError] = useState<string>();
   const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [total, setTotal] = useState(0);
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState<string>();
@@ -713,7 +719,7 @@ const LifecyclePage: React.FC = () => {
 
   return (
     <PageContainer
-      className="lake-lifecycle-page-container"
+      className="lake-lifecycle-page-container st-list-page"
       title={false}
       extra={[
         <Button key="create" type="primary" icon={<PlusOutlined />} onClick={() => { setEditingPolicy(undefined); setEditorOpen(true); }}>新建策略</Button>,
@@ -732,11 +738,12 @@ const LifecyclePage: React.FC = () => {
           />
         ) : null}
         <ProTable<LakeLifecyclePolicy>
+          className="st-list-pro"
           actionRef={actionRef}
           rowKey="id"
           cardBordered
           columns={columns}
-          scroll={{ x: 1080 }}
+          scroll={{ x: 1080, y: '100%' }}
           tableLayout="fixed"
           search={false}
           toolBarRender={() => [
@@ -752,7 +759,7 @@ const LifecyclePage: React.FC = () => {
               const response = await withTimeout(
                 fetchLifecyclePolicies({
                   pageNo: params.current || 1,
-                  pageSize: params.pageSize || 10,
+                  pageSize: params.pageSize || LIST_PAGINATION.single.pageSize,
                   policyName: keyword || undefined,
                   status: typeof params.status === 'string' ? params.status : undefined,
                   granularity: typeof params.granularity === 'string' ? params.granularity : undefined,
@@ -772,7 +779,7 @@ const LifecyclePage: React.FC = () => {
           }}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无生命周期策略，请先新建策略" /> }}
         />
-        <div className="lake-lifecycle-pagination"><Pagination current={pageNumber} pageSize={pageSize} total={total} disabled={total === 0} showSizeChanger showTotal={(count) => `共 ${count} 个策略`} onChange={(next, size) => { setPageNumber(next); setPageSize(size); }} /></div>
+        <StandardPagination current={pageNumber} pageSize={pageSize} total={total} disabled={total === 0} showTotal={(count) => `共 ${count} 个策略`} onChange={(next, size) => { setPageNumber(next); setPageSize(size); }} />
       </div>
       <PolicyEditorDrawer open={editorOpen} policy={editingPolicy} onClose={() => setEditorOpen(false)} onSuccess={reload} />
       <ApplyPolicyDrawer open={applyOpen} policy={applyPolicy} onClose={() => setApplyOpen(false)} onSuccess={reload} onOpenTable={(mappingId) => { setApplyOpen(false); setDetailMappingId(mappingId); }} />

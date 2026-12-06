@@ -118,14 +118,14 @@ test('keeps disabled pagination visible at the foot of empty lists', async ({ pa
   }));
 
   const lists = [
-    ['/data-source', '.datasource-page-pagination'],
-    ['/data-exploration/tasks', '.exploration-table-panel__pagination'],
-    ['/lake/resources', '.lake-fixed-pagination'],
-    ['/lake/logical-access', '.lake-logical-pagination'],
-    ['/lake/lifecycle', '.lake-lifecycle-pagination'],
-    ['/lake/file-resources', '.file-resource-browser__pagination'],
+    ['/data-source', '.st-list-pagination'],
+    ['/data-exploration/tasks', '.st-list-pagination'],
+    ['/lake/resources', '.st-list-pagination'],
+    ['/lake/logical-access', '.st-list-pagination'],
+    ['/lake/lifecycle', '.st-list-pagination'],
+    ['/lake/file-resources', '.st-list-pagination'],
     ['/open-api', '.open-api-results'],
-    ['/alarm', '.alarm-record-pagination'],
+    ['/alarm', '.st-list-pagination'],
   ];
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await page.setViewportSize(viewport);
@@ -157,14 +157,14 @@ test('scrolls only the file table body and keeps pagination in place', async ({ 
   await page.goto('/lake/file-resources');
   const table = page.locator('.file-resource-browser__table');
   const body = table.locator('.ant-table-body');
-  const pager = page.locator('.file-resource-browser__pagination');
+  const pager = page.locator('.st-list-pagination');
   await expect(table.getByText('file-1.csv', { exact: true })).toBeVisible();
   await expect(pager).toBeInViewport({ ratio: 1 });
   const initialPosition = (await pager.boundingBox())!.y;
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-  await expect(table.getByText('file-20.csv', { exact: true })).toBeInViewport();
+  await expect(table.getByText('file-15.csv', { exact: true })).toBeInViewport();
   expect((await pager.boundingBox())!.y).toBe(initialPosition);
   await pager.locator('.ant-pagination-next button').click();
-  await expect(table.getByText('file-21.csv', { exact: true })).toBeInViewport();
+  await expect(table.getByText('file-16.csv', { exact: true })).toBeInViewport();
   expect((await pager.boundingBox())!.y).toBe(initialPosition);
 });

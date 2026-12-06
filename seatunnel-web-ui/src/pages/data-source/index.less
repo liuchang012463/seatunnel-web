@@ -286,13 +286,6 @@
   background: var(--st-color-bg-panel);
 }
 
-.datasource-catalog-panel--list,
-.datasource-catalog-panel--cards {
-  .datasource-page-pagination {
-    padding-inline: 12px;
-  }
-}
-
 .datasource-view-switcher {
   .datasource-view-option {
     display: inline-flex;
@@ -437,19 +430,6 @@
   font-size: 14px;
 }
 
-.datasource-catalog-name-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.datasource-catalog-name-sub {
-  color: var(--st-color-text-muted);
-  font-size: 14px;
-  line-height: 18px;
-}
-
 .datasource-catalog-name-url {
   color: var(--st-color-text-muted);
   font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
@@ -463,8 +443,6 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 32px;
-  height: auto;
 
   .datasource-catalog-action {
     white-space: nowrap;
@@ -472,7 +450,7 @@
 }
 
 .datasource-catalog-action {
-  min-height: 28px;
+  min-height: 26px;
   padding: 0 2px;
   font-size: 14px;
   line-height: 20px;
@@ -794,13 +772,6 @@
   height: 44px;
   border-radius: 999px;
   padding-inline: 16px;
-}
-
-.datasource-page-pagination {
-  flex: 0 0 auto;
-  /* 必须压过可能残留的 utility margin，才能把分页顶到视口底部 */
-  margin-top: auto !important;
-  padding: 16px 0 12px;
 }
 
 .datasource-card {

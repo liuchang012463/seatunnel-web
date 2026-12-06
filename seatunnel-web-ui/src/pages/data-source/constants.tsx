@@ -6,12 +6,6 @@ import {
   DATA_SOURCE_REGISTRY,
 } from "./dataSourceRegistry";
 
-export const PAGE_DEFAULT_PAGINATION = {
-  pageNo: 1,
-  pageSize: 12,
-  total: 0,
-};
-
 export const ENVIRONMENT_OPTIONS: DataSourceOptionItem[] = [
   { label: "DEVELOP", value: "DEVELOP" },
   { label: "TEST", value: "TEST" },

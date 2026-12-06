@@ -83,6 +83,8 @@ export interface FileResourcePagination {
 }
 
 export interface FileResourcePage {
+  /** The original directory API returns the complete list rather than a page. */
+  unpaged?: true;
   bizData: FileResourceEntry[];
   pagination: FileResourcePagination;
 }

@@ -1,35 +1,8 @@
-import { Pagination } from "antd";
-import React from "react";
+import StandardPagination from '@/components/StandardPagination';
+import React from 'react';
 
-interface CustomPaginationProps {
-  total: number;
-  current?: number;
-  pageSize?: number;
-  onChange?: (page: number, pageSize: number) => void;
+type TaskPaginationProps = Pick<React.ComponentProps<typeof StandardPagination>, 'total' | 'current' | 'pageSize' | 'onChange'>;
+
+export default function CustomPagination(props: TaskPaginationProps) {
+  return <StandardPagination profile="task" {...props} />;
 }
-
-const CustomPagination: React.FC<CustomPaginationProps> = ({
-  total,
-  current,
-  pageSize,
-  onChange,
-}) => {
-  return (
-    <div className="custom-pagination flex items-center gap-4">
-      <span className="custom-pagination__total">共 {total} 条</span>
-
-      <Pagination
-        size="small"
-        total={total}
-        current={current}
-        pageSize={pageSize}
-        disabled={total === 0}
-        showSizeChanger
-        pageSizeOptions={[10, 20, 50]}
-        onChange={onChange}
-      />
-    </div>
-  );
-};
-
-export default CustomPagination;

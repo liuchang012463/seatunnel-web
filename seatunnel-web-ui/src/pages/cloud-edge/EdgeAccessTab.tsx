@@ -1,3 +1,4 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import AdvancedConfig from '@/components/AdvancedConfig';
 import { cloudBase, downloadArtifact, edgeBase, listEngineOptions, readPackage, uploadPackage, type CloudTask, type EdgeConfig } from '@/services/cloud-edge';
 import { deleteData, getData, postData, putData, type Id } from '@/services/protocol';
@@ -22,14 +23,15 @@ export default function EdgeAccessTab({ tasks, configs, taskId, agentId, createR
   const hosted = useLoad(readPackage); const action = usePanelAction(onChanged);
   const [edit, setEdit] = useState<EdgeConfig | null>(); const [uploading, setUploading] = useState(false); const [file, setFile] = useState<File>();
   const [deleting, setDeleting] = useState<EdgeConfig>();
-  const [page, setPage] = useState(1); const [size, setSize] = useState(10);
+  const [page, setPage] = useState(1); const [size, setSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [preview, setPreview] = useState<{ yaml: string; check?: Id }>();
   const editor = edit !== undefined ? edit : agentId ? configs.find((config) => String(config.id) === String(agentId))
     : (taskId || createRequested) ? null : undefined;
   const closeEditor = () => { setEdit(undefined); if (taskId || agentId || createRequested) onCloseRoute(); };
   const canEdit = (row: EdgeConfig) => access.canAdmin || String(row.createUserId) === String(initialState?.currentUser?.userid);
+  const visiblePage = Math.min(page, Math.max(1, Math.ceil(configs.length / size)));
   return <div className="edge-access-content">
-    <GovernanceTable<EdgeConfig> minTableWidth={1020} rows={configs.slice((page - 1) * size, page * size)} total={configs.length} page={page} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} loading={loading}
+    <GovernanceTable<EdgeConfig> minTableWidth={1020} rows={configs.slice((visiblePage - 1) * size, visiblePage * size)} total={configs.length} page={visiblePage} pageSize={size} onPage={(p, s) => { setPage(s === size ? p : 1); setSize(s); }} loading={loading}
         error={action.error} onRetry={onChanged} toolbar={<div className="edge-access-tools">
           <Button type="primary" onClick={() => setEdit(null)}>新建边缘配置</Button>
           <Space>

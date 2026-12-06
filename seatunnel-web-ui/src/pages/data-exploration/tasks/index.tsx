@@ -19,16 +19,15 @@ import {
   Dropdown,
   Input,
   Modal,
-  Pagination,
   Select,
   Space,
-  Spin,
   Statistic,
   Table,
   message,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import StatusChip from '@/components/StatusChip';
+import CatalogText from '@/pages/data-source/components/CatalogText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DATA_SOURCE_STATUS_OPTIONS } from '@/pages/data-source/constants';
 import {
@@ -71,9 +70,11 @@ import { taskMetadataStatus, profilerStatus, sampleStatus } from '@/utils/explor
 import AssetExplorationSettingsModal from '../components/AssetExplorationSettingsModal';
 import MetadataExportModal, { METADATA_EXPORT_LABELS, type MetadataExportFormat } from '../components/MetadataExportModal';
 import RunRecordLogModal from '../components/RunRecordLogModal';
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import '../index.less';
 
-const DEFAULT_PAGINATION: PaginationInfo = { pageNo: 1, pageSize: 10, total: 0 };
+const DEFAULT_PAGINATION: PaginationInfo = { pageNo: 1, pageSize: LIST_PAGINATION.single.pageSize, total: 0 };
 
 type ExplorationTracking = { id: string; name: string; submittedAt: number };
 type ExplorationFeedback = { type: 'info' | 'success' | 'error'; message: string; description?: string };
@@ -769,14 +770,11 @@ const DataExplorationTasksPage: React.FC = () => {
     {
       title: '数据源',
       key: 'name',
-      width: 200,
-      render: (_, record) => (
-        <div className="min-w-0">
-          <div className="truncate font-medium" title={record.name}>{record.name || '-'}</div>
-          <div className="truncate text-sm text-[var(--st-color-text-muted)]">{dataSourceTypeLabel(record.dbType)}</div>
-        </div>
-      ),
+      width: 174,
+      render: (_, record) => <CatalogText className="font-medium" text={record.name || '-'} />,
     },
+    { title: '类型', key: 'dbType', width: 116,
+      render: (_, record) => <CatalogText text={dataSourceTypeLabel(record.dbType)} /> },
     { title: '单位', key: 'unit', width: 120, render: (_, record) => displayOwner(record).unit },
     { title: '业务系统', key: 'system', width: 140, render: (_, record) => displayOwner(record).system },
     {
@@ -1055,30 +1053,25 @@ const DataExplorationTasksPage: React.FC = () => {
       ) : null}
 
       <Card className="exploration-panel exploration-table-panel mt-3" styles={{ body: { padding: 0 } }}>
-        <Spin spinning={loading} wrapperClassName="h-full">
-          <Table<DataSourceRecord>
+        <Table<DataSourceRecord>
+            loading={loading}
+            className="st-list-table"
             rowKey={(record) => String(record.id || record.name)}
             columns={columns}
             dataSource={records}
             pagination={false}
-            scroll={{ x: 1060 }}
+            scroll={{ x: 1060, y: '100%' }}
             tableLayout="fixed"
             locale={{ emptyText: listError ? '请重试加载列表' : '暂无符合条件的数据源' }}
           />
-        </Spin>
-        <div className="exploration-table-panel__pagination flex justify-end p-4">
-          <Pagination
+        <StandardPagination
             current={pagination.pageNo}
             pageSize={pagination.pageSize}
             total={pagination.total}
             disabled={loading || pagination.total === 0}
-            showSizeChanger
-            showQuickJumper
-            pageSizeOptions={[10, 20, 50, 100]}
             showTotal={(total) => `共 ${total} 条`}
             onChange={(pageNo, pageSize) => setPagination((current) => ({ ...current, pageNo, pageSize }))}
-          />
-        </div>
+        />
       </Card>
 
       <Modal

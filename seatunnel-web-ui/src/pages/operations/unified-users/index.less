@@ -36,6 +36,12 @@
   overflow: auto;
 }
 
+.unified-users-page__card--mapping > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .unified-users-page__card--mapping .ant-table-wrapper {
   width: 100%;
 }
@@ -50,4 +56,13 @@
   .ant-tag {
     margin-inline-end: 0;
   }
+}
+
+.unified-users-page__identity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+
+  .ant-btn { flex: none; }
 }

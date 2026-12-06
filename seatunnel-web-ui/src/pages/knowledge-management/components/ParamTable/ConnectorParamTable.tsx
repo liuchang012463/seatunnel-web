@@ -45,25 +45,8 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
           return <Text type="secondary">-</Text>;
         }
 
-        return (
-          <div className="min-w-0 py-1">
-            <div className="flex items-center gap-2">
-              <span
-                className="truncate text-[14px] font-semibold leading-[22px]"
-                style={{ color: "var(--st-color-accent)" }}
-                title={record.connectorName || "-"}
-              >
-                {record.connectorName || "-"}
-              </span>
-            </div>
-
-            {record.connectorType ? (
-              <div className="mt-1 text-[14px] leading-5 text-[var(--st-color-text-muted)]">
-                类型：{record.connectorType}
-              </div>
-            ) : null}
-          </div>
-        );
+        return <CatalogText className="font-semibold"
+          text={[record.connectorName, record.connectorType].filter(Boolean).join(' / ') || '-'} />;
       },
     },
     {
@@ -242,6 +225,7 @@ const ConnectorParamTable: React.FC<ParamTableProps> = ({
         dataSource={dataSource}
         pagination={false}
         locale={{ emptyText }}
+        className="st-list-table"
         scroll={{ x: scrollWidth, y: "100%" }}
         tableLayout="fixed"
       />

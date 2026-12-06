@@ -1,3 +1,5 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   CheckOutlined,
   DeleteOutlined,
@@ -64,6 +66,7 @@ export interface FileResourceBrowserProps {
   /** Shown on the right of the search row, for example the file actions. */
   actions?: React.ReactNode;
   compact?: boolean;
+  standardList?: boolean;
   pageSize?: number;
 }
 
@@ -101,12 +104,14 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
   location,
   actions,
   compact = false,
-  pageSize = 20,
+  standardList = false,
+  pageSize = standardList ? LIST_PAGINATION.single.pageSize : 20,
 }) => {
   const [searchText, setSearchText] = useState('');
   const [keyword, setKeyword] = useState('');
   const [resourceTypeFilter, setResourceTypeFilter] = useState<ResourceTypeFilter>('ALL');
   const [resources, setResources] = useState<FileResourceEntry[]>([]);
+  const [unpaged, setUnpaged] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
   const [pagination, setPagination] = useState<FileResourcePagination>({ pageNo: 1, pageSize, total: 0 });
   const [loading, setLoading] = useState(false);
@@ -134,6 +139,7 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       .then((result) => {
         if (!active) return;
         setResources(result.bizData);
+        setUnpaged(result.unpaged === true);
         setPagination(result.pagination);
       })
       .catch((reason: unknown) => {
@@ -351,6 +357,15 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
   };
 
   const hasActiveFilter = Boolean(keyword) || resourceTypeFilter !== 'ALL';
+  // Filter the complete response before slicing. A paged API response has already been sliced.
+  const localPagination = standardList && unpaged;
+  const total = localPagination ? visibleResources.length : pagination.total;
+  const visiblePage = localPagination
+    ? Math.min(pagination.pageNo, Math.max(1, Math.ceil(total / pagination.pageSize)))
+    : pagination.pageNo;
+  const rows = localPagination
+    ? visibleResources.slice((visiblePage - 1) * pagination.pageSize, visiblePage * pagination.pageSize)
+    : visibleResources;
   const emptyDescription = hasActiveFilter
     ? '当前目录没有匹配的资源'
     : '当前目录为空，先上传文件或新建目录';
@@ -358,6 +373,11 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
   const tableScroll = compact
     ? { x: 800 }
     : { x: 880, y: '100%' };
+
+  const handlePageChange = (page: number, size: number) => {
+    tableRef.current?.querySelector('.ant-table-body')?.scrollTo({ top: 0 });
+    setPagination((current) => ({ ...current, pageNo: page, pageSize: size }));
+  };
 
   return (
     <div className={`file-resource-browser${compact ? ' file-resource-browser--compact' : ''}`}>
@@ -407,9 +427,10 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
       ) : null}
       <div ref={tableRef} className="file-resource-browser__table">
         <ProTable<FileResourceEntry>
+          className={standardList ? "st-list-pro" : undefined}
           rowKey={fileResourceKey}
           columns={columns}
-          dataSource={visibleResources}
+          dataSource={rows}
           loading={loading}
           search={false}
           options={false}
@@ -423,7 +444,16 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
           }}
         />
       </div>
-      <Pagination
+      {standardList ? (
+        <StandardPagination
+          current={visiblePage}
+          pageSize={pagination.pageSize}
+          total={total}
+          disabled={loading}
+          showTotal={(total) => `共 ${total} 项`}
+          onChange={handlePageChange}
+        />
+      ) : <Pagination
         className="file-resource-browser__pagination"
         current={pagination.pageNo}
         pageSize={pagination.pageSize}
@@ -432,11 +462,8 @@ const FileResourceBrowser: React.FC<FileResourceBrowserProps> = ({
         showSizeChanger
         showLessItems
         showTotal={(total) => `共 ${total} 项`}
-        onChange={(page, size) => {
-          tableRef.current?.querySelector('.ant-table-body')?.scrollTo({ top: 0 });
-          setPagination((current) => ({ ...current, pageNo: page, pageSize: size }));
-        }}
-      />
+        onChange={handlePageChange}
+      />}
     </div>
   );
 };

@@ -105,6 +105,12 @@ export const sharedComponentTheme: ThemeConfig["components"] = {
     cellFontSize: 14,
     cellFontSizeMD: 14,
     cellFontSizeSM: 14,
+    cellPaddingBlock: 8,
+    cellPaddingBlockMD: 8,
+    cellPaddingBlockSM: 8,
+    cellPaddingInline: 12,
+    cellPaddingInlineMD: 12,
+    cellPaddingInlineSM: 12,
   },
   Modal: {
     contentBg: "var(--st-color-bg-panel)",

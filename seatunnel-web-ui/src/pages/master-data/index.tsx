@@ -1,3 +1,5 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -13,7 +15,6 @@ import {
   Form,
   Input,
   Modal,
-  Pagination,
   Popconfirm,
   Select,
   Space,
@@ -64,7 +65,7 @@ interface MasterDataPageProps {
   embedded?: boolean;
 }
 
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = LIST_PAGINATION.single.pageSize;
 const NAME_MAX_LENGTH = 256;
 const EMPTY_UNIT_PAGE: MasterDataPage<DataSourceUnitRecord> = {
   records: [],
@@ -608,7 +609,7 @@ const MasterDataPage: React.FC<MasterDataPageProps> = ({ embedded = false }) => 
             </div>
           </div>
           <Table<DataSourceUnitRecord>
-            className="master-data-page__table"
+            className="master-data-page__table st-list-table"
             rowKey={(record) => String(record.id)}
             loading={unitLoading}
             columns={unitColumns}
@@ -617,14 +618,11 @@ const MasterDataPage: React.FC<MasterDataPageProps> = ({ embedded = false }) => 
             pagination={false}
             locale={{ emptyText: emptyList('单位', Boolean(unitQuery.unitName || unitQuery.status != null), resetUnitSearch) }}
           />
-          <Pagination
-            className="master-data-page__pagination"
+          <StandardPagination
             current={unitPage.pagination.pageNo}
             pageSize={unitPage.pagination.pageSize}
             total={unitPage.pagination.total}
             disabled={!unitPage.pagination.total}
-            showSizeChanger
-            pageSizeOptions={[10, 20, 50]}
             showTotal={(total) => `共 ${total} 条`}
             onChange={handleUnitPageChange}
           />
@@ -706,7 +704,7 @@ const MasterDataPage: React.FC<MasterDataPageProps> = ({ embedded = false }) => 
             </div>
           </div>
           <Table<BusinessSystemRecord>
-            className="master-data-page__table"
+            className="master-data-page__table st-list-table"
             rowKey={(record) => String(record.id)}
             loading={businessSystemLoading}
             columns={businessSystemColumns}
@@ -715,14 +713,11 @@ const MasterDataPage: React.FC<MasterDataPageProps> = ({ embedded = false }) => 
             pagination={false}
             locale={{ emptyText: emptyList('业务系统', Boolean(businessSystemQuery.systemName || businessSystemQuery.unitId != null || businessSystemQuery.status != null), resetSystemSearch) }}
           />
-          <Pagination
-            className="master-data-page__pagination"
+          <StandardPagination
             current={businessSystemPage.pagination.pageNo}
             pageSize={businessSystemPage.pagination.pageSize}
             total={businessSystemPage.pagination.total}
             disabled={!businessSystemPage.pagination.total}
-            showSizeChanger
-            pageSizeOptions={[10, 20, 50]}
             showTotal={(total) => `共 ${total} 条`}
             onChange={handleBusinessSystemPageChange}
           />
@@ -848,7 +843,7 @@ const MasterDataPage: React.FC<MasterDataPageProps> = ({ embedded = false }) => 
   return embedded ? (
     <div className="master-data-page master-data-page--embedded">{content}</div>
   ) : (
-    <PageContainer className="master-data-page" title={false}>
+    <PageContainer className="master-data-page st-list-page" title={false}>
       {content}
     </PageContainer>
   );

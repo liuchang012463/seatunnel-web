@@ -1,3 +1,5 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import { withLayoutPrefix } from '@/utils/iframeLayout';
 import { presentOperationFailure } from '@/utils/operationFailure';
 import type {
@@ -29,7 +31,6 @@ import {
   Form,
   Input,
   message,
-  Pagination,
   Select,
   Space,
   Tag,
@@ -351,7 +352,7 @@ const LogicalAccessPage: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const [createOpen, setCreateOpen] = useState(!!initialSourceId);
   const [pageNumber, setPageNumber] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [total, setTotal] = useState(0);
   const [sources, setSources] = useState<LakePhysicalDataSource[]>([]);
   const [sourcesLoading, setSourcesLoading] = useState(true);
@@ -407,10 +408,15 @@ const LogicalAccessPage: React.FC = () => {
                 {name}
               </Button>
             </Tooltip>
-            <Typography.Text type="secondary">{adapterLabel(row.adapter)}</Typography.Text>
           </div>
         );
       },
+    },
+    {
+      title: '适配器',
+      key: 'adapter',
+      width: 120,
+      render: (_, row) => adapterLabel(row.adapter),
     },
     {
       title: '挂载范围',
@@ -459,7 +465,7 @@ const LogicalAccessPage: React.FC = () => {
     },
   ];
   return (
-    <PageContainer className="lake-logical-page" title={false}>
+    <PageContainer className="lake-logical-page st-list-page" title={false}>
       {sourcesError ? (
         <Alert
           className="lake-table-alert"
@@ -490,12 +496,12 @@ const LogicalAccessPage: React.FC = () => {
       ) : null}
       <div className="lake-logical-frame">
         <ProTable<LakeCatalog>
-          className="lake-catalog-table"
+          className="lake-catalog-table st-list-pro"
           rowKey={(row) => String(row.id || `${row.sourceDataSourceId}-${row.targetCatalogName}`)}
           actionRef={actionRef}
           columns={columns}
           tableLayout="fixed"
-          scroll={{ x: 1040 }}
+          scroll={{ x: 1160, y: '100%' }}
           search={false}
           // The default toolbar renders refresh/settings as non-focusable spans; the explicit
           // refresh button below is keyboard accessible.
@@ -528,7 +534,7 @@ const LogicalAccessPage: React.FC = () => {
               const response = await withTimeout(
                 fetchCatalogs({
                   pageNo: Number(params.current || 1),
-                  pageSize: Number(params.pageSize || 10),
+                  pageSize: Number(params.pageSize || LIST_PAGINATION.single.pageSize),
                   targetCatalogName: params.targetCatalogName,
                   sourceDataSourceId: params.sourceDataSourceId,
                   adapter: params.adapter,
@@ -549,20 +555,17 @@ const LogicalAccessPage: React.FC = () => {
             }
           }}
         />
-        <div className="lake-logical-pagination">
-          <Pagination
+        <StandardPagination
             current={pageNumber}
             pageSize={pageSize}
             total={total}
             disabled={total === 0}
-            showSizeChanger
             showTotal={(count) => `共 ${count} 个挂载`}
             onChange={(next, size) => {
               setPageNumber(next);
               setPageSize(size);
             }}
-          />
-        </div>
+        />
       </div>
       <CreateCatalogDrawer
         open={createOpen}

@@ -102,14 +102,18 @@ test('探查任务默认筛选关系型数据库，只展示已确认的执行�
     await expect(relationalRow.getByText('PostgreSQL', { exact: true })).toBeVisible();
     await expect(messageRow).toHaveCount(0);
     await expect(relationalRow.locator('.st-status-chip')).toHaveText(['已就绪', '已完成', '已就绪']);
+    const columnIndex = (name: string) => page.getByRole('columnheader', { name, exact: true })
+      .evaluate((cell) => (cell as HTMLTableCellElement).cellIndex);
+    const sampleColumn = await columnIndex('样例状态');
+    const profileColumn = await columnIndex('指标统计');
     const activeRow = page.getByRole('row', { name: /运行状态样例/ });
     await expect(activeRow.locator('.st-status-chip')).toHaveText(['失败', '运行中']);
-    await expect(activeRow.getByRole('cell').nth(5)).toBeEmpty();
+    await expect(activeRow.getByRole('cell').nth(sampleColumn)).toBeEmpty();
     await filters.getByTitle('关系型数据库', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('全部类型', { exact: true }).click();
     await expect(messageRow.locator('.st-status-chip')).toHaveText(['已就绪']);
-    await expect(messageRow.getByRole('cell').nth(4)).toBeEmpty();
-    await expect(messageRow.getByRole('cell').nth(5)).toBeEmpty();
+    await expect(messageRow.getByRole('cell').nth(profileColumn)).toBeEmpty();
+    await expect(messageRow.getByRole('cell').nth(sampleColumn)).toBeEmpty();
     await filters.getByTitle('全部类型', { exact: true }).click();
     await page.locator('.ant-select-dropdown:visible').getByText('关系型数据库', { exact: true }).click();
     await expect(messageRow).toHaveCount(0);

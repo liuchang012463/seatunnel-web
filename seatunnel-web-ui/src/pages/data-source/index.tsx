@@ -1,4 +1,6 @@
 import StatusChip from '@/components/StatusChip';
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import { history, useIntl, useLocation } from '@umijs/max';
 import { AppstoreOutlined, BankOutlined, MoreOutlined, PlusOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import {
@@ -8,7 +10,6 @@ import {
   Dropdown,
   message,
   Modal,
-  Pagination,
   Segmented,
   Spin,
   Tabs,
@@ -24,7 +25,7 @@ import DataSourceCard from './components/DataSourceCard';
 import EmptyState from './components/EmptyState';
 import SearchBar from './components/SearchBar';
 import MasterDataPage from '../master-data';
-import { PAGE_ANIMATION, PAGE_DEFAULT_PAGINATION } from './constants';
+import { PAGE_ANIMATION } from './constants';
 import {
   DATA_SOURCE_CATEGORIES,
   DATA_SOURCE_REGISTRY,
@@ -97,7 +98,10 @@ const DataSourcePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string>();
   const [dataSourceList, setDataSourceList] = useState<DataSourceRecord[]>([]);
-  const [pagination, setPagination] = useState<PaginationInfo>(PAGE_DEFAULT_PAGINATION);
+  const [viewMode, setViewMode] = useState<DataSourceViewMode>(() => routeFilters.get('view') === 'list' ? 'list' : 'card');
+  const [pagination, setPagination] = useState<PaginationInfo>(() => ({
+    pageNo: 1, pageSize: LIST_PAGINATION[viewMode === 'list' ? 'single' : 'card'].pageSize, total: 0,
+  }));
   const [searchKeyword, setSearchKeyword] = useState(() => routeFilters.get('keyword') || '');
   const [selectedCategory, setSelectedCategory] = useState<string>(() => routeFilters.get('category') || 'ALL');
   const [unitOptions, setUnitOptions] = useState<DataSourceUnitOption[]>([]);
@@ -105,7 +109,6 @@ const DataSourcePage: React.FC = () => {
   const [systemDirectory, setSystemDirectory] = useState<{ unitId: string; items: BusinessSystemOption[] }>();
   const [systemLookup, setSystemLookup] = useState<{ id: string; option?: BusinessSystemOption }>();
   const [selectedStatus, setSelectedStatus] = useState<DataSourceLifecycleStatus>();
-  const [viewMode, setViewMode] = useState<DataSourceViewMode>(() => routeFilters.get('view') === 'list' ? 'list' : 'card');
   const [masterDataOpen, setMasterDataOpen] = useState(false);
   const [masterDataRefreshKey, setMasterDataRefreshKey] = useState(0);
   const [usageCounts, setUsageCounts] = useState<Partial<Record<'SOURCE' | 'SINK', number>>>({});
@@ -584,22 +587,21 @@ const DataSourcePage: React.FC = () => {
       key: 'name',
       align: 'left',
       className: 'datasource-catalog-col--left',
-      width: 250,
+      width: 140,
       render: (_value, record) => (
-        <div className="datasource-catalog-name-cell">
-          <CatalogText
-            text={record.name || '-'}
-            className="datasource-catalog-name-link"
-            disabled={record.status === 'REVOKED' || record.metadataSyncStatus === 'DELETING'}
-            onClick={() => handleEdit(record)}
-          />
-          <CatalogText text={record.jdbcUrl || '-'} className="datasource-catalog-name-url" />
-          <CatalogText
-            text={`更新于 ${formatDateTime(record.updateTime)}`}
-            className="datasource-catalog-name-sub"
-          />
-        </div>
+        <CatalogText
+          text={record.name || '-'}
+          className="datasource-catalog-name-link"
+          disabled={record.status === 'REVOKED' || record.metadataSyncStatus === 'DELETING'}
+          onClick={() => handleEdit(record)}
+        />
       ),
+    },
+    {
+      title: '连接地址',
+      key: 'jdbcUrl',
+      width: 168,
+      render: (_value, record) => <CatalogText text={record.jdbcUrl || '-'} className="datasource-catalog-name-url" />,
     },
     {
       title: '类型',
@@ -659,6 +661,12 @@ const DataSourcePage: React.FC = () => {
         const status = profileStatusConfig(record.profileStatus);
         return <StatusChip tone={status.tone} label={status.text} detail={status.detail} />;
       },
+    },
+    {
+      title: '更新时间',
+      key: 'updateTime',
+      width: 136,
+      render: (_value, record) => <CatalogText text={formatDateTime(record.updateTime)} />,
     },
     {
       title: '操作',
@@ -752,24 +760,25 @@ const DataSourcePage: React.FC = () => {
     pagination.pageSize,
   ]);
 
+  const handleViewModeChange = (mode: DataSourceViewMode) => {
+    if (mode === viewMode) return;
+    setViewMode(mode);
+    setPagination((current) => ({
+      ...current, pageNo: 1, pageSize: LIST_PAGINATION[mode === 'list' ? 'single' : 'card'].pageSize,
+    }));
+  };
+
   const emptyState = !loading && !listError ? (
     <EmptyState onCreate={handleCreate} filtered={hasActiveFilters} onClearFilters={resetFilters} />
   ) : null;
   const paginationControls = (
-    <div className="datasource-page-pagination flex justify-end">
-      <Pagination
-        current={pagination.pageNo}
-        pageSize={pagination.pageSize}
-        total={pagination.total}
-        disabled={pagination.total === 0}
-        showSizeChanger
-        showQuickJumper
-        pageSizeOptions={[12, 24, 48, 96]}
-        showTotal={(total) => `共 ${total} 条`}
-        onChange={(pageNo, pageSize) => setPagination((current) => ({ ...current, pageNo, pageSize }))}
-        onShowSizeChange={(_, pageSize) => setPagination((current) => ({ ...current, pageNo: 1, pageSize }))}
-      />
-    </div>
+    <StandardPagination
+      profile={viewMode === 'list' ? 'single' : 'card'}
+      current={pagination.pageNo}
+      pageSize={pagination.pageSize}
+      total={pagination.total}
+      onChange={(pageNo, pageSize) => setPagination((current) => ({ ...current, pageNo, pageSize }))}
+    />
   );
 
   return (
@@ -889,7 +898,7 @@ const DataSourcePage: React.FC = () => {
                     aria-label="数据源视图"
                     className="datasource-view-switcher"
                     value={viewMode}
-                    onChange={(value) => setViewMode(value as DataSourceViewMode)}
+                    onChange={(value) => handleViewModeChange(value as DataSourceViewMode)}
                     options={[
                       {
                         label: (
@@ -937,11 +946,11 @@ const DataSourcePage: React.FC = () => {
                       <Table<DataSourceRecord>
                         ref={catalogTableRef}
                         rowKey={(record) => String(record.id || record.name)}
-                        className="datasource-catalog-table"
+                        className="datasource-catalog-table st-list-table"
                         columns={dataSourceColumns}
                         dataSource={dataSourceList}
                         pagination={false}
-                        scroll={{ x: 1116, y: '100%' }}
+                        scroll={{ x: 1310, y: '100%' }}
                         tableLayout="fixed"
                         locale={{ emptyText: emptyState }}
                       />

@@ -1,10 +1,11 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import { useIntl } from '@umijs/max';
 import {
   Button,
   DatePicker,
   Empty,
   Input,
-  Pagination,
   Select,
   Table,
   Tooltip,
@@ -41,7 +42,7 @@ import type {
 import { validAlarmInstanceId } from '../instanceRoute';
 import { formatTime } from '../utils';
 
-const DEFAULT_PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE: number = LIST_PAGINATION.task.pageSize;
 
 type RecordFilters = Omit<AlarmRecordQuery, 'pageNo' | 'pageSize' | 'jobInstanceId'> & { jobInstanceId?: string };
 
@@ -877,15 +878,13 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
             ),
           }}
           className={[
-            'alarm-record-table',
+            'alarm-record-table st-list-table st-list-table--task',
             '[&_.ant-table]:bg-transparent',
             '[&_.ant-table-container]:border-0',
 
-            '[&_.ant-table-thead>tr>th]:py-3.5',
             '[&_.ant-table-thead>tr>th]:text-sm',
             '[&_.ant-table-thead>tr>th]:font-medium',
 
-            '[&_.ant-table-tbody>tr>td]:py-3.5',
             '[&_.ant-table-tbody>tr>td]:transition-colors',
 
             '[&_.ant-table-cell]:align-middle',
@@ -898,15 +897,12 @@ const RecordTab: React.FC<RecordTabProps> = ({ linkedInstanceId, onClearLink, ac
             '[&_.ant-table-body::-webkit-scrollbar-thumb:hover]:bg-[var(--st-color-accent)]',
           ].join(' ')}
         />
-        <Pagination
-          className="alarm-record-pagination"
+        <StandardPagination
+          profile="task"
           current={pageNo}
           pageSize={pageSize}
           total={total}
           disabled={loading || total === 0}
-          showSizeChanger
-          showQuickJumper={total > pageSize * 3}
-          pageSizeOptions={[10, 20, 50, 100]}
           showTotal={(value) => intl.formatMessage(
             { id: 'pages.alarm.pagination.total', defaultMessage: '共 {total} 条' },
             { total: value },

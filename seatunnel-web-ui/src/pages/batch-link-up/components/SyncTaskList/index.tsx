@@ -1,5 +1,6 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import { history, useIntl } from "@umijs/max";
-import { Alert, Button, Divider, Modal, Table, message } from "antd";
+import { Alert, Button, Modal, Table, message } from "antd";
 import { TableRowSelection } from "antd/es/table/interface";
 import moment from "moment";
 import { useEffect, useRef, useState } from "react";
@@ -87,7 +88,7 @@ const parsePaginationFromUrl = () => {
 
   return {
     current: Number(params.get("current") || 1),
-    pageSize: Number(params.get("pageSize") || 10),
+    pageSize: Number(params.get("pageSize") || LIST_PAGINATION.task.pageSize),
     total: 0,
   };
 };
@@ -848,7 +849,6 @@ const App: React.FC<Props> = ({
             </div>
           </div>
 
-          <Divider style={{ margin: "16px 0" }} />
 
           {listError ? (
             <Alert
@@ -878,8 +878,8 @@ const App: React.FC<Props> = ({
                   active.order === "ascend" ? "asc" : "desc",
                 );
               }}
-              scroll={{ x: getTaskTableScrollWidth(baseColumns, true) }}
-              className="task-table"
+              scroll={{ x: getTaskTableScrollWidth(baseColumns, true), y: '100%' }}
+              className="task-table st-list-table st-list-table--task"
               locale={{
                 emptyText: (
                   <TaskListEmpty

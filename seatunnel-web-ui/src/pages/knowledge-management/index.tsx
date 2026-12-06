@@ -1,6 +1,8 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExclamationCircleOutlined } from "@ant-design/icons";
-import { Button, Empty, Form, message, Modal, Pagination } from "antd";
+import { Button, Empty, Form, message, Modal } from "antd";
 
 import SideNav from "./components/SideNav";
 import ContentHeader from "./components/ContentHeader";
@@ -39,13 +41,13 @@ const Index: React.FC = () => {
   const [connectorLoading, setConnectorLoading] = useState(false);
   const [connectorData, setConnectorData] = useState<ConnectorParamItem[]>([]);
   const [connectorPageNum, setConnectorPageNum] = useState(1);
-  const [connectorPageSize, setConnectorPageSize] = useState(10);
+  const [connectorPageSize, setConnectorPageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [connectorTotal, setConnectorTotal] = useState(0);
 
   const [timeLoading, setTimeLoading] = useState(false);
   const [timeData, setTimeData] = useState<TimeParamItem[]>([]);
   const [timePageNum, setTimePageNum] = useState(1);
-  const [timePageSize, setTimePageSize] = useState(10);
+  const [timePageSize, setTimePageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [timeTotal, setTimeTotal] = useState(0);
   const connectorRequest = useRef(0);
   const timeRequest = useRef(0);
@@ -357,9 +359,6 @@ const Index: React.FC = () => {
           current: connectorPageNum,
           pageSize: connectorPageSize,
           total: connectorTotal,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          showTotal: (total: number) => `共 ${total} 条`,
           onChange: (page: number, pageSize: number) => {
             const pageSizeChanged = pageSize !== connectorPageSize;
             setConnectorPageNum(pageSizeChanged ? 1 : page);
@@ -370,9 +369,6 @@ const Index: React.FC = () => {
           current: timePageNum,
           pageSize: timePageSize,
           total: timeTotal,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          showTotal: (total: number) => `共 ${total} 条`,
           onChange: (page: number, pageSize: number) => {
             const pageSizeChanged = pageSize !== timePageSize;
             setTimePageNum(pageSizeChanged ? 1 : page);
@@ -427,8 +423,7 @@ const Index: React.FC = () => {
             onEdit={openEditModal}
             onDelete={handleDelete}
           />
-          <Pagination
-            className="knowledge-page__pagination"
+          <StandardPagination
             {...tablePagination}
             disabled={!tablePagination.total}
           />

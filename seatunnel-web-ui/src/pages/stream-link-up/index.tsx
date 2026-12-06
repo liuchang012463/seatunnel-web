@@ -1,3 +1,4 @@
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   DEFAULT_REALTIME_SOURCE_TYPE,
   DEFAULT_TASK_TARGET_DATASOURCE_TYPE,
@@ -167,7 +168,7 @@ const parsePaginationFromUrl = (): PaginationState => {
 
   return {
     current: Number.isNaN(current) || current <= 0 ? 1 : current,
-    pageSize: Number.isNaN(pageSize) || pageSize <= 0 ? 10 : pageSize,
+    pageSize: Number.isNaN(pageSize) || pageSize <= 0 ? LIST_PAGINATION.task.pageSize : pageSize,
     total: 0,
   };
 };

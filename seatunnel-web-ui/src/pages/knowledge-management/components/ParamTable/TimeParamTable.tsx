@@ -31,28 +31,16 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
       dataIndex: "paramName",
       key: "paramName",
       width: 142,
-      render: (value: string, record) => {
+      render: (value: string) => <CatalogText className="font-semibold" text={value || '-'} />,
+    },
+    {
+      title: "来源",
+      key: "variableSource",
+      width: 150,
+      render: (_, record) => {
         const item = record as TimeParamItem;
-
         return (
-          <div>
-            <div
-              style={{
-                fontWeight: 600,
-                color: "var(--st-color-text-primary)",
-                lineHeight: 1.4,
-              }}
-            >
-              {value}
-            </div>
-            <div
-              style={{
-                marginTop: 6,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
+          <Space size={4}>
               <Tag
                 style={{
                   marginInlineEnd: 0,
@@ -81,8 +69,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
                   已停用
                 </Tag>
               )}
-            </div>
-          </div>
+          </Space>
         );
       },
     },
@@ -190,6 +177,7 @@ const TimeParamTable: React.FC<ParamTableProps> = ({
         pagination={false}
         locale={{ emptyText }}
         tableLayout="fixed"
+        className="st-list-table"
         scroll={{ x: scrollWidth, y: "100%" }}
       />
     </div>

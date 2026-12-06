@@ -1,4 +1,4 @@
-import { Badge, message, Popover } from "antd";
+import { Badge, message, Popover, Tooltip } from "antd";
 import { useState } from "react";
 import { seatunnelJobScheduleApi } from "../../../api";
 import { useIntl } from "@umijs/max";
@@ -49,11 +49,17 @@ const ScheduleInfo: React.FC<ExecutionStatusProps> = ({ record }) => {
     defaultMessage: "下次运行",
   });
 
-  const renderTime = (value?: string) => (
-    <span className="task-metric__value" title={value || undefined}>
-      {formatCompactTime(value)}
-    </span>
-  );
+  const renderTime = (value?: string, displayClockOnly = false) => {
+    const compactTime = formatCompactTime(value);
+    if (displayClockOnly && value) {
+      return (
+        <Tooltip title={value} trigger={["hover", "focus"]}>
+          <span className="task-metric__value" tabIndex={0}>{compactTime.split(" ").at(-1)}</span>
+        </Tooltip>
+      );
+    }
+    return <span className="task-metric__value" title={value || undefined}>{compactTime}</span>;
+  };
 
   if (executionMode === "MANUAL") {
     return (
@@ -84,8 +90,11 @@ const ScheduleInfo: React.FC<ExecutionStatusProps> = ({ record }) => {
     <div className="task-metric-group">
       <div className="task-metric-group__line">
         <span className="task-metric">
-          <span className="task-metric__label">执行方式</span>
           <span className="task-metric__value">自动调度</span>
+        </span>
+        <span className="task-metric">
+          <span className="sr-only">调度状态</span>
+          {renderStatus(record?.scheduleStatus)}
         </span>
       </div>
       <div className="task-metric-group__line">
@@ -150,21 +159,13 @@ const ScheduleInfo: React.FC<ExecutionStatusProps> = ({ record }) => {
         </span>
       </div>
       <div className="task-metric-group__line">
-        <span className="task-metric">
-          <span className="task-metric__label">调度状态</span>
-          {renderStatus(record?.scheduleStatus)}
+        <span className="task-metric" aria-label={lastRunLabel}>
+          <span className="task-metric__label">上</span>
+          {renderTime(record?.lastScheduleTime, true)}
         </span>
-      </div>
-      <div className="task-metric-group__line">
-        <span className="task-metric">
-          <span className="task-metric__label">{lastRunLabel}</span>
-          {renderTime(record?.lastScheduleTime)}
-        </span>
-      </div>
-      <div className="task-metric-group__line">
-        <span className="task-metric">
-          <span className="task-metric__label">{nextRunLabel}</span>
-          {renderTime(record?.nextScheduleTime)}
+        <span className="task-metric" aria-label={nextRunLabel}>
+          <span className="task-metric__label">下</span>
+          {renderTime(record?.nextScheduleTime, true)}
         </span>
       </div>
     </div>

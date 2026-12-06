@@ -1,8 +1,10 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   LinkOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { Alert, Button, Input, Pagination, Skeleton, Tag } from "antd";
+import { Alert, Button, Input, Skeleton, Tag } from "antd";
 import React, { useEffect, useMemo, useState } from "react";
 import ApiDetailsDrawer from "./ApiDetailsDrawer";
 import MethodSegmented, { type FilterMethod } from "./MethodSegmented";
@@ -29,7 +31,7 @@ const ApiManagementPage: React.FC = () => {
   const [method, setMethod] = useState<FilterMethod>("ALL");
   const [keyword, setKeyword] = useState("");
   const [pageNo, setPageNo] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState<number>(LIST_PAGINATION.card.pageSize);
   const [selectedId, setSelectedId] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const selectedApi = apis.find((item) => item.id === selectedId);
@@ -249,21 +251,18 @@ const ApiManagementPage: React.FC = () => {
               )}
             </div>
 
-            <div className="mt-5 flex shrink-0 justify-end">
-              <Pagination
+            <StandardPagination
+                profile="card"
                 current={pageNo}
                 pageSize={pageSize}
                 total={filteredApis.length}
                 disabled={loading || filteredApis.length === 0}
-                showSizeChanger
-                pageSizeOptions={[10, 20, 50, 100]}
                 showTotal={(total) => `共 ${total} 个接口`}
                 onChange={(page, size) => {
                   setPageNo(page);
                   setPageSize(size);
                 }}
-              />
-            </div>
+            />
           </section>
         </div>
       </div>

@@ -1,3 +1,6 @@
+import StandardPagination from '@/components/StandardPagination';
+import CatalogText from '@/pages/data-source/components/CatalogText';
+import { LIST_PAGINATION } from '@/config/pagination';
 import {
   LinkOutlined,
   ReloadOutlined,
@@ -14,7 +17,6 @@ import {
   Select,
   Space,
   Tooltip,
-  Pagination,
   Tag,
   Typography,
   message,
@@ -87,7 +89,7 @@ const PhysicalResourcesPage: React.FC = () => {
   const [startingId, setStartingId] = useState<number>();
   const [naming, setNaming] = useState<{ sourceId: number; navigation: number; defaultName?: string }>();
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const [total, setTotal] = useState(0);
   const [keywordInput, setKeywordInput] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -172,12 +174,9 @@ const PhysicalResourcesPage: React.FC = () => {
         title: '单位 / 业务系统',
         key: 'owner',
         width: 190,
-        render: (_, record) => (
-          <div>
-            <div>{unitNameByCode(record.unitCode) || '待归属'}</div>
-            <Text type="secondary">{systemNameByCode(record.systemCode) || '待归属'}</Text>
-          </div>
-        ),
+        render: (_, record) => <CatalogText text={
+          [unitNameByCode(record.unitCode), systemNameByCode(record.systemCode)].filter(Boolean).join(' / ') || '待归属'
+        } />,
       },
       {
         title: '数据源',
@@ -243,6 +242,7 @@ const PhysicalResourcesPage: React.FC = () => {
 
   return (
     <PageContainer
+      className="st-list-page"
       title={false}
       extra={[
         <Button key="datasource" type="link" icon={<LinkOutlined />} onClick={() => history.push('/data-source')}>
@@ -265,11 +265,12 @@ const PhysicalResourcesPage: React.FC = () => {
           />
         ) : null}
         <ProTable<PhysicalDataSource>
+          className="st-list-pro"
           actionRef={actionRef}
           rowKey="sourceDataSourceId"
           cardBordered
           columns={columns}
-          scroll={{ x: 1025 }}
+          scroll={{ x: 1025, y: '100%' }}
           tableLayout="fixed"
           search={false}
           options={false}
@@ -288,7 +289,7 @@ const PhysicalResourcesPage: React.FC = () => {
               const response = await withTimeout(
                 fetchPhysicalSources({
                   pageNo: params.current || 1,
-                  pageSize: params.pageSize || 10,
+                  pageSize: params.pageSize || LIST_PAGINATION.single.pageSize,
                   keyword: params.keyword || undefined,
                   resourceStatus: params.resourceStatus,
                   dbTypes: sourceCategories.find((item) => item.key === params.category)?.dbTypes,
@@ -336,7 +337,7 @@ const PhysicalResourcesPage: React.FC = () => {
           tableAlertRender={false}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前筛选条件下没有数据源" /> }}
         />
-        <div className="lake-fixed-pagination"><Pagination current={page} pageSize={pageSize} total={total} disabled={total === 0} showSizeChanger showTotal={(count) => `共 ${count} 个数据源`} onChange={(next, size) => { setPage(next); setPageSize(size); }} /></div>
+        <StandardPagination current={page} pageSize={pageSize} total={total} disabled={total === 0} showTotal={(count) => `共 ${count} 个数据源`} onChange={(next, size) => { setPage(next); setPageSize(size); }} />
       </div>
       {naming ? <OdsNameDialog
         defaultName={naming.defaultName}

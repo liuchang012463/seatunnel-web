@@ -226,7 +226,9 @@ html[data-hide-header='true'] {
 .ant-pro-layout .ant-pro-layout-content > .open-api-page,
 .ant-pro-layout .ant-pro-layout-content > .knowledge-page,
 .ant-pro-layout .ant-pro-layout-content > .master-data-page,
-.ant-pro-layout .ant-pro-layout-content > .datasource-page-container {
+.ant-pro-layout .ant-pro-layout-content > .datasource-page-container,
+.ant-pro-layout .ant-pro-layout-content > .governance-page:not(.cloud-edge-wizard),
+.ant-pro-layout .ant-pro-layout-content > .ant-pro-page-container.st-list-page {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   height: 100% !important;
@@ -339,8 +341,7 @@ html[data-hide-header='true'] {
 .ant-pro-layout .ant-pro-layout-content .stream-link-pagination {
   flex: 0 0 auto;
   margin-top: auto !important;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  padding: 0;
 }
 
 /* PageContainer 全页：子内容区纵向铺满，主工作区（末个子节点 / ProTable）拉伸 */
@@ -549,7 +550,8 @@ html[data-hide-header='true'] {
   justify-content: space-between;
   gap: 12px 20px;
   margin-top: auto;
-  padding: 12px 16px;
+  min-height: 52px;
+  padding: 0 16px;
   border-top: 1px solid var(--st-color-divider);
 
   .task-pagination {
@@ -692,16 +694,6 @@ html[data-hide-header='true'] {
 
 .ant-tree .ant-tree-switcher {
   line-height: 24px;
-}
-
-.ant-table-wrapper .ant-table-thead>tr>th {
-  padding: 8px 8px;
-  font-size: 14px;
-}
-
-.ant-table-wrapper .ant-table-tbody>tr>td {
-  padding: 6px 6px;
-  font-size: 14px;
 }
 
 .ant-tree .ant-tree-switcher:before {

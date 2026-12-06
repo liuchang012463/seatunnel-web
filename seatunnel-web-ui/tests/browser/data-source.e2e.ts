@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const records = Array.from({ length: 13 }, (_, i) => ({
+const records = Array.from({ length: 21 }, (_, i) => ({
   id: i + 1,
   name: `数据源样例-${i + 1}`,
   dbType: 'MYSQL',
@@ -33,6 +33,31 @@ async function mockDataSourceList(page: Page) {
   }));
 }
 
+test('数据源卡片与单行列表按各自密度分页', async ({ page }) => {
+  await mockDataSourceList(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/data-source');
+  await expect(page.locator('.datasource-card-grid > .datasource-card')).toHaveCount(12);
+  await expect(page.locator('.st-list-pagination .ant-select-selection-item')).toHaveText('12 条/页');
+  await page.getByText('列表', { exact: true }).click();
+  await expect(page.locator('.datasource-catalog-table .ant-table-row')).toHaveCount(15);
+  const pagination = page.locator('.st-list-pagination');
+  await expect(pagination).toBeInViewport({ ratio: 1 });
+  await pagination.locator('.ant-select-selector').click({ timeout: 5_000 });
+  await page.locator('.ant-select-dropdown:visible').getByText('20 条/页', { exact: true }).click({ timeout: 5_000 });
+  await expect(page.locator('.datasource-catalog-table .ant-table-row')).toHaveCount(20);
+  await expect(pagination.locator('.ant-select-selection-item')).toHaveText('20 条/页');
+  await pagination.locator('.ant-select-selector').click({ timeout: 5_000 });
+  await page.locator('.ant-select-dropdown:visible').getByText('10 条/页', { exact: true }).click({ timeout: 5_000 });
+  const jumper = pagination.getByRole('textbox', { name: '页', exact: true });
+  await jumper.fill('3');
+  await jumper.press('Enter');
+  await expect(page.locator('.datasource-catalog-table .ant-table-row')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: records[20].name, exact: true })).toBeVisible();
+  await page.getByText('卡片', { exact: true }).click();
+  await expect(page.locator('.datasource-card-grid > .datasource-card')).toHaveCount(12);
+});
+
 test('数据源列表固定面板与分页，仅表体滚动，窄屏可访问行操作', async ({ page }) => {
   await mockDataSourceList(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -43,8 +68,8 @@ test('数据源列表固定面板与分页，仅表体滚动，窄屏可访问�
   const header = panel.locator('.ant-table-header');
   const body = panel.locator('.ant-table-body');
   const pagination = panel.locator('.ant-pagination');
-  await expect(pagination.getByText('共 13 条')).toBeVisible();
-  await expect(body.locator('tr[data-row-key]')).toHaveCount(12);
+  await expect(pagination.getByText('共 21 条')).toBeVisible();
+  await expect(body.locator('tr[data-row-key]')).toHaveCount(15);
   await expect(pagination).toBeInViewport({ ratio: 1 });
   const initial = {
     paginationTop: (await pagination.boundingBox())!.y,
@@ -53,6 +78,8 @@ test('数据源列表固定面板与分页，仅表体滚动，窄屏可访问�
   };
 
   const row = body.locator('tr[data-row-key]').first();
+  await expect(row).toHaveCSS('height', '44px');
+  await expect(header.locator('th').first()).toHaveCSS('height', '40px');
   await row.getByRole('button', { name: records[0].name, exact: true }).focus();
   await page.keyboard.press('Tab');
   const longAddress = row.locator('.datasource-catalog-name-url');
@@ -64,11 +91,11 @@ test('数据源列表固定面板与分页，仅表体滚动，窄屏可访问�
   await expect(shortAddress).not.toHaveAttribute('tabindex', '0');
 
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-  await expect(body.getByText(records[11].name, { exact: true })).toBeInViewport();
+  await expect(body.getByText(records[14].name, { exact: true })).toBeInViewport();
   expect((await header.boundingBox())!.y).toBeCloseTo(initial.headerTop, 0);
   expect((await pagination.boundingBox())!.y).toBeCloseTo(initial.paginationTop, 0);
   await pagination.locator('.ant-pagination-next button').click();
-  await expect(body.getByText(records[12].name, { exact: true })).toBeInViewport();
+  await expect(body.getByText(records[15].name, { exact: true })).toBeInViewport();
   expect((await pagination.boundingBox())!.y).toBeCloseTo(initial.paginationTop, 0);
 
   const search = page.getByRole('textbox', { name: '根据数据源名称搜索' });
@@ -88,7 +115,7 @@ test('数据源列表固定面板与分页，仅表体滚动，窄屏可访问�
   const clear = body.getByRole('button', { name: '清除筛选' });
   await expect(clear).toBeInViewport({ ratio: 1 });
   await clear.click();
-  await expect(pagination.getByText('共 13 条')).toBeVisible();
+  await expect(pagination.getByText('共 21 条')).toBeVisible();
   const more = panel.getByRole('button', { name: `更多数据源操作 ${records[0].name}`, exact: true });
   await expect(more).toBeInViewport({ ratio: 1 });
   await more.click();

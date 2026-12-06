@@ -65,6 +65,15 @@ const ExecutionStatus: React.FC<ExecutionStatusProps> = ({ record }) => {
             })}
           </span>
         </span>
+        <span className="task-metric">
+          <span className="task-metric__label">
+            {intl.formatMessage({
+              id: "pages.job.execution.size",
+              defaultMessage: "大小",
+            })}
+          </span>
+          <span className="task-metric__value">{hasMetrics ? record?.syncSize || "-" : "—"}</span>
+        </span>
       </div>
       <div className="task-metric-group__line">
         <span className="task-metric">
@@ -95,17 +104,6 @@ const ExecutionStatus: React.FC<ExecutionStatusProps> = ({ record }) => {
               defaultMessage: "行/秒",
             })}
           </span>
-        </span>
-      </div>
-      <div className="task-metric-group__line">
-        <span className="task-metric">
-          <span className="task-metric__label">
-            {intl.formatMessage({
-              id: "pages.job.execution.size",
-              defaultMessage: "大小",
-            })}
-          </span>
-          <span className="task-metric__value">{hasMetrics ? record?.syncSize || "-" : "—"}</span>
         </span>
       </div>
     </div>

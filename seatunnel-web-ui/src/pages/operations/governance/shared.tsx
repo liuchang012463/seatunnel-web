@@ -1,6 +1,8 @@
+import StandardPagination from '@/components/StandardPagination';
+import { LIST_PAGINATION } from '@/config/pagination';
 import StatusChip, { type StatusChipTone } from '@/components/StatusChip';
 import { getData, queryPath, type GovernancePage, type Reference } from '@/services/protocol';
-import { Alert, Button, Drawer, Dropdown, Modal, Pagination, Space, Table, Typography, type MenuProps, type TableProps } from 'antd';
+import { Alert, Button, Drawer, Dropdown, Modal, Space, Table, Typography, type MenuProps, type TableProps } from 'antd';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import './style.less';
 
@@ -59,7 +61,7 @@ export function useLoad<T>(read: () => Promise<T | undefined>) {
 export function usePaged<T>(path: string) {
   const [filters, setFilters] = useState<Record<string, string | boolean | number | undefined>>({});
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState<number>(LIST_PAGINATION.single.pageSize);
   const url = queryPath(path, { ...filters, pageNo: page, pageSize: size });
   const read = useCallback(() => getData<GovernancePage<T>>(url), [url]);
   const result = useLoad(read);
@@ -98,16 +100,13 @@ export function GovernanceTable<T extends object>({
     {toolbar && <div className="governance-tools">{toolbar}</div>}
     {afterToolbar}
     {error && <Alert type="error" showIcon message={error} action={onRetry && <Button onClick={onRetry}>重试</Button>} />}
-    <div className="governance-table-scroll" ref={tableScroll}>
+    <div className={onPage ? "governance-table-scroll governance-table-scroll--list" : "governance-table-scroll"} ref={tableScroll}>
       <Table<T> rowKey={(row) => String((row as { id: unknown }).id)} columns={measuredColumns}
-        className={minTableWidth ? 'governance-compact-table' : undefined}
+        className={[minTableWidth && 'governance-compact-table', onPage && 'st-list-table'].filter(Boolean).join(' ')}
         size={minTableWidth ? 'small' : undefined} tableLayout={minTableWidth ? 'fixed' : undefined}
-        dataSource={rows || []} loading={loading} pagination={false} scroll={{ x: minTableWidth ?? 'max-content' }} />
+        dataSource={rows || []} loading={loading} pagination={false} scroll={{ x: minTableWidth ?? 'max-content', y: onPage ? '100%' : undefined }} />
     </div>
-    <div className="governance-pagination">
-      <Pagination current={page || 1} pageSize={pageSize || 10} total={total || 0} disabled={!total}
-        showSizeChanger={!!onPage} showTotal={(count) => '共 ' + count + ' 条'} onChange={onPage} />
-    </div>
+    {onPage && <StandardPagination current={page} pageSize={pageSize} total={total} onChange={onPage} />}
   </section>;
 }
 
