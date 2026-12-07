@@ -14,7 +14,7 @@ class H2BootstrapMigrationTest {
                 .table("t_seatunnel_web_schema_history").locations("classpath:db/migration/h2").outOfOrder(true).load();
         flyway.migrate();
         flyway.validate();
-        assertEquals("1.0.75", flyway.info().current().getVersion().toString());
+        assertEquals("1.0.76", flyway.info().current().getVersion().toString());
         try (var connection = DriverManager.getConnection(url, "sa", "");
              var stmt = connection.createStatement()) {
             // Query real application columns and Quartz tables, not just SQL syntax.
@@ -37,7 +37,7 @@ class H2BootstrapMigrationTest {
             }
             stmt.executeQuery("SELECT job_mode, instance_id, byte_offset, payload FROM t_job_log_chunk");
             stmt.executeQuery("SELECT log_size, engine_hash, engine_attempt_at FROM t_job_log_archive");
-            stmt.executeQuery("SELECT client_id, port FROM t_seatunnel_web_edge_agent_config");
+            stmt.executeQuery("SELECT client_id, port, read_from_beginning FROM t_seatunnel_web_edge_agent_config");
             stmt.executeQuery("SELECT edge_agent_config_id FROM t_seatunnel_web_cloud_edge_task");
             stmt.executeQuery("SELECT LOCK_NAME FROM QRTZ_LOCKS WHERE SCHED_NAME='test'");
             stmt.executeUpdate("INSERT INTO QRTZ_JOB_DETAILS (SCHED_NAME, JOB_NAME, JOB_GROUP, "
@@ -77,6 +77,30 @@ class H2BootstrapMigrationTest {
             }
         }
         assertEquals(0, flyway.migrate().migrationsExecuted);
+    }
+
+    @Test
+    void keepsExistingEdgeConfigsReadingFromTheEndByDefault() throws Exception {
+        String url = "jdbc:h2:mem:edge_first_read_position;MODE=MySQL;DB_CLOSE_DELAY=-1";
+        var config = Flyway.configure().dataSource(url, "sa", "").locations("classpath:db/migration/h2");
+        config.target("1.0.75").load().migrate();
+        try (var connection = DriverManager.getConnection(url, "sa", "");
+             var stmt = connection.createStatement()) {
+            stmt.executeUpdate("""
+                    INSERT INTO t_seatunnel_web_edge_agent_config
+                    (name, agent_id, input_id, input_paths_json, create_user_id)
+                    VALUES ('existing', 'agent', 'input', '[]', 1)
+                    """);
+
+            var current = config.target("1.0.76").load();
+            assertEquals(1, current.migrate().migrationsExecuted);
+            current.validate();
+            try (var rows = stmt.executeQuery("SELECT read_from_beginning FROM t_seatunnel_web_edge_agent_config")) {
+                assertTrue(rows.next());
+                assertFalse(rows.getBoolean(1));
+                assertFalse(rows.wasNull());
+            }
+        }
     }
 
     @Test

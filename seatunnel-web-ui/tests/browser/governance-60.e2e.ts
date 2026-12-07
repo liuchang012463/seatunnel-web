@@ -358,3 +358,29 @@ test('uses native downloads after preflight and leaves a failed attempt retryabl
   expect(attachments).toBe(1);
   await expect(dialog.getByRole('status')).toContainText('已交给浏览器下载');
 });
+
+test('opens deployment monitoring in unified task details without changing the default error tab', async ({ page }) => {
+  const row = { id: '72', name: '监控直达', endpoint: task.endpoint, inputPathsJson: '[]', createUserId: 1 };
+  await fixture(page, tasksPath, [{ ...task, status: 'FAILED', edgeAgentConfigId: row.id }]);
+  await fixture(page, configsPath, [row]);
+  await fixture(page, tasksPath + '/71/metrics', { pipelineMetrics: { edge: { readRowCount: 7, writeRowCount: 7 } } });
+  await fixture(page, tasksPath + '/71/logs/errors?page=1', {
+    total: 1, events: [{ lineNumber: 10, summary: '接收失败', lines: ['ERROR 接收失败', '  at edge.receive'] }],
+  });
+
+  await page.goto('/sync/cloud-edge?deploy=72');
+  const deploy = page.getByRole('dialog', { name: '边缘部署 · 监控直达' });
+  await deploy.getByRole('link', { name: '查看运行监控' }).click();
+  await expect(page).toHaveURL(/tab=tasks&focusTask=71$/);
+  const detail = page.getByRole('dialog', { name: '任务详情 · 验收云边任务' });
+  await expect(detail.getByRole('tab', { name: '运行监控' })).toHaveAttribute('aria-selected', 'true');
+  await expect(detail.getByText('累计写入行数')).toBeVisible();
+  await expect(detail.getByText('7', { exact: true })).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(page).toHaveURL(/tab=tasks$/);
+
+  await page.getByRole('button', { name: '查看详情' }).click();
+  await expect(detail.getByRole('tab', { name: '报错日志' })).toHaveAttribute('aria-selected', 'true');
+  await expect(detail.getByText('at edge.receive', { exact: false })).toBeVisible();
+});
