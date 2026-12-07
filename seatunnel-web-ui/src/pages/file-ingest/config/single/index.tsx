@@ -4,6 +4,7 @@ import TaskConfigStatusPanel from '@/pages/common/components/TaskConfigStatusPan
 import useTaskConfig from '@/pages/common/hooks/useTaskConfig';
 import type { ConfigPageScene } from '@/pages/common/utils/configPageScene';
 import Workflow from '@/pages/batch-link-up/workflow';
+import { DEFAULT_TASK_TARGET_DATASOURCE_TYPE } from '@/pages/data-source/dataSourceRegistry';
 import DatapackCsvImportStep from '../../DatapackCsvImportStep';
 import { FILE_RESOURCE_SOURCE, fileTaskDraftKey } from '../../types';
 import DatapackMultiConfig from '../DatapackMultiConfig';
@@ -18,11 +19,7 @@ import {
 } from '../runtime';
 import '../../index.less';
 
-const defaultTargetType = {
-  dbType: 'MYSQL',
-  connectorType: 'Jdbc',
-  pluginName: 'JDBC-MYSQL',
-};
+const defaultTargetType = DEFAULT_TASK_TARGET_DATASOURCE_TYPE;
 
 const buildPageParams = (data: any, id: string, scene: 'create' | 'edit') => {
   const sourceType = data?.sourceType || FILE_RESOURCE_SOURCE;
@@ -74,7 +71,7 @@ const FileIngestConfigPage: React.FC = () => {
     mode: 'GUIDE_SINGLE',
     taskType: 'FILE_INGEST',
     sourceType: 'FILE_RESOURCE',
-    targetType: 'MYSQL',
+    targetType: defaultTargetType.dbType,
   });
   const [scheduleConfig, setScheduleConfig] = useState(defaultScheduleConfig);
   const [envConfig, setEnvConfig] = useState(mergeEnvConfig());
@@ -91,7 +88,7 @@ const FileIngestConfigPage: React.FC = () => {
       mode: 'GUIDE_SINGLE',
       taskType: 'FILE_INGEST',
       sourceType: 'FILE_RESOURCE',
-      targetType: nextParams.targetType?.dbType || 'MYSQL',
+      targetType: nextParams.targetType?.dbType || defaultTargetType.dbType,
     });
     setScheduleConfig(mergeScheduleConfig(data?.schedule));
     setEnvConfig(mergeEnvConfig(data?.env));

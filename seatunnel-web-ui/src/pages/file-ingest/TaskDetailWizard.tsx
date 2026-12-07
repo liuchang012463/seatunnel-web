@@ -430,7 +430,7 @@ const TaskDetailWizard: React.FC<TaskDetailWizardProps> = ({ config }) => {
                             placeholder={
                               config.taskType === 'FILE_TRANSFER'
                                 ? '例如：文件资源库 → S3 归档'
-                                : '例如：销售订单文件 → MySQL'
+                                : '例如：销售订单文件 → ZeoneDB-D'
                             }
                             className="!h-[36px] !rounded-[12px]"
                           />

@@ -14,6 +14,7 @@ import sqlDivider from '@/assets/offline-import/divider-sql.png';
 import packageDivider from '@/assets/offline-import/divider-package.png';
 import duckdbDivider from '@/assets/offline-import/divider-duckdb.png';
 import { openFromTrigger, returnToTrigger, useRestoreTriggerFocus } from '@/pages/common/utils/returnFocus';
+import { DEFAULT_TASK_TARGET_DATASOURCE_TYPE } from '@/pages/data-source/dataSourceRegistry';
 import { fileIngestTaskApi } from '../api';
 import { FILE_RESOURCE_SOURCE, fileTaskDraftKey } from '../types';
 import type { FileFormat } from '../types';
@@ -76,11 +77,7 @@ const enterFileIngestWizard = async (
       },
       // The password is deliberately collected only on the config page and never enters this draft.
       datapackCsvImport: datapackCsvImport || undefined,
-      targetType: {
-        dbType: 'MYSQL',
-        connectorType: 'Jdbc',
-        pluginName: 'JDBC-MYSQL',
-      },
+      targetType: DEFAULT_TASK_TARGET_DATASOURCE_TYPE,
     }),
   );
   return `/sync/file-ingest/${id}/detail?scene=create&from=${createButtonText}`;
