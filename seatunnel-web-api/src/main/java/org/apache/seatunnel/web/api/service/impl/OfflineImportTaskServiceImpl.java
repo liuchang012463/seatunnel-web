@@ -13,6 +13,7 @@ import org.apache.seatunnel.web.common.enums.JobStatus;
 import org.apache.seatunnel.web.api.offlineimport.DmpArchivePreflight;
 import org.apache.seatunnel.web.api.offlineimport.DatapackImportRunner;
 import org.apache.seatunnel.web.api.offlineimport.DatapackPackageInspector;
+import org.apache.seatunnel.web.api.offlineimport.DatapackAttachmentService;
 import org.apache.seatunnel.web.api.offlineimport.DmpCommandBuilder;
 import org.apache.seatunnel.web.api.offlineimport.DmpProcessRunner;
 import org.apache.seatunnel.web.api.offlineimport.ExecutionLogBuffer;
@@ -65,6 +66,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -76,6 +78,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -88,6 +94,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Date;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -112,8 +121,8 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
     private static final int LOG_MAX_CHARS = 64 * 1024;
     private static final long PROGRESS_FLUSH_INTERVAL_MS = 3000;
-    /** One package at a time: encrypted bytes, plaintext and the retained JSON tree coexist in memory. */
-    private static final Semaphore DATAPACK_MEMORY_BUDGET = new Semaphore(1, true);
+    /** One package at a time bounds JSON heap use and temporary ZIP disk use. */
+    private static final Semaphore DATAPACK_PROCESSING_SLOT = new Semaphore(1, true);
     @Resource
     private OfflineImportTaskDao offlineImportTaskDao;
 
@@ -157,6 +166,9 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
     @Resource
     private DatapackPackageInspector datapackPackageInspector;
+
+    @Resource
+    private DatapackAttachmentService datapackAttachmentService;
 
     private final ExecutorService defaultExecutor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "offline-import-task-worker");
@@ -407,7 +419,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             if (password == null || password.length == 0) {
                 throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "请重新输入数据包密码以保存配置");
             }
-            if (!tryAcquireDatapackMemoryBudget("configuration validation")) {
+            if (!tryAcquireDatapackSlot("configuration validation")) {
                 throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR,
                         "当前已有数据包正在校验或导入，请稍后重试");
             }
@@ -436,7 +448,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             return config;
         } finally {
             if (memoryBudgetAcquired) {
-                DATAPACK_MEMORY_BUDGET.release();
+                DATAPACK_PROCESSING_SLOT.release();
             }
             if (password != null) {
                 Arrays.fill(password, '\0');
@@ -530,7 +542,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
                 throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR,
                         "数据包为空或超过大小上限");
             }
-            if (!tryAcquireDatapackMemoryBudget("inspection")) {
+            if (!tryAcquireDatapackSlot("inspection")) {
                 throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR,
                         "当前已有数据包正在校验或导入，请稍后重试");
             }
@@ -551,7 +563,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             return result;
         } finally {
             if (memoryBudgetAcquired) {
-                DATAPACK_MEMORY_BUDGET.release();
+                DATAPACK_PROCESSING_SLOT.release();
             }
             if (password != null) {
                 Arrays.fill(password, '\0');
@@ -564,35 +576,23 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
     @Override
     public OfflineDatapackCsvInspectVO inspectDatapackCsv(Long fileResourceId, char[] password) {
-        byte[] encrypted = null;
-        boolean memoryBudgetAcquired = false;
+        boolean slotAcquired = false;
         try {
             FileResource resource = requireOwnedDatapack(fileResourceId);
-            long size = resource.getSize() == null ? 0L : resource.getSize();
-            if (size <= 0 || size > offlineImportProperties.getDatapackCsvMaxFileBytes()) {
-                throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "数据包为空或超过大小上限");
+            acquireDatapackCsvSlot("CSV inspection");
+            slotAcquired = true;
+            try (DatapackCsvSource source = downloadDatapackCsv(resource);
+                 var archive = datapackPackageInspector.openCsvArchive(source.path(), password)) {
+                var names = archive.fileNames();
+                log.info("Inspected datapack CSV members resourceId={}, ownerId={}, csvCount={}",
+                        fileResourceId, currentUserProvider.getCurrentUserId(), names.size());
+                return new OfflineDatapackCsvInspectVO(source.fingerprint(), names);
             }
-            if (!tryAcquireDatapackMemoryBudget("CSV inspection")) {
-                throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR,
-                        "当前已有数据包正在校验或导入，请稍后重试");
-            }
-            memoryBudgetAcquired = true;
-            encrypted = readDatapackResource(resource, offlineImportProperties.getDatapackCsvMaxFileBytes());
-            DatapackPackageInspector.CsvArchiveInspection inspection =
-                    datapackPackageInspector.inspectCsvArchive(encrypted, password);
-            log.info("Inspected datapack CSV members resourceId={}, ownerId={}, csvCount={}",
-                    fileResourceId, currentUserProvider.getCurrentUserId(), inspection.fileNames().size());
-            return new OfflineDatapackCsvInspectVO(inspection.fingerprint(), inspection.fileNames());
+        } catch (IOException e) {
+            log.warn("Could not inspect datapack archive resourceId={}", fileResourceId, e);
+            throw new IllegalStateException("读取数据包资源失败");
         } finally {
-            if (memoryBudgetAcquired) {
-                DATAPACK_MEMORY_BUDGET.release();
-            }
-            if (password != null) {
-                Arrays.fill(password, '\0');
-            }
-            if (encrypted != null) {
-                Arrays.fill(encrypted, (byte) 0);
-            }
+            releaseDatapackCsvSlot(slotAcquired, password);
         }
     }
 
@@ -613,59 +613,77 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
     private List<OfflineDatapackCsvSelectVO> selectDatapackCsvs(
             Long fileResourceId, char[] password, String fingerprint, List<String> fileNames) {
-        byte[] encrypted = null;
-        List<DatapackPackageInspector.CsvSelection> selections = List.of();
-        boolean memoryBudgetAcquired = false;
+        boolean slotAcquired = false;
         try {
             FileResource resource = requireOwnedDatapack(fileResourceId);
-            long size = resource.getSize() == null ? 0L : resource.getSize();
-            if (size <= 0 || size > offlineImportProperties.getDatapackCsvMaxFileBytes()) {
-                throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "数据包为空或超过大小上限");
+            acquireDatapackCsvSlot("CSV extraction");
+            slotAcquired = true;
+            try (DatapackCsvSource source = downloadDatapackCsv(resource)) {
+                if (fingerprint == null || !MessageDigest.isEqual(
+                        source.fingerprint().getBytes(StandardCharsets.US_ASCII),
+                        fingerprint.getBytes(StandardCharsets.US_ASCII))) {
+                    throw new IllegalArgumentException("数据包内容已变化，请重新校验");
+                }
+                try (var archive = datapackPackageInspector.openCsvArchive(source.path(), password)) {
+                    return materializeDatapackCsvs(fileResourceId, fileNames, archive);
+                }
             }
-            if (!tryAcquireDatapackMemoryBudget("CSV extraction")) {
-                throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR,
-                        "当前已有数据包正在校验或导入，请稍后重试");
-            }
-            memoryBudgetAcquired = true;
-            encrypted = readDatapackResource(resource, offlineImportProperties.getDatapackCsvMaxFileBytes());
-            selections = datapackPackageInspector.extractCsvs(encrypted, password, fingerprint, fileNames);
-
-            // Materialize the whole batch without publishing user upload history or MQ events.
-            String uniquePath = FileResourcePathUtils.datapackDirectory(UUID.randomUUID());
-            List<FileResourceVO> resources = fileResourceService.uploadInternalResources(
-                    uniquePath,
-                    selections.stream().map(csv -> new DatapackCsvMultipartFile(csv.fileName(), csv.content()))
-                            .toArray(MultipartFile[]::new),
-                    selections.stream().map(DatapackPackageInspector.CsvSelection::fileName).toArray(String[]::new));
-            if (resources == null || resources.size() != selections.size()) {
-                throw new IllegalStateException("文件资源服务未登记所选 CSV");
-            }
-
-            List<OfflineDatapackCsvSelectVO> results = new ArrayList<>(selections.size());
-            for (int index = 0; index < selections.size(); index++) {
-                DatapackPackageInspector.CsvSelection selection = selections.get(index);
-                OfflineDatapackCsvSelectVO result = new OfflineDatapackCsvSelectVO();
-                result.setFileName(selection.fileName());
-                result.setFileResource(resources.get(index));
-                result.setSchema(selection.schema());
-                result.setColumnNames(List.copyOf(selection.schema().keySet()));
-                result.setNullValue(selection.nullValue());
-                results.add(result);
-            }
-            log.info("Materialized internal datapack CSV resources packageResourceId={}, ownerId={}, fileCount={}, path={}",
-                    fileResourceId, currentUserProvider.getCurrentUserId(), results.size(), uniquePath);
-            return results;
+        } catch (IOException e) {
+            log.warn("Could not extract datapack archive resourceId={}", fileResourceId, e);
+            throw new IllegalStateException("读取数据包或保存附件失败");
         } finally {
-            if (memoryBudgetAcquired) {
-                DATAPACK_MEMORY_BUDGET.release();
-            }
-            if (password != null) {
-                Arrays.fill(password, '\0');
-            }
-            if (encrypted != null) {
-                Arrays.fill(encrypted, (byte) 0);
-            }
-            selections.forEach(csv -> Arrays.fill(csv.content(), (byte) 0));
+            releaseDatapackCsvSlot(slotAcquired, password);
+        }
+    }
+
+    private List<OfflineDatapackCsvSelectVO> materializeDatapackCsvs(
+            Long fileResourceId, List<String> fileNames, DatapackPackageInspector.CsvPackage archive) throws IOException {
+        var selections = archive.extractCsvs(fileNames);
+        // Both materializations use this authenticated archive; passwords are never persisted.
+        String uniquePath = FileResourcePathUtils.datapackDirectory(UUID.randomUUID());
+        List<FileResourceVO> resources = fileResourceService.uploadInternalResources(
+                uniquePath,
+                selections.stream().map(csv -> new DatapackCsvMultipartFile(archive, csv)).toArray(MultipartFile[]::new),
+                selections.stream().map(DatapackPackageInspector.CsvSelection::fileName).toArray(String[]::new));
+        if (resources == null || resources.size() != selections.size()) {
+            throw new IllegalStateException("文件资源服务未登记所选 CSV");
+        }
+        var forms = selections.stream().map(DatapackPackageInspector.CsvSelection::formKey)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        var attachmentCounts = forms.isEmpty() ? Map.<String, Integer>of()
+                : datapackAttachmentService.saveSelected(archive, forms, fileResourceId);
+
+        List<OfflineDatapackCsvSelectVO> results = new ArrayList<>(selections.size());
+        for (int index = 0; index < selections.size(); index++) {
+            var selection = selections.get(index);
+            OfflineDatapackCsvSelectVO result = new OfflineDatapackCsvSelectVO();
+            result.setFileName(selection.fileName());
+            result.setFileResource(resources.get(index));
+            result.setSchema(selection.schema());
+            result.setColumnNames(List.copyOf(selection.schema().keySet()));
+            result.setNullValue(selection.nullValue());
+            result.setAttachmentCount(selection.formKey() == null ? null
+                    : attachmentCounts.getOrDefault(selection.formKey(), 0));
+            results.add(result);
+        }
+        log.info("Materialized internal datapack CSV resources packageResourceId={}, ownerId={}, fileCount={}, path={}",
+                fileResourceId, currentUserProvider.getCurrentUserId(), results.size(), uniquePath);
+        return results;
+    }
+
+    private void acquireDatapackCsvSlot(String operation) {
+        if (!tryAcquireDatapackSlot(operation)) {
+            throw new ServiceException(Status.OFFLINE_IMPORT_TASK_STATE_ERROR,
+                    "当前已有数据包正在校验或导入，请稍后重试");
+        }
+    }
+
+    private static void releaseDatapackCsvSlot(boolean acquired, char[] password) {
+        if (acquired) {
+            DATAPACK_PROCESSING_SLOT.release();
+        }
+        if (password != null) {
+            Arrays.fill(password, '\0');
         }
     }
 
@@ -916,7 +934,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
         if (StringUtils.isBlank(task.getDatapackConfigJson())) {
             return "数据包字段映射配置缺失";
         }
-        if (!tryAcquireDatapackMemoryBudget("task execution")) {
+        if (!tryAcquireDatapackSlot("task execution")) {
             return "当前已有数据包正在校验或导入，请稍后重试";
         }
         byte[] encrypted = null;
@@ -951,7 +969,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
             if (encrypted != null) {
                 Arrays.fill(encrypted, (byte) 0);
             }
-            DATAPACK_MEMORY_BUDGET.release();
+            DATAPACK_PROCESSING_SLOT.release();
         }
     }
 
@@ -1342,12 +1360,70 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
         }
     }
 
-    private boolean tryAcquireDatapackMemoryBudget(String operation) {
-        if (DATAPACK_MEMORY_BUDGET.tryAcquire()) {
+    private boolean tryAcquireDatapackSlot(String operation) {
+        if (DATAPACK_PROCESSING_SLOT.tryAcquire()) {
             return true;
         }
-        log.warn("Rejected datapack {} because the single-package memory budget is occupied", operation);
+        log.warn("Rejected datapack {} because the single-package processing slot is occupied", operation);
         return false;
+    }
+
+    private DatapackCsvSource downloadDatapackCsv(FileResource resource) throws IOException {
+        long maxBytes = offlineImportProperties.getDatapackCsvMaxFileBytes();
+        if (resource.getSize() == null || resource.getSize() <= 0 || resource.getSize() > maxBytes) {
+            throw new ServiceException(Status.REQUEST_PARAMS_NOT_VALID_ERROR, "数据包为空或超过大小上限");
+        }
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("无法计算数据包指纹", e);
+        }
+        Path workDir = Files.createDirectories(Path.of(offlineImportProperties.getWorkDir()));
+        Path encrypted = Files.createTempFile(workDir, "datapack-encrypted-", ".tmp");
+        boolean downloaded = false;
+        try {
+            try (OutputStream raw = Files.newOutputStream(encrypted);
+                 var bounded = new FilterOutputStream(new DigestOutputStream(raw, digest)) {
+                     private long written;
+
+                     @Override
+                     public void write(int value) throws IOException {
+                         checkLimit(1);
+                         out.write(value);
+                     }
+
+                     @Override
+                     public void write(byte[] bytes, int offset, int count) throws IOException {
+                         checkLimit(count);
+                         out.write(bytes, offset, count);
+                     }
+
+                     private void checkLimit(int count) throws IOException {
+                         if (count < 0 || written > maxBytes - count) {
+                             throw new FileTooLargeException();
+                         }
+                         written += count;
+                     }
+                 }) {
+                storageProvider.download(resource.getObjectKey(), bounded);
+            }
+            downloaded = true;
+            return new DatapackCsvSource(encrypted, HexFormat.of().formatHex(digest.digest()));
+        } catch (FileTooLargeException e) {
+            throw new IllegalStateException("数据包实际内容超过大小上限");
+        } finally {
+            if (!downloaded) {
+                Files.deleteIfExists(encrypted);
+            }
+        }
+    }
+
+    private record DatapackCsvSource(Path path, String fingerprint) implements AutoCloseable {
+        @Override
+        public void close() throws IOException {
+            Files.deleteIfExists(path);
+        }
     }
 
     private byte[] readDatapackResource(FileResource resource) {
@@ -1518,12 +1594,13 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
     }
 
     private static final class DatapackCsvMultipartFile implements MultipartFile {
-        private final String fileName;
-        private final byte[] content;
+        private final DatapackPackageInspector.CsvPackage archive;
+        private final DatapackPackageInspector.CsvSelection csv;
 
-        private DatapackCsvMultipartFile(String fileName, byte[] content) {
-            this.fileName = fileName;
-            this.content = content;
+        private DatapackCsvMultipartFile(DatapackPackageInspector.CsvPackage archive,
+                                         DatapackPackageInspector.CsvSelection csv) {
+            this.archive = archive;
+            this.csv = csv;
         }
 
         @Override
@@ -1533,8 +1610,7 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
         @Override
         public String getOriginalFilename() {
-            int separator = fileName.lastIndexOf('/');
-            return separator < 0 ? fileName : fileName.substring(separator + 1);
+            return csv.fileName().substring(csv.fileName().lastIndexOf('/') + 1);
         }
 
         @Override
@@ -1544,27 +1620,29 @@ public class OfflineImportTaskServiceImpl implements OfflineImportTaskService {
 
         @Override
         public boolean isEmpty() {
-            return content.length == 0;
+            return csv.size() == 0;
         }
 
         @Override
         public long getSize() {
-            return content.length;
+            return csv.size();
         }
 
         @Override
-        public byte[] getBytes() {
-            return Arrays.copyOf(content, content.length);
+        public byte[] getBytes() throws IOException {
+            throw new IOException("数据包 CSV 必须通过流读取");
         }
 
         @Override
-        public InputStream getInputStream() {
-            return new java.io.ByteArrayInputStream(content);
+        public InputStream getInputStream() throws IOException {
+            return archive.openCsv(csv);
         }
 
         @Override
         public void transferTo(File destination) throws IOException {
-            Files.write(destination.toPath(), content);
+            try (InputStream input = getInputStream()) {
+                Files.copy(input, destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
     }
 

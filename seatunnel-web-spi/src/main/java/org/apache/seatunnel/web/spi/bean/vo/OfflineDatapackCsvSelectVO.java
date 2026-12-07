@@ -18,4 +18,7 @@ public class OfflineDatapackCsvSelectVO {
     private List<String> columnNames;
 
     private String nullValue;
+
+    /** Number of attachments saved for the selected external form, if any. */
+    private Integer attachmentCount;
 }

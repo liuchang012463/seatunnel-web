@@ -35,6 +35,7 @@ class FileResourceSystemIsolationTest {
     private static final String LEGACY = "/offline-datapack-1840f7df-f2a7-44c0-a365-1865aae240b5";
     private static final String INTERNAL = FileResourcePathUtils.datapackDirectory(
             UUID.fromString("27549e23-8502-4170-8287-7af71925a72c"));
+    private static final String ATTACHMENTS = "/_system/datapack-attachments";
     private static final byte[] CSV = "id,name\r\n1,order\r\n".getBytes(StandardCharsets.UTF_8);
 
     private final Map<String, FileResource> rows = new HashMap<>();
@@ -110,6 +111,8 @@ class FileResourceSystemIsolationTest {
         // Before the namespace was reserved, a user could have uploaded objects at these paths.
         seed(6L, "/_system", "FILE");
         seed(7L, "/_system/datapack", "FILE");
+        seed(8L, ATTACHMENTS, "DIRECTORY");
+        seed(9L, ATTACHMENTS + "/form/answer/field/attachment.pdf", "FILE");
         FileResourceVO one = service.uploadInternalResources(INTERNAL,
                 new MultipartFile[]{csv("one.csv")}, null).getFirst();
         var batch = service.uploadInternalResources(FileResourcePathUtils.datapackDirectory(UUID.randomUUID()),
@@ -119,6 +122,8 @@ class FileResourceSystemIsolationTest {
         assertEquals(List.of("_system-notes", "offline-datapack-notes", "system"),
                 service.list("/").stream().map(FileResourceVO::getName).toList());
         assertTrue(service.list("/_SYSTEM/datapack").isEmpty());
+        assertTrue(service.list(ATTACHMENTS).isEmpty());
+        assertThrows(ServiceException.class, () -> service.delete(9L));
         assertTrue(service.list(LEGACY + "/").isEmpty());
         for (Long id : List.of(legacyCsv.getId(), one.getId(), batch.getFirst().getId(), batch.getLast().getId())) {
             FileResourceVO file = service.get(id);

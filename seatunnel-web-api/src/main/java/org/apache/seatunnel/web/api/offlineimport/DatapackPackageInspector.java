@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -15,26 +16,28 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 
-/** Authenticates and validates DRPK1 packages without extracting files. */
+/** Authenticates DRPK1 packages and validates their contents before exposing any archive entries. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -49,6 +52,8 @@ public class DatapackPackageInspector {
     private static final int MAX_ZIP_ENTRIES = 10_000;
     private static final int MAX_TABLE_COLUMNS = 4096;
     private static final int MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+    private static final BouncyCastleProvider STREAMING_GCM_PROVIDER = new BouncyCastleProvider();
+    private static final int STREAM_BUFFER_BYTES = 64 * 1024;
     private static final String ATTACHMENTS_PREFIX = "attachments/";
     // The Light exporter reads DECIMAL metadata from MySQL, which supports up to 65 digits of precision.
     private static final int MAX_DECIMAL_PRECISION = 65;
@@ -80,74 +85,92 @@ public class DatapackPackageInspector {
         }
     }
 
-    /** Lists only manifest-declared CSV member names; inspection never writes package content to storage. */
-    public CsvArchiveInspection inspectCsvArchive(byte[] encrypted, char[] password) {
-        byte[] plaintext = decryptCsvPayload(encrypted, password);
+    /** Opens a validated TOTAL archive. Only the returned handle can expose entries for extraction. */
+    public CsvPackage openCsvArchive(Path encrypted, char[] password) {
+        Path plain = null;
+        ZipFile zip = null;
         try {
-            CsvArchive archive = readCsvArchive(plaintext, Set.of(), new LinkedHashMap<>());
-            return new CsvArchiveInspection(
-                    fingerprint(encrypted), archive.tables().stream().map(CsvTable::fileName).toList());
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
-        }
-    }
-
-    /** Revalidates the complete package and returns only the selected CSV bytes and its source schema. */
-    public CsvSelection extractCsv(
-            byte[] encrypted, char[] password, String expectedFingerprint, String selectedFileName) {
-        return extractCsvs(encrypted, password, expectedFingerprint,
-                Collections.singletonList(selectedFileName)).getFirst();
-    }
-
-    /** Authenticate and scan the archive once, keeping only the requested members in selection order. */
-    public List<CsvSelection> extractCsvs(
-            byte[] encrypted, char[] password, String expectedFingerprint, List<String> fileNames) {
-        if (fileNames == null || fileNames.isEmpty() || fileNames.size() > MAX_ZIP_ENTRIES) {
-            throw invalid("请选择有效的 CSV 文件");
-        }
-        Set<String> names = new LinkedHashSet<>(fileNames);
-        if (names.contains(null) || names.size() != fileNames.size()) {
-            throw invalid("所选 CSV 文件无效或重复");
-        }
-        String currentFingerprint = fingerprint(encrypted);
-        if (expectedFingerprint == null || !MessageDigest.isEqual(
-                currentFingerprint.getBytes(StandardCharsets.US_ASCII),
-                expectedFingerprint.getBytes(StandardCharsets.US_ASCII))) {
-            throw invalid("数据包内容已变化，请重新校验");
-        }
-        byte[] plaintext = decryptCsvPayload(encrypted, password);
-        Map<String, byte[]> selectedCsvs = new LinkedHashMap<>();
-        boolean selected = false;
-        try {
-            CsvArchive archive = readCsvArchive(plaintext, names, selectedCsvs);
-            Map<String, CsvTable> tables = new LinkedHashMap<>();
-            archive.tables().forEach(table -> tables.put(table.fileName(), table));
-            List<CsvSelection> result = new ArrayList<>(names.size());
-            for (String name : names) {
-                CsvTable table = tables.get(name);
-                if (table == null || !selectedCsvs.containsKey(name)) {
-                    throw invalid("所选 CSV 不属于当前数据包");
+            // Files.createTempFile makes a private scratch file. Never parse or expose its
+            // contents until AES-GCM has authenticated the entire archive.
+            plain = Files.createTempFile(encrypted.getParent(), "datapack-plain-", ".zip");
+            decryptCsvArchive(encrypted, plain, password);
+            zip = new ZipFile(plain.toFile(), StandardCharsets.UTF_8);
+            return new CsvPackage(plain, zip, readCsvArchive(zip));
+        } catch (IOException | RuntimeException e) {
+            try {
+                if (zip != null) {
+                    zip.close();
                 }
-                Map<String, String> fields = new LinkedHashMap<>();
-                table.columns().forEach(column -> fields.put(column.name(), column.seatunnelType()));
-                result.add(new CsvSelection(name, selectedCsvs.get(name), fields, archive.nullValue()));
+            } catch (IOException closeError) {
+                e.addSuppressed(closeError);
+            } finally {
+                if (plain != null) {
+                    try {
+                        Files.deleteIfExists(plain);
+                    } catch (IOException deleteError) {
+                        log.warn("Could not remove temporary datapack ZIP", deleteError);
+                    }
+                }
             }
-            selected = true;
-            return result;
-        } finally {
-            Arrays.fill(plaintext, (byte) 0);
-            if (!selected) {
-                selectedCsvs.values().forEach(csv -> Arrays.fill(csv, (byte) 0));
+            if (e instanceof IllegalArgumentException invalid) {
+                throw invalid;
+            }
+            throw invalid("数据包 ZIP 文件损坏或无法读取");
+        }
+    }
+
+    private void decryptCsvArchive(Path encrypted, Path plain, char[] password) throws IOException {
+        long size = Files.size(encrypted);
+        if (size < HEADER_LENGTH + TAG_LENGTH_BYTES || size > properties.getDatapackCsvMaxFileBytes()) {
+            throw invalid("数据包大小无效");
+        }
+        if (password == null || password.length == 0) {
+            throw invalid("请输入数据包密码");
+        }
+        try (InputStream input = Files.newInputStream(encrypted); OutputStream output = Files.newOutputStream(plain)) {
+            byte[] frame = input.readNBytes(HEADER_LENGTH);
+            if (frame.length != HEADER_LENGTH || !Arrays.equals(MAGIC, Arrays.copyOf(frame, MAGIC.length))) {
+                throw invalid("不是 DRPK1 数据包");
+            }
+            ByteBuffer header = ByteBuffer.wrap(frame, MAGIC.length, HEADER_LENGTH - MAGIC.length);
+            byte[] salt = new byte[SALT_LENGTH];
+            byte[] iv = new byte[IV_LENGTH];
+            header.get(salt);
+            header.get(iv);
+            int remaining = header.getInt();
+            if (remaining < TAG_LENGTH_BYTES || remaining != size - HEADER_LENGTH) {
+                throw invalid("数据包声明长度无效");
+            }
+
+            byte[] ciphertext = new byte[STREAM_BUFFER_BYTES];
+            byte[] plaintext = new byte[STREAM_BUFFER_BYTES + 2 * TAG_LENGTH_BYTES];
+            try {
+                // SunJCE buffers all GCM ciphertext on decrypt. BC streams into the private
+                // file with bounded buffers, and doFinal explicitly verifies the tag.
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding", STREAMING_GCM_PROVIDER);
+                cipher.init(Cipher.DECRYPT_MODE, deriveKey(password, salt), new GCMParameterSpec(128, iv));
+                while (remaining > 0) {
+                    int count = input.read(ciphertext, 0, Math.min(remaining, ciphertext.length));
+                    if (count < 0) {
+                        throw invalid("数据包声明长度无效");
+                    }
+                    remaining -= count;
+                    output.write(plaintext, 0, cipher.update(ciphertext, 0, count, plaintext, 0));
+                }
+                if (input.read() != -1) {
+                    throw invalid("数据包声明长度无效");
+                }
+                output.write(plaintext, 0, cipher.doFinal(plaintext, 0));
+            } catch (GeneralSecurityException e) {
+                throw invalid("密码错误或数据包已损坏");
+            } finally {
+                Arrays.fill(plaintext, (byte) 0);
             }
         }
     }
 
     private byte[] decryptPayload(byte[] encrypted, char[] password) {
         return decryptPayload(encrypted, password, properties.getDatapackMaxFileBytes());
-    }
-
-    private byte[] decryptCsvPayload(byte[] encrypted, char[] password) {
-        return decryptPayload(encrypted, password, properties.getDatapackCsvMaxFileBytes());
     }
 
     private byte[] decryptPayload(byte[] encrypted, char[] password, long maxBytes) {
@@ -270,83 +293,81 @@ public class DatapackPackageInspector {
         return new Inspection(fingerprint, packageId, packageType, records.size(), forms, records);
     }
 
-    private CsvArchive readCsvArchive(
-            byte[] plaintext, Set<String> selectedFileNames, Map<String, byte[]> selectedCsvs) {
+    private CsvArchive readCsvArchive(ZipFile zip) throws IOException {
+        if (zip.size() > MAX_ZIP_ENTRIES) {
+            throw invalid("数据包文件数量超过上限");
+        }
         Set<String> entryNames = new HashSet<>();
         Set<String> fileNames = new LinkedHashSet<>();
         Set<String> directoryNames = new LinkedHashSet<>();
-        byte[] manifestBytes = null;
-        long expandedBytes = 0;
-        int entryCount = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(plaintext), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            byte[] buffer = new byte[8192];
-            while ((entry = zip.getNextEntry()) != null) {
-                if (++entryCount > MAX_ZIP_ENTRIES) {
-                    throw invalid("数据包文件数量超过上限");
-                }
-                String name = entry.getName();
-                validateZipMemberName(name, entry.isDirectory());
-                if (!entryNames.add(name)) {
-                    throw invalid("数据包包含重复文件项");
-                }
-                if (entry.isDirectory()) {
-                    directoryNames.add(name);
-                } else {
-                    fileNames.add(name);
-                }
-
-                boolean selected = selectedFileNames.contains(name);
-                ByteArrayOutputStream captured = name.equals("manifest.json") || selected
-                        ? new ByteArrayOutputStream() : null;
-                long entryBytes = 0;
-                int read;
-                while ((read = zip.read(buffer)) != -1) {
-                    entryBytes += read;
-                    expandedBytes += read;
-                    if (expandedBytes > properties.getDatapackCsvMaxFileBytes()) {
-                        throw invalid("数据包解压后超过大小上限");
-                    }
-                    if (captured != null) {
-                        long entryLimit = name.equals("manifest.json") ? MAX_MANIFEST_BYTES
-                                : properties.getDatapackCsvMaxFileBytes();
-                        if (entryBytes > entryLimit) {
-                            throw invalid(name.equals("manifest.json")
-                                    ? "数据包清单超过大小上限" : "CSV 文件超过大小上限");
-                        }
-                        captured.write(buffer, 0, read);
-                    }
-                }
-                zip.closeEntry();
-                if (name.equals("manifest.json")) {
-                    manifestBytes = captured.toByteArray();
-                } else if (selected) {
-                    selectedCsvs.put(name, captured.toByteArray());
+        List<CsvAttachment> attachments = new ArrayList<>();
+        byte[] buffer = new byte[STREAM_BUFFER_BYTES];
+        long total = 0;
+        var entries = zip.entries();
+        while (entries.hasMoreElements()) {
+            ZipEntry entry = entries.nextElement();
+            String name = entry.getName();
+            validateZipMemberName(name, entry.isDirectory());
+            if (!entryNames.add(name)) {
+                throw invalid("数据包包含重复文件项");
+            }
+            long maxEntry = properties.getDatapackCsvMaxExpandedBytes();
+            if (entry.isDirectory()) {
+                directoryNames.add(name);
+                maxEntry = 0;
+            } else {
+                fileNames.add(name);
+                if (name.startsWith(ATTACHMENTS_PREFIX)) {
+                    attachments.add(attachmentOf(entry));
+                    maxEntry = properties.getDatapackCsvMaxAttachmentBytes();
+                } else if ("manifest.json".equals(name)) {
+                    maxEntry = MAX_MANIFEST_BYTES;
                 }
             }
-        } catch (IllegalArgumentException exception) {
-            throw exception;
-        } catch (IOException exception) {
-            throw invalid("数据包 ZIP 文件损坏");
-        }
+            if (entry.getSize() < 0 || entry.getSize() > maxEntry) {
+                throw invalid("数据包 ZIP 文件项超过大小上限");
+            }
 
-        if (manifestBytes == null) {
+            // Do not trust the ZIP directory's sizes alone. Verify all entries before
+            // allowing any write to MinIO, including items the user did not select.
+            CRC32 crc = new CRC32();
+            long length = 0;
+            try (InputStream input = zip.getInputStream(entry)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    total += count;
+                    length += count;
+                    if (total > properties.getDatapackCsvMaxExpandedBytes() || length > maxEntry
+                            || length > entry.getSize()) {
+                        throw invalid("数据包解压后超过大小上限或与声明长度不匹配");
+                    }
+                    crc.update(buffer, 0, count);
+                }
+            }
+            if (length != entry.getSize() || entry.getCrc() != crc.getValue()) {
+                throw invalid("数据包 ZIP 文件项内容已损坏");
+            }
+        }
+        if (!fileNames.contains("manifest.json")) {
             throw invalid("数据包缺少根目录 manifest.json");
         }
-        try {
-            JsonNode manifest = objectMapper.readTree(manifestBytes);
-            return validateCsvManifest(manifest, fileNames, directoryNames);
-        } catch (IllegalArgumentException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw invalid("数据包清单无效或已损坏");
-        } finally {
-            Arrays.fill(manifestBytes, (byte) 0);
+        try (InputStream manifest = zip.getInputStream(zip.getEntry("manifest.json"))) {
+            return validateCsvManifest(objectMapper.readTree(manifest), fileNames, directoryNames, attachments);
         }
     }
 
+    private static CsvAttachment attachmentOf(ZipEntry entry) {
+        String key = entry.getName().substring(ATTACHMENTS_PREFIX.length());
+        String[] parts = key.split("/", -1);
+        if (parts.length != 4 || parts[0].length() > 128 || parts[1].length() > 128
+                || parts[2].length() > 128 || parts[3].length() > 512) {
+            throw invalid("数据包附件路径必须为 表单/答卷/字段/文件名");
+        }
+        return new CsvAttachment(key, parts[0], parts[1], parts[2], parts[3], entry.getSize());
+    }
+
     private CsvArchive validateCsvManifest(
-            JsonNode manifest, Set<String> zipFiles, Set<String> zipDirectories) {
+            JsonNode manifest, Set<String> zipFiles, Set<String> zipDirectories, List<CsvAttachment> attachments) {
         if (manifest == null || !manifest.isObject()
                 || !"1".equals(textual(manifest.get("protocolVersion"), 16))) {
             throw invalid("不支持的数据包协议版本或清单格式");
@@ -398,11 +419,10 @@ public class DatapackPackageInspector {
         Set<String> actualDataFiles = new LinkedHashSet<>(zipFiles);
         actualDataFiles.remove("manifest.json");
         // Light packages attachments alongside external tables without declaring them in the manifest.
-        // They are scanned under the same ZIP limits but never listed as importable CSVs.
-        Set<String> attachments = new HashSet<>();
+        // Attachment keys are validated independently and are never selectable as CSVs.
+        var attachmentNames = attachments.stream().map(CsvAttachment::entryName).toList();
         if (externalTableCount > 0) {
-            zipFiles.stream().filter(name -> name.startsWith(ATTACHMENTS_PREFIX)).forEach(attachments::add);
-            actualDataFiles.removeAll(attachments);
+            actualDataFiles.removeAll(attachmentNames);
         }
         if (!actualDataFiles.equals(declaredFiles)) {
             log.warn("离线 CSV 数据包文件清单不匹配：声明 {} 项，实际 {} 项，附件 {} 项",
@@ -411,15 +431,15 @@ public class DatapackPackageInspector {
         }
         for (String directory : zipDirectories) {
             if (declaredFiles.stream().noneMatch(name -> name.startsWith(directory))
-                    && attachments.stream().noneMatch(name -> name.startsWith(directory))) {
+                    && attachmentNames.stream().noneMatch(name -> name.startsWith(directory))) {
                 throw invalid("数据包包含未在清单中的目录");
             }
         }
         if (externalTableCount > 0) {
-            log.debug("已校验 Light 离线 CSV 数据包：常规表 {} 张，外部表 {} 张，跳过附件 {} 项",
+            log.debug("已校验 Light 离线 CSV 数据包：常规表 {} 张，外部表 {} 张，附件 {} 项",
                     rawTables.size(), externalTableCount, attachments.size());
         }
-        return new CsvArchive(List.copyOf(tables), nullValue);
+        return new CsvArchive(List.copyOf(tables), nullValue, List.copyOf(attachments));
     }
 
     private CsvTable readCsvTable(JsonNode rawTable, Set<String> declaredFiles, boolean external) {
@@ -469,7 +489,14 @@ public class DatapackPackageInspector {
             }
             columns.sort(java.util.Comparator.comparingInt(CsvColumn::ordinalPosition));
         }
-        return new CsvTable(fileName, rowCount.longValue(), List.copyOf(columns));
+        String formKey = external ? validCode(text(rawTable.get("formKey"), 128)) : null;
+        if (formKey != null) {
+            validateZipMemberName(formKey, false);
+            if (formKey.contains("/")) {
+                throw invalid("数据包外部表标识无效");
+            }
+        }
+        return new CsvTable(fileName, formKey, List.copyOf(columns));
     }
 
     private static void validateZipMemberName(String name, boolean directory) {
@@ -574,16 +601,80 @@ public class DatapackPackageInspector {
     public record FormSummary(String formCode, int recordCount, List<String> fields) {
     }
 
-    public record CsvArchiveInspection(String fingerprint, List<String> fileNames) {
+    public record CsvSelection(String fileName, long size, Map<String, String> schema, String nullValue,
+                               String formKey) {
     }
 
-    public record CsvSelection(String fileName, byte[] content, Map<String, String> schema, String nullValue) {
+    public record CsvAttachment(String storageKey, String formKey, String recordUuid, String fieldId,
+                                String fileName, long size) {
+        private String entryName() {
+            return ATTACHMENTS_PREFIX + storageKey;
+        }
     }
 
-    private record CsvArchive(List<CsvTable> tables, String nullValue) {
+    /** Owns the authenticated on-disk ZIP and streams its previously validated entries. */
+    public static final class CsvPackage implements AutoCloseable {
+        private final Path plain;
+        private final ZipFile zip;
+        private final CsvArchive archive;
+
+        private CsvPackage(Path plain, ZipFile zip, CsvArchive archive) {
+            this.plain = plain;
+            this.zip = zip;
+            this.archive = archive;
+        }
+
+        public List<String> fileNames() {
+            return archive.tables().stream().map(CsvTable::fileName).toList();
+        }
+
+        public List<CsvSelection> extractCsvs(List<String> fileNames) {
+            if (fileNames == null || fileNames.isEmpty() || fileNames.size() > MAX_ZIP_ENTRIES) {
+                throw invalid("请选择有效的 CSV 文件");
+            }
+            Set<String> names = new LinkedHashSet<>(fileNames);
+            if (names.contains(null) || names.size() != fileNames.size()) {
+                throw invalid("所选 CSV 文件无效或重复");
+            }
+            Map<String, CsvTable> tables = new LinkedHashMap<>();
+            archive.tables().forEach(table -> tables.put(table.fileName(), table));
+            return names.stream().map(name -> {
+                CsvTable table = tables.get(name);
+                if (table == null) {
+                    throw invalid("所选 CSV 不属于当前数据包");
+                }
+                Map<String, String> fields = new LinkedHashMap<>();
+                table.columns().forEach(column -> fields.put(column.name(), column.seatunnelType()));
+                return new CsvSelection(name, zip.getEntry(name).getSize(), fields, archive.nullValue(), table.formKey());
+            }).toList();
+        }
+
+        public List<CsvAttachment> attachmentsFor(Set<String> forms) {
+            return archive.attachments().stream().filter(entry -> forms.contains(entry.formKey())).toList();
+        }
+
+        public InputStream openCsv(CsvSelection selected) throws IOException {
+            return zip.getInputStream(zip.getEntry(selected.fileName()));
+        }
+
+        public InputStream openAttachment(CsvAttachment selected) throws IOException {
+            return zip.getInputStream(zip.getEntry(selected.entryName()));
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                zip.close();
+            } finally {
+                Files.deleteIfExists(plain);
+            }
+        }
     }
 
-    private record CsvTable(String fileName, long rowCount, List<CsvColumn> columns) {
+    private record CsvArchive(List<CsvTable> tables, String nullValue, List<CsvAttachment> attachments) {
+    }
+
+    private record CsvTable(String fileName, String formKey, List<CsvColumn> columns) {
     }
 
     private record CsvColumn(int ordinalPosition, String name, String seatunnelType) {

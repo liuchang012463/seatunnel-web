@@ -2,6 +2,7 @@ package org.apache.seatunnel.web.api.offlineimport;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -12,6 +13,8 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DatapackPackageInspectorTest {
+
+    @TempDir Path workDir;
 
     private DatapackPackageInspector inspector;
     private OfflineImportProperties properties;
@@ -94,7 +99,7 @@ class DatapackPackageInspectorTest {
     }
 
     @Test
-    void appliesSeparateCsvArchiveLimitAndBoundsItsRuntimeBudget() throws Exception {
+    void appliesSeparateDiskBackedCsvArchiveLimitsWithoutAHeapClamp() throws Exception {
         properties.setDatapackMaxFileBytes(64);
         properties.setDatapackCsvMaxFileBytes(256L * 1024);
         assertTrue(properties.getDatapackMaxFileBytes() <= 64);
@@ -103,13 +108,15 @@ class DatapackPackageInspectorTest {
         byte[] encrypted = encrypt(
                 zip(csvManifest(List.of("orders.csv"), 1), List.of("orders.csv"), List.of(largeCsv)),
                 "secret".toCharArray());
-        DatapackPackageInspector.CsvArchiveInspection inspection =
-                inspector.inspectCsvArchive(encrypted, "secret".toCharArray());
+        ArchiveInspection inspection =
+                inspectCsvArchive(encrypted, "secret".toCharArray());
         assertEquals(List.of("orders.csv"), inspection.fileNames());
 
         properties.setDatapackCsvMaxFileBytes(128L * 1024 * 1024);
-        assertTrue(properties.getDatapackCsvMaxFileBytes() <= 64L * 1024 * 1024);
-        assertTrue(properties.getDatapackCsvMaxFileBytes() <= Runtime.getRuntime().maxMemory() / 64L);
+        assertEquals(128L * 1024 * 1024, properties.getDatapackCsvMaxFileBytes());
+        assertEquals(512L * 1024 * 1024, new OfflineImportProperties().getDatapackCsvMaxFileBytes());
+        properties.setDatapackCsvMaxExpandedBytes(128L * 1024);
+        assertThrows(IllegalArgumentException.class, () -> inspectCsvArchive(encrypted, "secret".toCharArray()));
         assertTrue(properties.getDatapackMaxFileBytes() <= 64);
     }
 
@@ -123,12 +130,12 @@ class DatapackPackageInspectorTest {
         }
         byte[] encrypted = encrypt(zip(csvManifest(names, 0), names, rows), "secret".toCharArray());
 
-        DatapackPackageInspector.CsvArchiveInspection inspection =
-                inspector.inspectCsvArchive(encrypted, "secret".toCharArray());
+        ArchiveInspection inspection =
+                inspectCsvArchive(encrypted, "secret".toCharArray());
 
         assertEquals(names, inspection.fileNames());
         assertEquals(64, inspection.fingerprint().length());
-        DatapackPackageInspector.CsvSelection selected = inspector.extractCsv(
+        SelectedCsv selected = extractCsv(
                 encrypted, "secret".toCharArray(), inspection.fingerprint(), names.get(7));
         assertArrayEquals("id,name\r\n".getBytes(StandardCharsets.UTF_8), selected.content());
         assertEquals(Map.of("id", "long", "name", "string"), selected.schema());
@@ -141,16 +148,16 @@ class DatapackPackageInspectorTest {
         List<String> rows = List.of("id,name\r\n1,team\r\n", "id,name\r\n2,asset\r\n", "id,name\r\n3,aux\r\n");
         byte[] encrypted = encrypt(zip(csvManifest(names, 1), names, rows), "secret".toCharArray());
         String fingerprint = inspector.fingerprint(encrypted);
-        List<DatapackPackageInspector.CsvSelection> selected = inspector.extractCsvs(
+        List<SelectedCsv> selected = extractCsvs(
                 encrypted, "secret".toCharArray(), fingerprint, List.of("assets.csv", "teams.csv"));
 
         assertEquals(List.of("assets.csv", "teams.csv"),
-                selected.stream().map(DatapackPackageInspector.CsvSelection::fileName).toList());
+                selected.stream().map(SelectedCsv::fileName).toList());
         assertArrayEquals(rows.get(1).getBytes(StandardCharsets.UTF_8), selected.get(0).content());
         assertArrayEquals(rows.get(0).getBytes(StandardCharsets.UTF_8), selected.get(1).content());
-        assertThrows(IllegalArgumentException.class, () -> inspector.extractCsvs(
+        assertThrows(IllegalArgumentException.class, () -> extractCsvs(
                 encrypted, "secret".toCharArray(), fingerprint, List.of("teams.csv", "missing.csv")));
-        assertThrows(IllegalArgumentException.class, () -> inspector.extractCsvs(
+        assertThrows(IllegalArgumentException.class, () -> extractCsvs(
                 encrypted, "secret".toCharArray(), fingerprint, List.of("teams.csv", "teams.csv")));
     }
 
@@ -162,23 +169,23 @@ class DatapackPackageInspectorTest {
                         "attachments/", attachment),
                 List.of("id,name\r\n1,sample\r\n", externalCsv, "", "opaque attachment"));
 
-        DatapackPackageInspector.CsvArchiveInspection inspection =
-                inspector.inspectCsvArchive(encrypted, "secret".toCharArray());
+        ArchiveInspection inspection =
+                inspectCsvArchive(encrypted, "secret".toCharArray());
         assertEquals(List.of("orders.csv", "formABC.csv"), inspection.fileNames());
-        List<DatapackPackageInspector.CsvSelection> selected = inspector.extractCsvs(
+        List<SelectedCsv> selected = extractCsvs(
                 encrypted, "secret".toCharArray(), inspection.fingerprint(), List.of("formABC.csv", "orders.csv"));
         assertArrayEquals(externalCsv.getBytes(StandardCharsets.UTF_8), selected.getFirst().content());
         assertEquals(List.of("record_uuid", "fieldFile"), new ArrayList<>(selected.getFirst().schema().keySet()));
         assertEquals(Map.of("record_uuid", "string", "fieldFile", "string"), selected.getFirst().schema());
         assertEquals("long", selected.getLast().schema().get("id"));
-        assertThrows(IllegalArgumentException.class, () -> inspector.extractCsv(
+        assertThrows(IllegalArgumentException.class, () -> extractCsv(
                 encrypted, "secret".toCharArray(), inspection.fingerprint(), attachment));
     }
 
     @Test
     void acceptsLightPackagesExportingOnlyExternalTables() throws Exception {
         byte[] encrypted = lightPackage(List.of(), List.of("formABC.csv"), List.of("record_uuid,fieldFile\r\n"));
-        assertEquals(List.of("formABC.csv"), inspector.inspectCsvArchive(encrypted, "secret".toCharArray()).fileNames());
+        assertEquals(List.of("formABC.csv"), inspectCsvArchive(encrypted, "secret".toCharArray()).fileNames());
     }
 
     @Test
@@ -187,9 +194,11 @@ class DatapackPackageInspectorTest {
         byte[] duplicate = lightPackage(List.of("formABC.csv"), List.of("formABC.csv"), List.of(""));
         byte[] unlisted = lightPackage(List.of(), List.of("formABC.csv", "undeclared.csv"), List.of("", ""));
         byte[] unsafe = lightPackage(List.of(), List.of("formABC.csv", "attachments/../unsafe.pdf"), List.of("", ""));
-        for (byte[] encrypted : List.of(missing, duplicate, unlisted, unsafe)) {
+        byte[] malformedAttachment = lightPackage(List.of(), List.of("formABC.csv",
+                "attachments/formABC/tooFew.pdf"), List.of("", "contents"));
+        for (byte[] encrypted : List.of(missing, duplicate, unlisted, unsafe, malformedAttachment)) {
             assertThrows(IllegalArgumentException.class,
-                    () -> inspector.inspectCsvArchive(encrypted, "secret".toCharArray()));
+                    () -> inspectCsvArchive(encrypted, "secret".toCharArray()));
         }
     }
 
@@ -199,19 +208,19 @@ class DatapackPackageInspectorTest {
         byte[] encrypted = encrypt(zip(
                 csvManifest(names, 0, true, 12, 2), names, List.of("id,name,amount\r\n")),
                 "secret".toCharArray());
-        DatapackPackageInspector.CsvArchiveInspection inspection =
-                inspector.inspectCsvArchive(encrypted, "secret".toCharArray());
+        ArchiveInspection inspection =
+                inspectCsvArchive(encrypted, "secret".toCharArray());
 
-        DatapackPackageInspector.CsvSelection selected = inspector.extractCsv(
+        SelectedCsv selected = extractCsv(
                 encrypted, "secret".toCharArray(), inspection.fingerprint(), names.get(0));
         assertEquals("decimal(12,2)", selected.schema().get("amount"));
 
         byte[] maximumPrecision = encrypt(zip(
                 csvManifest(names, 0, true, 65, 30), names, List.of("id,name,amount\r\n")),
                 "secret".toCharArray());
-        DatapackPackageInspector.CsvArchiveInspection maximumInspection =
-                inspector.inspectCsvArchive(maximumPrecision, "secret".toCharArray());
-        DatapackPackageInspector.CsvSelection maximumSelected = inspector.extractCsv(
+        ArchiveInspection maximumInspection =
+                inspectCsvArchive(maximumPrecision, "secret".toCharArray());
+        SelectedCsv maximumSelected = extractCsv(
                 maximumPrecision, "secret".toCharArray(), maximumInspection.fingerprint(), names.get(0));
         assertEquals("decimal(65,30)", maximumSelected.schema().get("amount"));
     }
@@ -223,40 +232,98 @@ class DatapackPackageInspectorTest {
         byte[] unsupportedPrecision = encrypt(zip(
                 csvManifest(names, 0, true, 66, 2), names, List.of(csv)), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(unsupportedPrecision, "secret".toCharArray()));
+                () -> inspectCsvArchive(unsupportedPrecision, "secret".toCharArray()));
 
         byte[] invalidScale = encrypt(zip(
                 csvManifest(names, 0, true, 65, 31), names, List.of(csv)), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(invalidScale, "secret".toCharArray()));
+                () -> inspectCsvArchive(invalidScale, "secret".toCharArray()));
 
         byte[] missingPrecision = encrypt(zip(
                 csvManifest(names, 0, true, null, 2), names, List.of(csv)), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(missingPrecision, "secret".toCharArray()));
+                () -> inspectCsvArchive(missingPrecision, "secret".toCharArray()));
     }
 
     @Test
-    void rejectsChangedFingerprintUnlistedZipFilesAndUnsafeManifestPaths() throws Exception {
+    void rejectsUnlistedZipFilesAndUnsafeManifestPaths() throws Exception {
         List<String> names = List.of("orders.csv");
         List<String> rows = List.of("id\r\n");
-        byte[] valid = encrypt(zip(csvManifest(names, 0), names, rows), "secret".toCharArray());
-        assertThrows(IllegalArgumentException.class, () -> inspector.extractCsv(
-                valid, "secret".toCharArray(), "0".repeat(64), names.get(0)));
-
         byte[] extraFile = encrypt(zipWithExtraFile(csvManifest(names, 0), names, rows), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(extraFile, "secret".toCharArray()));
+                () -> inspectCsvArchive(extraFile, "secret".toCharArray()));
 
         List<String> traversal = List.of("../orders.csv");
         byte[] unsafe = encrypt(zip(csvManifest(traversal, 0), traversal, rows), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(unsafe, "secret".toCharArray()));
+                () -> inspectCsvArchive(unsafe, "secret".toCharArray()));
 
         List<String> duplicate = List.of("orders.csv", "orders.csv");
         byte[] duplicateManifest = encrypt(zip(csvManifest(duplicate, 0), List.of("orders.csv"), rows), "secret".toCharArray());
         assertThrows(IllegalArgumentException.class,
-                () -> inspector.inspectCsvArchive(duplicateManifest, "secret".toCharArray()));
+                () -> inspectCsvArchive(duplicateManifest, "secret".toCharArray()));
+    }
+
+    @Test
+    void rejectsTamperedTagAndDeletesTheUnauthenticatedZip() throws Exception {
+        byte[] encrypted = lightPackage(List.of(), List.of("formABC.csv"), List.of("record_uuid,fieldFile\r\n"));
+        encrypted[encrypted.length - 1] ^= 1;
+        Path file = Files.write(workDir.resolve("encrypted.datapack"), encrypted);
+        assertThrows(IllegalArgumentException.class, () -> inspector.openCsvArchive(file, "secret".toCharArray()));
+        try (var files = Files.list(workDir)) {
+            assertEquals(List.of(file), files.toList());
+        }
+    }
+
+    @Test
+    void rejectsOversizedAttachmentEvenWhenNotSelected() throws Exception {
+        properties.setDatapackCsvMaxAttachmentBytes(3);
+        byte[] encrypted = lightPackage(List.of(), List.of("formABC.csv",
+                "attachments/formABC/record123/fieldFile/source.pdf"), List.of("record_uuid,fieldFile\r\n", "bytes"));
+        assertThrows(IllegalArgumentException.class, () -> inspectCsvArchive(encrypted, "secret".toCharArray()));
+    }
+
+    private ArchiveInspection inspectCsvArchive(byte[] encrypted, char[] password) throws Exception {
+        Path file = Files.createTempFile(workDir, "test-source-", ".datapack");
+        try {
+            Files.write(file, encrypted);
+            try (var archive = inspector.openCsvArchive(file, password)) {
+                return new ArchiveInspection(inspector.fingerprint(encrypted), archive.fileNames());
+            }
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    private SelectedCsv extractCsv(byte[] encrypted, char[] password, String fingerprint, String name) throws Exception {
+        return extractCsvs(encrypted, password, fingerprint, List.of(name)).getFirst();
+    }
+
+    private List<SelectedCsv> extractCsvs(byte[] encrypted, char[] password,
+                                         String fingerprint, List<String> names) throws Exception {
+        assertEquals(inspector.fingerprint(encrypted), fingerprint);
+        Path file = Files.createTempFile(workDir, "test-source-", ".datapack");
+        try {
+            Files.write(file, encrypted);
+            try (var archive = inspector.openCsvArchive(file, password)) {
+                List<SelectedCsv> result = new ArrayList<>();
+                for (var selection : archive.extractCsvs(names)) {
+                    try (var input = archive.openCsv(selection)) {
+                        result.add(new SelectedCsv(selection.fileName(), input.readAllBytes(),
+                                selection.schema(), selection.nullValue()));
+                    }
+                }
+                return result;
+            }
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    private record ArchiveInspection(String fingerprint, List<String> fileNames) {
+    }
+
+    private record SelectedCsv(String fileName, byte[] content, Map<String, String> schema, String nullValue) {
     }
 
     private byte[] payload(String packageType, int declaredCount, String firstValues) {
