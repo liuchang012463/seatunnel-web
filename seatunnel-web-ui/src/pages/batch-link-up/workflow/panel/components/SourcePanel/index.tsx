@@ -145,7 +145,7 @@ function SourcePanel({ selectedNode, onClose, onNodeDataChange, scheduleConfig, 
         eyebrow="Source Config"
         title="来源配置"
         badge="输入节点"
-        desc="上传或选择湖文件区中的文件，配置解析参数与字段 Schema。"
+        desc="上传或选择平台文件库中的文件，配置解析参数与字段 Schema。"
         heroTitle={title}
         heroTag="来源"
         dbType={dbType}

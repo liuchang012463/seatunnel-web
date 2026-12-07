@@ -37,7 +37,7 @@ const sourceRules: ((node: any) => CheckItem | null)[] = [
     }
     if (sourceMode === 'FILE_RESOURCE') {
       if (!String(config.fileResourceId || '').trim()) {
-        return buildError(node, 'fileResourceId', '请选择湖文件区中的文件');
+        return buildError(node, 'fileResourceId', '请选择平台文件库中的文件');
       }
       return null;
     }
@@ -127,7 +127,7 @@ export const generateFileSyncCheckList = (
     const sourceMode = String(sourceConfig.sourceMode || '').toUpperCase();
 
     if (sourceMode === 'WEB_UPLOAD' || sourceMode === 'FILE_RESOURCE') {
-      result.push(buildError(source, 'syncType', '本地文件和湖文件来源只支持全量复制'));
+      result.push(buildError(source, 'syncType', '本地文件和平台文件库来源只支持全量复制'));
     } else if (sourceIsObjectStorage || sinkIsObjectStorage) {
       if (!sourceIsObjectStorage || !sinkIsObjectStorage || sourceType !== sinkType) {
         result.push(buildError(source, 'syncType', 'S3File 增量 update 要求来源和去向使用同一 S3 / MinIO 数据源'));

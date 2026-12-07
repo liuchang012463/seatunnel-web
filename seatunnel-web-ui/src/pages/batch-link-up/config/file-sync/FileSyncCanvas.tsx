@@ -18,7 +18,7 @@ interface FileSyncCanvasProps {
   edges: any[];
   onNodesChange: (nodes: any) => void;
   onNodeDataChange: (nodeId: string, data: any) => void;
-  datasourceOptions: Array<{ label: string; value: string; dbType: string }>;
+  datasourceOptions: Array<{ label: string; value: string; dbType: string; sourceEnabled?: boolean; sinkEnabled?: boolean }>;
   jobDefinitionId?: string | number;
   engineVersion?: string;
 }
@@ -186,7 +186,7 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
           selectedNode={selectedNode}
           onClose={() => setSelectedNode(null)}
           onNodeDataChange={onNodeDataChange}
-          datasourceOptions={datasourceOptions}
+          datasourceOptions={datasourceOptions.filter((item) => item.sourceEnabled !== false)}
           jobDefinitionId={jobDefinitionId}
           engineVersion={engineVersion}
           targetDataSourceId={sinkConfig.dataSourceId}
@@ -199,7 +199,7 @@ const FileSyncCanvasInner: React.FC<FileSyncCanvasProps> = ({
           selectedNode={selectedNode}
           onClose={() => setSelectedNode(null)}
           onNodeDataChange={onNodeDataChange}
-          datasourceOptions={datasourceOptions}
+          datasourceOptions={datasourceOptions.filter((item) => item.sinkEnabled !== false)}
         />
       )}
     </div>

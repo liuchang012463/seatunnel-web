@@ -34,4 +34,7 @@ public class DBOptionVO {
 
     /** True for platform-managed projections such as the Lake ODS Doris source. */
     private Boolean systemManaged;
+
+    /** Stable owner key of the projection, if this datasource is managed. */
+    private String systemKey;
 }

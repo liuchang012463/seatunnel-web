@@ -89,6 +89,7 @@ export const menuData: MenuDataItem[] = [
       { path: '/client', name: '引接引擎管理', icon: <ApiOutlined /> },
       { path: '/operations/metadata-engine', name: '探查引擎管理', icon: <SearchOutlined /> },
       { path: '/lake/warehouse', name: '数据湖集群管理', icon: <ClusterOutlined /> },
+      { path: '/operations/file-lake', name: '文件数据湖', icon: <FolderOpenOutlined /> },
       { path: '/alarm', name: '告警管理', icon: <AlertOutlined /> },
       { path: '/operations/protocol', name: '协议管理', icon: <SwapOutlined /> },
       { path: '/operations/security', name: '安全加密', icon: <SafetyCertificateOutlined /> },

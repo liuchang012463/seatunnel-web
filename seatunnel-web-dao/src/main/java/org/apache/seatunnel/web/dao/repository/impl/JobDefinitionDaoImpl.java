@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.annotation.Resource;
 import lombok.NonNull;
 import org.apache.seatunnel.web.common.enums.ReleaseState;
+import org.apache.seatunnel.web.common.enums.JobDefinitionMode;
 import org.apache.seatunnel.web.dao.entity.JobDefinitionEntity;
 import org.apache.seatunnel.web.dao.mapper.JobDefinitionMapper;
 import org.apache.seatunnel.web.dao.repository.BaseDao;
@@ -133,6 +134,13 @@ public class JobDefinitionDaoImpl
         }
         return jobDefinitionMapper.selectCount(new LambdaQueryWrapper<JobDefinitionEntity>()
                 .eq(MyBatisColumn.getter(JobDefinitionEntity::getSourceDatasourceId), datasourceId)) > 0;
+    }
+
+    @Override
+    public List<JobDefinitionEntity> listFileSyncBySinkDatasourceId(Long datasourceId) {
+        return jobDefinitionMapper.selectList(new LambdaQueryWrapper<JobDefinitionEntity>()
+                .eq(MyBatisColumn.getter(JobDefinitionEntity::getMode), JobDefinitionMode.FILE_SYNC)
+                .eq(MyBatisColumn.getter(JobDefinitionEntity::getSinkDatasourceId), datasourceId));
     }
 
     @Override

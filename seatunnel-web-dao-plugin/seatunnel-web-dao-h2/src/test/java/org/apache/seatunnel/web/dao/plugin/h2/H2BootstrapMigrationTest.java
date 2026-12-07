@@ -14,7 +14,7 @@ class H2BootstrapMigrationTest {
                 .table("t_seatunnel_web_schema_history").locations("classpath:db/migration/h2").outOfOrder(true).load();
         flyway.migrate();
         flyway.validate();
-        assertEquals("1.0.76", flyway.info().current().getVersion().toString());
+        assertEquals("1.0.77", flyway.info().current().getVersion().toString());
         try (var connection = DriverManager.getConnection(url, "sa", "");
              var stmt = connection.createStatement()) {
             // Query real application columns and Quartz tables, not just SQL syntax.
@@ -39,6 +39,7 @@ class H2BootstrapMigrationTest {
             stmt.executeQuery("SELECT log_size, engine_hash, engine_attempt_at FROM t_job_log_archive");
             stmt.executeQuery("SELECT client_id, port, read_from_beginning FROM t_seatunnel_web_edge_agent_config");
             stmt.executeQuery("SELECT edge_agent_config_id FROM t_seatunnel_web_cloud_edge_task");
+            stmt.executeQuery("SELECT config_key, system_data_source_id, mq_notify_enabled FROM t_seatunnel_web_file_lake_config");
             stmt.executeQuery("SELECT LOCK_NAME FROM QRTZ_LOCKS WHERE SCHED_NAME='test'");
             stmt.executeUpdate("INSERT INTO QRTZ_JOB_DETAILS (SCHED_NAME, JOB_NAME, JOB_GROUP, "
                     + "JOB_CLASS_NAME, IS_DURABLE, IS_NONCONCURRENT, IS_UPDATE_DATA, REQUESTS_RECOVERY) "

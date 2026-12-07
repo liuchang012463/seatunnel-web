@@ -9,7 +9,7 @@ export interface ResourceBreadcrumbProps {
   rootLabel?: React.ReactNode;
 }
 
-const ResourceBreadcrumb: React.FC<ResourceBreadcrumbProps> = ({ path, onNavigate, rootLabel = '湖文件' }) => {
+const ResourceBreadcrumb: React.FC<ResourceBreadcrumbProps> = ({ path, onNavigate, rootLabel = '平台文件库' }) => {
   const normalizedPath = normalizeResourcePath(path);
   const items = useMemo(() => {
     const segments = normalizedPath.split('/').filter(Boolean);

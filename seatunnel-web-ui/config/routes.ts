@@ -46,6 +46,7 @@ const businessRoutes = [
   ['/lake/resources', './lake/physical'],
   ['/lake/catalog', './lake/catalog'],
   ['/lake/warehouse', './lake/warehouse'],
+  ['/operations/file-lake', './operations/file-lake'],
   ['/lake/lifecycle', './lake/lifecycle'],
   ['/lake/logical-access', './lake/logical'],
   ['/knowledge-management', './knowledge-management'],

@@ -1395,6 +1395,7 @@ public class DataSourceServiceImpl extends BaseServiceImpl implements DataSource
         option.setLabel(entity.getName());
         option.setDbType(entity.getDbType());
         option.setSystemManaged(Boolean.TRUE.equals(entity.getSystemManaged()));
+        option.setSystemKey(entity.getSystemKey());
         return option;
     }
 

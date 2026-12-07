@@ -69,6 +69,21 @@ class S3FileHoconBuilderTest {
     }
 
     @Test
+    void usesEngineEndpointWhenSetAndDefaultsToWebEndpoint() {
+        for (String runtimeEndpoint : List.of("", "http://engine-store:9000")) {
+            Config result = new S3FileHoconBuilder().buildSinkHocon(context(
+                    Map.of("dbType", "S3", "endpoint", "http://web-store:9000", "runtimeEndpoint",
+                            runtimeEndpoint, "bucket", "lake", "basePath", "/raw",
+                            "accessKey", "access", "secretKey", "secret", "pathStyleAccess", true),
+                    Map.of("targetPath", "/raw/orders")));
+            assertEquals(runtimeEndpoint.isEmpty() ? "http://web-store:9000" : runtimeEndpoint,
+                    result.getString("\"fs.s3a.endpoint\""));
+            assertEquals("/raw/orders", result.getString("path"));
+            assertEquals("/raw/orders-seatunnel-tmp", result.getString("tmp_path"));
+        }
+    }
+
+    @Test
     void buildsIamSourceWithoutStaticKeys() {
         Config result = new S3FileHoconBuilder().buildSourceHocon(context(
                 Map.of(

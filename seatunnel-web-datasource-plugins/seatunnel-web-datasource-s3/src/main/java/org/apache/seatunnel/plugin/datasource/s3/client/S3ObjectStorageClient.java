@@ -36,6 +36,7 @@ import org.apache.seatunnel.web.common.utils.NonNullFunctions;
 import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -100,6 +101,42 @@ public class S3ObjectStorageClient implements ObjectStorageClient {
                 }
             } while (continuationToken != null);
             return new ArrayList<>(entries.values());
+        } finally {
+            client.shutdown();
+        }
+    }
+
+    public record StoredObject(String objectKey, long size, String etag, Instant lastModified) {
+    }
+
+    /** Lists all files under a directory without querying object metadata one by one. */
+    public List<StoredObject> listObjectsRecursively(ObjectStorageConnectionParam param, String path) {
+        String resolved = ObjectStoragePathUtils.resolveWithinBase(param.getBasePath(), path);
+        String prefix = ObjectStoragePathUtils.toDirectoryPrefix(resolved);
+        AmazonS3 client = clientFactory.create(param);
+        try {
+            List<StoredObject> objects = new ArrayList<>();
+            String token = null;
+            do {
+                var page = client.listObjectsV2(new ListObjectsV2Request()
+                        .withBucketName(param.getBucket())
+                        .withPrefix(prefix)
+                        .withContinuationToken(token));
+                for (S3ObjectSummary item : page.getObjectSummaries()) {
+                    String key = item.getKey();
+                    if (key != null && !key.isEmpty() && key.startsWith(prefix) && !key.endsWith("/")) {
+                        Date modified = item.getLastModified();
+                        objects.add(new StoredObject(key, item.getSize(), item.getETag(),
+                                modified == null ? null : modified.toInstant()));
+                    }
+                }
+                String next = page.isTruncated() ? page.getNextContinuationToken() : null;
+                if (page.isTruncated() && (StringUtils.isBlank(next) || next.equals(token))) {
+                    throw new IllegalStateException("S3 listing returned an invalid continuation token");
+                }
+                token = next;
+            } while (token != null);
+            return objects;
         } finally {
             client.shutdown();
         }

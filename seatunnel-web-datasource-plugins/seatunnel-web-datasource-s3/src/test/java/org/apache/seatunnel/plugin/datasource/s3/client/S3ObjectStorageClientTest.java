@@ -51,6 +51,34 @@ class S3ObjectStorageClientTest {
     }
 
     @Test
+    void listsRecursivelyAcrossPagesWithoutDirectoryMarkers() {
+        AmazonS3 s3 = mock(AmazonS3.class);
+        ListObjectsV2Result first = new ListObjectsV2Result();
+        first.getObjectSummaries().add(summary("root/folder/", 0));
+        var nested = summary("root/folder/a.bin", 10L);
+        nested.setETag("tag");
+        first.getObjectSummaries().add(nested);
+        first.setTruncated(true);
+        first.setNextContinuationToken("next");
+        ListObjectsV2Result second = new ListObjectsV2Result();
+        second.getObjectSummaries().add(summary("root/b.bin", 20L));
+        when(s3.listObjectsV2(any(ListObjectsV2Request.class))).thenReturn(first, second);
+
+        var client = new S3ObjectStorageClient(param -> s3);
+        var objects = client.listObjectsRecursively(param(), "/");
+        assertEquals(List.of("root/folder/a.bin", "root/b.bin"),
+                objects.stream().map(S3ObjectStorageClient.StoredObject::objectKey).toList());
+        assertEquals("tag", objects.getFirst().etag());
+        assertEquals(10L, objects.getFirst().size());
+        assertEquals(nested.getLastModified().toInstant(), objects.getFirst().lastModified());
+        var requests = ArgumentCaptor.forClass(ListObjectsV2Request.class);
+        verify(s3, times(2)).listObjectsV2(requests.capture());
+        assertEquals("root/", requests.getValue().getPrefix());
+        assertEquals("next", requests.getValue().getContinuationToken());
+        verify(s3).shutdown();
+    }
+
+    @Test
     void connectivityUsesConfiguredRootPrefix() {
         AmazonS3 amazonS3 = mock(AmazonS3.class);
         when(amazonS3.listObjectsV2(any(ListObjectsV2Request.class)))

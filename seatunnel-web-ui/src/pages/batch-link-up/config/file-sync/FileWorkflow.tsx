@@ -301,7 +301,7 @@ export default function FileWorkflow({
 
 
   const [datasourceOptions, setDatasourceOptions] = useState<
-    Array<{ label: string; value: string; dbType: string; connectorType?: string }>
+    Array<{ label: string; value: string; dbType: string; connectorType?: string; sourceEnabled?: boolean; sinkEnabled?: boolean }>
   >([]);
 
   const jobDefinitionId = params?.id;
@@ -354,12 +354,18 @@ export default function FileWorkflow({
     fetchDataSourceAll().then((res: any) => {
       const raw = res?.data?.bizData || res?.data || [];
       setDatasourceOptions(
-        (Array.isArray(raw) ? raw : []).map((item: any) => ({
-          label: item.name,
-          value: String(item.id),
-          dbType: item.dbType,
-          connectorType: connectorForFileType(item.dbType),
-        })).filter((item: any) => ['FTP', 'SFTP', 'S3', 'MINIO'].includes(item.dbType)),
+        (Array.isArray(raw) ? raw : [])
+          .filter((item: any) => ['FTP', 'SFTP', 'S3', 'MINIO'].includes(item.dbType)
+            && (!item.systemManaged || item.systemKey === 'LAKE_FILE_S3'))
+          .map((item: any) => ({
+            label: item.systemKey === 'LAKE_FILE_S3'
+              ? `${item.name}（系统托管 · 文件数据湖）` : item.name,
+            value: String(item.id),
+            dbType: item.dbType,
+            connectorType: connectorForFileType(item.dbType),
+            sourceEnabled: item.sourceEnabled !== false,
+            sinkEnabled: item.sinkEnabled !== false,
+          })),
       );
     });
   }, []);

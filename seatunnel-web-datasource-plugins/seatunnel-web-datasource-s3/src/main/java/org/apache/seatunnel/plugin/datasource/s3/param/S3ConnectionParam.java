@@ -2,6 +2,7 @@ package org.apache.seatunnel.plugin.datasource.s3.param;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.seatunnel.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.seatunnel.web.spi.enums.DbType;
 import org.apache.seatunnel.web.spi.form.FieldType;
 import org.apache.seatunnel.web.spi.form.FormField;
@@ -40,7 +41,7 @@ public class S3ConnectionParam extends ObjectStorageConnectionParam {
 
     @Override
     public String secretKey() {
-        return secretKey;
+        return PasswordUtils.decodeIfEncrypted(secretKey);
     }
 
     @Override

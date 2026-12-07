@@ -265,10 +265,10 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
       title="来源配置（文件）"
       badge="输入节点"
       desc={isWebUpload ? '选择本地文件或文件夹，作为同步来源' : '配置远程文件来源目录'}
-      heroTitle={isWebUpload ? '本地文件' : isFileResource ? '湖文件' : fileDataSourceLabel(config.dbType) || '来源'}
+      heroTitle={isWebUpload ? '本地文件' : isFileResource ? '平台文件库' : fileDataSourceLabel(config.dbType) || '来源'}
       statusText={isWebUpload
         ? `${assets.length} 个文件已准备`
-        : config.path || (isFileResource ? '未选择湖文件' : '未选择目录')}
+        : config.path || (isFileResource ? '未选择平台文件库' : '未选择目录')}
       heroTag="来源"
       dbType={isWebUpload ? undefined : config.dbType}
       icon={isWebUpload ? <FileOutlined /> : undefined}
@@ -396,7 +396,7 @@ const FileSyncSourcePanel: React.FC<FileSyncSourcePanelProps> = ({
             onChange={updateConfig}
             selectionMode="file"
             title="传输来源"
-            description="从湖文件区选择文件；SeaTunnel 执行节点直接读取对象存储。"
+            description="从平台文件库选择文件；SeaTunnel 执行节点直接读取对象存储。"
             binary
           />
         ) : (

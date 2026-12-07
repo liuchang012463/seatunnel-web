@@ -33,6 +33,8 @@ public interface JobDefinitionDao extends IDao<JobDefinitionEntity> {
 
     boolean existsBySourceDatasourceId(Long datasourceId);
 
+    List<JobDefinitionEntity> listFileSyncBySinkDatasourceId(Long datasourceId);
+
     boolean existsBySinkDatasourceId(Long datasourceId);
 
     List<Long> selectReferencedDatasourceIds(List<Long> datasourceIds);

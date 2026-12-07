@@ -30,6 +30,7 @@ describe('application navigation menu', () => {
         ['引接引擎管理', '/client'],
         ['探查引擎管理', '/operations/metadata-engine'],
         ['数据湖集群管理', '/lake/warehouse'],
+        ['文件数据湖', '/operations/file-lake'],
         ['告警管理', '/alarm'],
         ['协议管理', '/operations/protocol'],
         ['安全加密', '/operations/security'],

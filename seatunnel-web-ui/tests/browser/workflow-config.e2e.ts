@@ -578,7 +578,7 @@ test('imports DMP and SQL from the three-step canvas flow and retries only the f
     const importType = sql ? 'KINGBASE_SQL' : 'DAMENG_DMP';
     await page.goto(`/sync/file-ingest/import/create?type=${sql ? 'SQL' : 'DMP'}&importType=${importType}`);
     const nameInput = page.getByRole('textbox', { name: '任务名称' });
-    await expect(nameInput).toHaveValue(/^文件资源库-至-.+任务$/);
+    await expect(nameInput).toHaveValue(/^平台文件库-至-.+任务$/);
     await nameInput.fill('离线导入验收');
     await page.getByRole('button', { name: /下一步：连接与引擎/ }).click();
     await expect(page.locator('.ant-select-selection-item', { hasText: '验收目标库' })).toBeVisible();
@@ -602,7 +602,7 @@ test('imports DMP and SQL from the three-step canvas flow and retries only the f
     await expect(page.getByRole('alert').filter({ hasText: '启动未完成' })).toBeVisible();
     await expect(page.getByRole('button', { name: '返回上一步' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '保存配置', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: '从文件资源库选择' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: '从平台文件库选择' })).toBeDisabled();
     await expect(page.getByRole('button', { name: '返回任务列表' })).toBeEnabled();
     await page.getByRole('button', { name: '重试启动' }).click();
     await expect(page).toHaveURL(/\/sync\/file-ingest\?tab=offline-import/);

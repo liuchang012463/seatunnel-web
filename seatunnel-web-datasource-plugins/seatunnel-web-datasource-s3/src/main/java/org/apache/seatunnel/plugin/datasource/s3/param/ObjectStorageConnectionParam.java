@@ -17,6 +17,8 @@ public abstract class ObjectStorageConnectionParam implements ConnectionParam {
             placeholder = "https://s3.cn-north-1.amazonaws.com.cn")
     private String endpoint;
 
+    private String runtimeEndpoint;
+
     @FormField(label = "Region", required = true, order = 2, defaultValue = "us-east-1")
     private String region = "us-east-1";
 

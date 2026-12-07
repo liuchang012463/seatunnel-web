@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Destination for best-effort MQ notifications after file-resource uploads.
+ * Destination for best-effort MQ notifications after completed FILE_SYNC jobs.
  *
  * <p>Lives under {@code seatunnel.message.file-mq} next to the shared broker
  * settings. Broker credentials stay in {@code seatunnel.message.broker}; this
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 public class FileMqProperties {
 
     /**
-     * When false, upload success never attempts MQ publish.
+     * When false, completed file syncs never attempt MQ publish.
      */
     private boolean enabled = true;
 

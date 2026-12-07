@@ -1,0 +1,22 @@
+CREATE TABLE t_seatunnel_web_file_lake_config (
+    id BIGINT NOT NULL PRIMARY KEY,
+    config_key VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL DEFAULT '文件数据湖',
+    endpoint VARCHAR(512) NOT NULL,
+    runtime_endpoint VARCHAR(512),
+    bucket VARCHAR(255) NOT NULL,
+    base_path VARCHAR(512) NOT NULL DEFAULT '/',
+    region VARCHAR(64) NOT NULL DEFAULT 'us-east-1',
+    path_style_access TINYINT NOT NULL DEFAULT 1,
+    access_key VARCHAR(255) NOT NULL,
+    secret_key VARCHAR(512) NOT NULL,
+    mq_notify_enabled TINYINT NOT NULL DEFAULT 1,
+    system_data_source_id BIGINT,
+    conn_status VARCHAR(64),
+    last_error VARCHAR(1000),
+    create_user_id INT,
+    update_user_id INT,
+    create_time DATETIME,
+    update_time DATETIME,
+    CONSTRAINT uk_file_lake_config_key UNIQUE (config_key)
+);

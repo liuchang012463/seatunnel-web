@@ -103,7 +103,7 @@ function buildInitialGraph(
 
   // 节点标题用中文短名，避免画布上显示 DAMENG / KINGBASE
   const sourceTitle =
-    (isFileResourceSource ? '湖文件' : isWebUploadSource ? '本地文件' : getFriendlyDbName(sourceType)) ||
+    (isFileResourceSource ? '平台文件库' : isWebUploadSource ? '本地文件' : getFriendlyDbName(sourceType)) ||
     '输入端';
 
   const sinkTitle = getFriendlyDbName(targetType) || '输出端';

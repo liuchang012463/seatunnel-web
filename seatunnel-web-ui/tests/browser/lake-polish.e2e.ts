@@ -115,7 +115,7 @@ for (const viewport of viewports) {
       await expect(page.locator('.ant-select-selection-item', { hasText: '验收目标库' })).toBeVisible();
       await page.getByRole('button', { name: '下一步：导入配置' }).click();
       await page.locator('.react-flow__node[data-id="source"]').click();
-      await page.getByRole('button', { name: '从文件资源库选择' }).click();
+      await page.getByRole('button', { name: '从平台文件库选择' }).click();
       const picker = page.getByRole('dialog', { name: '选择 .dmp 文件' });
       await expect(picker).toBeVisible();
       const input = picker.locator('input[type=file]').first();

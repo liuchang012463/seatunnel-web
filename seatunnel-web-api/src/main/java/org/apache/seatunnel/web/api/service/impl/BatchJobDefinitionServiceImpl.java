@@ -2,6 +2,7 @@ package org.apache.seatunnel.web.api.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.Resource;
+import org.apache.seatunnel.web.api.lake.file.FileLakeTargetGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seatunnel.web.api.governance.JobGovernanceService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -123,6 +124,9 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
     @Resource
     private LakeExactSingleProjectionApplicationService lakeProjectionApplicationService;
 
+    @Resource
+    private FileLakeTargetGuard fileLakeTargetGuard;
+
     @Autowired(required = false)
     private JobGovernanceService jobGovernanceService;
 
@@ -146,6 +150,9 @@ public class BatchJobDefinitionServiceImpl extends BaseServiceImpl implements Ba
             JobDefinitionModeHandler handler = getAndValidateHandler(command);
             JobDefinitionAnalysisResult analysis = handler.analyze(command);
             dataSourceUsageValidator.validate(analysis);
+            if (command instanceof BatchFileSyncJobSaveCommand sync && fileLakeTargetGuard != null) {
+                fileLakeTargetGuard.validate(sync, analysis.getSinkDatasourceId());
+            }
 
             JobDefinitionEntity existing = command.getId() == null
                     ? null

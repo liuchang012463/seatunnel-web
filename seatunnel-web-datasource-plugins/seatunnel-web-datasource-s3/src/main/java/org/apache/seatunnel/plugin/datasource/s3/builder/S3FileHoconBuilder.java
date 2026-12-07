@@ -6,6 +6,7 @@ import com.typesafe.config.ConfigFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.seatunnel.plugin.datasource.api.hocon.DataSourceHoconBuilder;
 import org.apache.seatunnel.plugin.datasource.api.hocon.HoconBuildContext;
+import org.apache.seatunnel.plugin.datasource.api.utils.PasswordUtils;
 import org.apache.seatunnel.plugin.datasource.s3.client.ObjectStoragePathUtils;
 import org.apache.seatunnel.web.common.utils.FileFilterOptions;
 
@@ -78,7 +79,8 @@ public class S3FileHoconBuilder implements DataSourceHoconBuilder {
 
     private Map<String, Object> connectionValues(HoconBuildContext context) {
         Map<String, Object> connection = values(context.getConnectionConfig());
-        String endpoint = require(connection, "endpoint");
+        String endpoint = hasText(connection.get("runtimeEndpoint"))
+                ? String.valueOf(connection.get("runtimeEndpoint")) : require(connection, "endpoint");
         String bucket = require(connection, "bucket");
         String dbType = defaultString(connection.get("dbType"), "S3").toUpperCase(Locale.ROOT);
         String credentialMode = defaultString(connection.get("credentialMode"), "STATIC")
@@ -99,7 +101,7 @@ public class S3FileHoconBuilder implements DataSourceHoconBuilder {
         } else {
             result.put("fs.s3a.aws.credentials.provider", STATIC_PROVIDER);
             result.put("access_key", require(connection, "accessKey"));
-            result.put("secret_key", require(connection, "secretKey"));
+            result.put("secret_key", PasswordUtils.decodeIfEncrypted(require(connection, "secretKey")));
         }
 
         boolean pathStyle = "MINIO".equals(dbType)

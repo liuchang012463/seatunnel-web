@@ -662,7 +662,9 @@ const CommonClientLinkSection: React.FC<CommonClientLinkSectionProps> = ({
   const targetOptions = useMemo(
     () =>
       targetDataSources.map((item) => ({
-        label: item.name ?? item.label ?? "",
+        label: item.systemKey === "LAKE_FILE_S3"
+          ? `${item.name ?? item.label}（系统托管 · 文件数据湖）`
+          : item.name ?? item.label ?? "",
         value: String(item.id ?? item.value ?? ""),
       })),
     [targetDataSources]
