@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Cipher;
@@ -36,6 +37,7 @@ import java.util.zip.ZipInputStream;
 /** Authenticates and validates DRPK1 packages without extracting files. */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class DatapackPackageInspector {
 
     private static final byte[] MAGIC = "DRPK1".getBytes(StandardCharsets.US_ASCII);
@@ -47,6 +49,7 @@ public class DatapackPackageInspector {
     private static final int MAX_ZIP_ENTRIES = 10_000;
     private static final int MAX_TABLE_COLUMNS = 4096;
     private static final int MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+    private static final String ATTACHMENTS_PREFIX = "attachments/";
     // The Light exporter reads DECIMAL metadata from MySQL, which supports up to 65 digits of precision.
     private static final int MAX_DECIMAL_PRECISION = 65;
     private static final int MAX_DECIMAL_SCALE = 30;
@@ -370,33 +373,85 @@ public class DatapackPackageInspector {
             throw invalid("数据包日期格式字段无效");
         }
         JsonNode rawTables = manifest.get("tables");
+        JsonNode externalTables = manifest.get("externalTables");
         if (nullValue == null || rawTables == null || !rawTables.isArray()
-                || rawTables.isEmpty() || rawTables.size() > MAX_ZIP_ENTRIES) {
+                || (externalTables != null && !externalTables.isArray())) {
+            throw invalid("数据包表清单格式无效");
+        }
+        int externalTableCount = externalTables == null ? 0 : externalTables.size();
+        int tableCount = rawTables.size() + externalTableCount;
+        if (tableCount == 0 || tableCount > MAX_ZIP_ENTRIES) {
             throw invalid("数据包表清单无效或超过上限");
         }
 
         List<CsvTable> tables = new ArrayList<>();
         Set<String> declaredFiles = new LinkedHashSet<>();
         for (JsonNode rawTable : rawTables) {
-            if (!rawTable.isObject()) {
-                throw invalid("数据包表清单格式无效");
+            tables.add(readCsvTable(rawTable, declaredFiles, false));
+        }
+        if (externalTables != null) {
+            for (JsonNode rawTable : externalTables) {
+                tables.add(readCsvTable(rawTable, declaredFiles, true));
             }
-            String fileName = text(rawTable.get("fileName"), 1024);
-            validateZipMemberName(fileName, false);
-            if ("manifest.json".equals(fileName) || !fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".csv")
-                    || !declaredFiles.add(fileName)) {
-                throw invalid("数据包 CSV 文件名无效或重复");
+        }
+
+        Set<String> actualDataFiles = new LinkedHashSet<>(zipFiles);
+        actualDataFiles.remove("manifest.json");
+        // Light packages attachments alongside external tables without declaring them in the manifest.
+        // They are scanned under the same ZIP limits but never listed as importable CSVs.
+        Set<String> attachments = new HashSet<>();
+        if (externalTableCount > 0) {
+            zipFiles.stream().filter(name -> name.startsWith(ATTACHMENTS_PREFIX)).forEach(attachments::add);
+            actualDataFiles.removeAll(attachments);
+        }
+        if (!actualDataFiles.equals(declaredFiles)) {
+            log.warn("离线 CSV 数据包文件清单不匹配：声明 {} 项，实际 {} 项，附件 {} 项",
+                    declaredFiles.size(), actualDataFiles.size(), attachments.size());
+            throw invalid("ZIP 文件项与数据包清单不匹配");
+        }
+        for (String directory : zipDirectories) {
+            if (declaredFiles.stream().noneMatch(name -> name.startsWith(directory))
+                    && attachments.stream().noneMatch(name -> name.startsWith(directory))) {
+                throw invalid("数据包包含未在清单中的目录");
             }
-            JsonNode rowCount = rawTable.get("rowCount");
-            JsonNode rawColumns = rawTable.get("columns");
-            if (rowCount == null || !rowCount.isIntegralNumber() || !rowCount.canConvertToLong()
-                    || rowCount.longValue() < 0 || rawColumns == null || !rawColumns.isArray()
-                    || rawColumns.isEmpty() || rawColumns.size() > MAX_TABLE_COLUMNS) {
-                throw invalid("数据包表记录数或字段清单无效");
+        }
+        if (externalTableCount > 0) {
+            log.debug("已校验 Light 离线 CSV 数据包：常规表 {} 张，外部表 {} 张，跳过附件 {} 项",
+                    rawTables.size(), externalTableCount, attachments.size());
+        }
+        return new CsvArchive(List.copyOf(tables), nullValue);
+    }
+
+    private CsvTable readCsvTable(JsonNode rawTable, Set<String> declaredFiles, boolean external) {
+        if (!rawTable.isObject()) {
+            throw invalid("数据包表清单格式无效");
+        }
+        String fileName = text(rawTable.get("fileName"), 1024);
+        validateZipMemberName(fileName, false);
+        if (!fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".csv") || !declaredFiles.add(fileName)) {
+            throw invalid("数据包 CSV 文件名无效或重复");
+        }
+        JsonNode rowCount = rawTable.get("rowCount");
+        JsonNode rawColumns = rawTable.get("columns");
+        if (rowCount == null || !rowCount.isIntegralNumber() || !rowCount.canConvertToLong()
+                || rowCount.longValue() < 0 || rawColumns == null || !rawColumns.isArray()
+                || rawColumns.isEmpty() || rawColumns.size() > MAX_TABLE_COLUMNS) {
+            throw invalid("数据包表记录数或字段清单无效");
+        }
+
+        List<CsvColumn> columns = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        if (external) {
+            // External form manifests only carry names in CSV header order, with no JDBC type metadata.
+            for (JsonNode rawColumn : rawColumns) {
+                String name = rawColumn.isTextual() ? text(rawColumn, 256) : null;
+                if (name == null || !names.add(name)) {
+                    throw invalid("数据包外部表字段名无效或重复");
+                }
+                columns.add(new CsvColumn(columns.size() + 1, name, "string"));
             }
-            List<CsvColumn> columns = new ArrayList<>();
+        } else {
             Set<Integer> ordinals = new HashSet<>();
-            Set<String> names = new HashSet<>();
             for (JsonNode rawColumn : rawColumns) {
                 if (!rawColumn.isObject()) {
                     throw invalid("数据包字段清单格式无效");
@@ -413,23 +468,8 @@ public class DatapackPackageInspector {
                         toSeaTunnelType(type, rawColumn.get("size"), rawColumn.get("decimalDigits"))));
             }
             columns.sort(java.util.Comparator.comparingInt(CsvColumn::ordinalPosition));
-            tables.add(new CsvTable(fileName, rowCount.longValue(), List.copyOf(columns)));
         }
-        if (!zipFiles.contains("manifest.json")) {
-            throw invalid("数据包缺少根目录 manifest.json");
-        }
-        Set<String> actualDataFiles = new LinkedHashSet<>(zipFiles);
-        actualDataFiles.remove("manifest.json");
-        if (!actualDataFiles.equals(declaredFiles)) {
-            throw invalid("ZIP 文件项与数据包清单不匹配");
-        }
-        for (String directory : zipDirectories) {
-            String prefix = directory.endsWith("/") ? directory : directory + "/";
-            if (declaredFiles.stream().noneMatch(name -> name.startsWith(prefix))) {
-                throw invalid("数据包包含未在清单中的目录");
-            }
-        }
-        return new CsvArchive(List.copyOf(tables), nullValue);
+        return new CsvTable(fileName, rowCount.longValue(), List.copyOf(columns));
     }
 
     private static void validateZipMemberName(String name, boolean directory) {

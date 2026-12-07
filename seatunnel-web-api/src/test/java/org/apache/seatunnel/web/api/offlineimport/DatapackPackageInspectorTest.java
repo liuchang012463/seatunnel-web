@@ -155,6 +155,45 @@ class DatapackPackageInspectorTest {
     }
 
     @Test
+    void listsLightStaticAndExternalTablesButDoesNotExposeAttachments() throws Exception {
+        String attachment = "attachments/formABC/record123/fieldFile/source.csv";
+        String externalCsv = "record_uuid,fieldFile\r\nrecord123,formABC/record123/fieldFile/source.csv\r\n";
+        byte[] encrypted = lightPackage(List.of("orders.csv"), List.of("orders.csv", "formABC.csv",
+                        "attachments/", attachment),
+                List.of("id,name\r\n1,sample\r\n", externalCsv, "", "opaque attachment"));
+
+        DatapackPackageInspector.CsvArchiveInspection inspection =
+                inspector.inspectCsvArchive(encrypted, "secret".toCharArray());
+        assertEquals(List.of("orders.csv", "formABC.csv"), inspection.fileNames());
+        List<DatapackPackageInspector.CsvSelection> selected = inspector.extractCsvs(
+                encrypted, "secret".toCharArray(), inspection.fingerprint(), List.of("formABC.csv", "orders.csv"));
+        assertArrayEquals(externalCsv.getBytes(StandardCharsets.UTF_8), selected.getFirst().content());
+        assertEquals(List.of("record_uuid", "fieldFile"), new ArrayList<>(selected.getFirst().schema().keySet()));
+        assertEquals(Map.of("record_uuid", "string", "fieldFile", "string"), selected.getFirst().schema());
+        assertEquals("long", selected.getLast().schema().get("id"));
+        assertThrows(IllegalArgumentException.class, () -> inspector.extractCsv(
+                encrypted, "secret".toCharArray(), inspection.fingerprint(), attachment));
+    }
+
+    @Test
+    void acceptsLightPackagesExportingOnlyExternalTables() throws Exception {
+        byte[] encrypted = lightPackage(List.of(), List.of("formABC.csv"), List.of("record_uuid,fieldFile\r\n"));
+        assertEquals(List.of("formABC.csv"), inspector.inspectCsvArchive(encrypted, "secret".toCharArray()).fileNames());
+    }
+
+    @Test
+    void lightExtensionStillRejectsMissingDuplicateAndUnlistedTablesAndUnsafeAttachments() throws Exception {
+        byte[] missing = lightPackage(List.of("orders.csv"), List.of("orders.csv"), List.of(""));
+        byte[] duplicate = lightPackage(List.of("formABC.csv"), List.of("formABC.csv"), List.of(""));
+        byte[] unlisted = lightPackage(List.of(), List.of("formABC.csv", "undeclared.csv"), List.of("", ""));
+        byte[] unsafe = lightPackage(List.of(), List.of("formABC.csv", "attachments/../unsafe.pdf"), List.of("", ""));
+        for (byte[] encrypted : List.of(missing, duplicate, unlisted, unsafe)) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> inspector.inspectCsvArchive(encrypted, "secret".toCharArray()));
+        }
+    }
+
+    @Test
     void mapsDecimalColumnsToSeaTunnelPrecisionAndScale() throws Exception {
         List<String> names = List.of("decimal.csv");
         byte[] encrypted = encrypt(zip(
@@ -254,6 +293,15 @@ class DatapackPackageInspectorTest {
 
     private byte[] csvManifest(List<String> fileNames, long rowCount) {
         return csvManifest(fileNames, rowCount, false, null, null);
+    }
+
+    private byte[] lightPackage(List<String> staticTables, List<String> entries, List<String> contents) throws Exception {
+        String legacy = new String(csvManifest(staticTables, 1), StandardCharsets.UTF_8);
+        String manifest = legacy.substring(0, legacy.length() - 1) + """
+                ,"externalTables":[{"formKey":"formABC","formName":"调查表","schemaHash":"test-hash",
+                "fileName":"formABC.csv","rowCount":1,"columns":["record_uuid","fieldFile"]}]}
+                """;
+        return encrypt(zip(manifest.getBytes(StandardCharsets.UTF_8), entries, contents), "secret".toCharArray());
     }
 
     private byte[] csvManifest(
