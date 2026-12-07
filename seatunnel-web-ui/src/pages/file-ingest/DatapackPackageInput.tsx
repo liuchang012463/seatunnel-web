@@ -72,6 +72,10 @@ export function useDatapackPackage(initial?: { resource: FileResource; inspectio
       )) {
         throw new Error(response?.message || response?.msg || '提取 CSV 失败');
       }
+      const attachmentCount = data.reduce((count, item) => count + (item.attachmentCount ?? 0), 0);
+      if (attachmentCount > 0) {
+        message.success(`已提取并同步保存 ${attachmentCount} 个关联附件到平台文件库`);
+      }
       return {
         packageResourceId: String(resource.id),
         packageName: resource.name,

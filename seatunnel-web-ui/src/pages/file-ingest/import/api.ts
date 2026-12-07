@@ -44,6 +44,7 @@ export interface OfflineDatapackCsvSelection {
   schema: Record<string, string>;
   columnNames?: string[];
   nullValue: string;
+  attachmentCount?: number | null;
 }
 
 export interface OfflineImportOptions {

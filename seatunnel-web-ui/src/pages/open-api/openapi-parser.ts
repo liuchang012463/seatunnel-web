@@ -108,6 +108,7 @@ const businessGroups: Record<string, string> = {
   BUSINESS_SYSTEM_TAG: "业务系统",
   OFFLINE_IMPORT_TASK_TAG: "离线导入",
   FILE_LAKE_TAG: "文件数据湖",
+  DATAPACK_ATTACHMENT_TAG: "数据包答卷附件",
   FILE_RESOURCE_TAG: "平台文件库",
   FILE_UPLOAD_TAG: "文件上传",
   LAKE_WAREHOUSE_TAG: "数据湖集群",
