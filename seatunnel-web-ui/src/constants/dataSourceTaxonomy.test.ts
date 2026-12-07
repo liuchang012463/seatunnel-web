@@ -49,7 +49,7 @@ describe('dataSourceTaxonomy', () => {
     expect(buildCategoryFilterOptions([], false)).toEqual([]);
     expect(buildGroupedDataSourceOptions(['POSTGRESQL', 'POSTGRE_SQL', 'WEB_UPLOAD', 'FILE_RESOURCE'])).toEqual([
       { label: '关系型数据库', options: [{ value: 'POSTGRE_SQL', label: 'PostgreSQL' }] },
-      { label: '文件与对象存储', options: [{ value: 'WEB_UPLOAD', label: '本地文件' }, { value: 'FILE_RESOURCE', label: '文件资源库' }] },
+      { label: '文件与对象存储', options: [{ value: 'WEB_UPLOAD', label: '本地文件' }, { value: 'FILE_RESOURCE', label: '平台文件库' }] },
     ]);
     expect(DATA_SOURCE_REGISTRY.filter(({ cloudEdgeTarget }) => cloudEdgeTarget)).toHaveLength(11);
   });

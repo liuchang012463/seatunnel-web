@@ -74,7 +74,7 @@ export const menuData: MenuDataItem[] = [
         path: '/lake/file-resources',
         // 两个历史业务路径共用侧栏高亮，菜单仍指向规范路径。
         key: '/:fileResourceScope(lake|sync)/file-resources',
-        name: '文件资源库',
+        name: '平台文件库',
         icon: <FolderOpenOutlined />,
       },
       { path: '/sync/cloud-edge', name: '云边协同接入', icon: <CloudServerOutlined /> },

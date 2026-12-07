@@ -70,7 +70,7 @@ public class FileResourceController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "uploadFileResources", description = "上传文件或文件夹到文件资源库")
+    @Operation(summary = "uploadFileResources", description = "上传文件或文件夹到平台文件库")
     public Result<List<FileResourceVO>> upload(
             @RequestParam(value = "path", required = false) String path,
             @RequestParam("files") MultipartFile[] files,

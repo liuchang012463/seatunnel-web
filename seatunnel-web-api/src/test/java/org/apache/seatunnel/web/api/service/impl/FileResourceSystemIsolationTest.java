@@ -1,6 +1,5 @@
 package org.apache.seatunnel.web.api.service.impl;
 
-import org.apache.seatunnel.web.api.fileresource.FileResourceMqNotifier;
 import org.apache.seatunnel.web.api.fileresource.FileResourcePathUtils;
 import org.apache.seatunnel.web.api.fileresource.storage.FileResourceStorageProvider;
 import org.apache.seatunnel.web.api.fileresource.storage.StorageObjectMetadata;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -41,7 +41,6 @@ class FileResourceSystemIsolationTest {
     private final Map<String, byte[]> objects = new HashMap<>();
     private final FileResourceStorageProvider storage = mock(FileResourceStorageProvider.class);
     private final FileUploadRecordPersistenceService history = mock(FileUploadRecordPersistenceService.class);
-    private final FileResourceMqNotifier mq = mock(FileResourceMqNotifier.class);
     private final FileResourceServiceImpl service = new FileResourceServiceImpl();
 
     @BeforeEach
@@ -85,8 +84,20 @@ class FileResourceSystemIsolationTest {
         ReflectionTestUtils.setField(service, "fileResourceDao", dao);
         ReflectionTestUtils.setField(service, "storageProvider", storage);
         ReflectionTestUtils.setField(service, "fileUploadRecordPersistenceService", history);
-        ReflectionTestUtils.setField(service, "fileResourceMqNotifier", mq);
         ReflectionTestUtils.setField(service, "currentUserProvider", user);
+    }
+
+    @Test
+    void userUploadWritesHistoryWithoutRegisteringMqNotification() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            var results = service.upload("/", new MultipartFile[]{csv("orders.csv")}, null);
+            assertEquals("/orders.csv", results.getFirst().getLogicalPath());
+            verify(history).insert(any());
+            assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -114,7 +125,7 @@ class FileResourceSystemIsolationTest {
             assertEquals(file.getObjectKey(), service.resolve(id).getObjectKey());
             assertTrue(service.preview(id, null).toString().contains("order"));
         }
-        verifyNoInteractions(history, mq);
+        verifyNoInteractions(history);
         verify(storage, never()).createDirectory(anyString());
     }
 
@@ -140,7 +151,7 @@ class FileResourceSystemIsolationTest {
         assertThrows(ServiceException.class,
                 () -> service.uploadInternalResources(LEGACY, new MultipartFile[]{csv("new.csv")}, null));
         verify(storage, never()).ensureBucket();
-        verifyNoInteractions(history, mq);
+        verifyNoInteractions(history);
     }
 
     @Test
@@ -152,7 +163,7 @@ class FileResourceSystemIsolationTest {
         assertFalse(objects.containsKey("resources" + INTERNAL + "/first.csv"));
         assertEquals("DELETED", rows.get(INTERNAL + "/first.csv").getStatus());
         assertTrue(service.list("/").isEmpty());
-        verifyNoInteractions(history, mq);
+        verifyNoInteractions(history);
     }
 
     private static MockMultipartFile csv(String name) {

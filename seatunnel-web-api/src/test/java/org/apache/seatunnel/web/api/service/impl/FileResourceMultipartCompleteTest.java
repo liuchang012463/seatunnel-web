@@ -2,7 +2,6 @@ package org.apache.seatunnel.web.api.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.seatunnel.web.api.fileresource.FileResourceMqNotifier;
 import org.apache.seatunnel.web.api.fileresource.storage.FileResourceStorageProvider;
 import org.apache.seatunnel.web.api.fileresource.storage.StorageObjectMetadata;
 import org.apache.seatunnel.web.api.security.CurrentUserProvider;
@@ -22,11 +21,9 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -59,7 +56,6 @@ class FileResourceMultipartCompleteTest {
     private FileUploadRecordPersistenceService persistenceService;
     private CurrentUserProvider currentUserProvider;
     private FileResourceStorageProvider storageProvider;
-    private FileResourceMqNotifier mqNotifier;
     private FileResourceServiceImpl service;
 
     @BeforeEach
@@ -70,7 +66,6 @@ class FileResourceMultipartCompleteTest {
         persistenceService = mock(FileUploadRecordPersistenceService.class);
         currentUserProvider = mock(CurrentUserProvider.class);
         storageProvider = mock(FileResourceStorageProvider.class);
-        mqNotifier = mock(FileResourceMqNotifier.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<org.apache.seatunnel.web.api.fileresource.FileResourceReferenceChecker> checkers =
                 mock(ObjectProvider.class);
@@ -103,7 +98,6 @@ class FileResourceMultipartCompleteTest {
         ReflectionTestUtils.setField(service, "storageProvider", storageProvider);
         ReflectionTestUtils.setField(service, "objectMapper", new ObjectMapper());
         ReflectionTestUtils.setField(service, "referenceCheckers", checkers);
-        ReflectionTestUtils.setField(service, "fileResourceMqNotifier", mqNotifier);
     }
 
     @AfterEach
@@ -114,7 +108,7 @@ class FileResourceMultipartCompleteTest {
     }
 
     @Test
-    void completePublishesMqOnlyAfterCommit() {
+    void completePersistsWithoutRegisteringMqNotification() {
         FileUploadRecord record = uploadingRecord("/docs/a.txt");
         when(fileUploadRecordDao.queryByIdForUpdate(RECORD_ID)).thenReturn(record);
         when(storageProvider.completeMultipartUpload(anyString(), anyString(), anyList()))
@@ -127,16 +121,8 @@ class FileResourceMultipartCompleteTest {
 
         assertEquals("/docs/a.txt", vo.getLogicalPath());
         assertEquals(FILE_SIZE, vo.getSize());
-        verify(mqNotifier, never()).notifyUploaded(any(), anyLong());
 
-        List<TransactionSynchronization> syncs =
-                new ArrayList<>(TransactionSynchronizationManager.getSynchronizations());
-        assertEquals(1, syncs.size());
-        syncs.get(0).afterCommit();
-
-        ArgumentCaptor<FileResource> resourceCaptor = ArgumentCaptor.forClass(FileResource.class);
-        verify(mqNotifier).notifyUploaded(resourceCaptor.capture(), eq(RECORD_ID));
-        assertEquals(FILE_SIZE, resourceCaptor.getValue().getSize());
+        assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
         assertEquals("SUCCESS", record.getStatus());
         assertEquals(record.getCreateTime(), record.getStartedAt());
         assertNotNull(record.getFinishedAt());
@@ -162,7 +148,6 @@ class FileResourceMultipartCompleteTest {
         verify(storageProvider).delete(record.getObjectKey());
         verify(persistenceService).markFailed(
                 eq(RECORD_ID), anyString(), any(Date.class), any(Date.class), anyLong());
-        verify(mqNotifier, never()).notifyUploaded(any(), anyLong());
         assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
     }
 
@@ -186,7 +171,6 @@ class FileResourceMultipartCompleteTest {
 
         assertEquals(55L, vo.getId());
         verify(storageProvider, never()).completeMultipartUpload(anyString(), anyString(), anyList());
-        verify(mqNotifier, never()).notifyUploaded(any(), anyLong());
     }
 
     @Test
@@ -244,7 +228,6 @@ class FileResourceMultipartCompleteTest {
         verify(persistenceService).markFailed(
                 eq(RECORD_ID), anyString(), any(Date.class), any(Date.class), anyLong());
         verify(storageProvider, never()).completeMultipartUpload(anyString(), anyString(), anyList());
-        verify(mqNotifier, never()).notifyUploaded(any(), anyLong());
     }
 
     private static FileUploadRecord uploadingRecord(String logicalPath) {

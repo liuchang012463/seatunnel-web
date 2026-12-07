@@ -59,7 +59,7 @@ export const getFriendlyDbName = (item: any) => {
       duckdb: "DuckDB",
       sqlite: "SQLite",
     };
-    return formatNames[fmt] || "文件资源库";
+    return formatNames[fmt] || "平台文件库";
   }
   const registryLabel = DATA_SOURCE_REGISTRY.find(
     (entry) => entry.dbType === dbType,

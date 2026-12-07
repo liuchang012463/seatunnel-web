@@ -107,7 +107,7 @@ const businessGroups: Record<string, string> = {
   DATA_INVENTORY_TAG: "数据资产",
   BUSINESS_SYSTEM_TAG: "业务系统",
   OFFLINE_IMPORT_TASK_TAG: "离线导入",
-  FILE_RESOURCE_TAG: "文件资源库",
+  FILE_RESOURCE_TAG: "平台文件库",
   FILE_UPLOAD_TAG: "文件上传",
   LAKE_WAREHOUSE_TAG: "数据湖集群",
   OPENMETADATA_SERVER_TAG: "探查引擎",

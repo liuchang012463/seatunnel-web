@@ -19,7 +19,7 @@ export const routeTitles = (() => {
   // Hidden or secondary pages that do not have their own menu entry.
   onlineIngestionTabs.forEach(({ path, label }) => titles.set(path, label));
   titles.set('/data-source/master-data', '主数据管理');
-  titles.set('/sync/file-resources', '文件资源库');
+  titles.set('/sync/file-resources', '平台文件库');
   return titles;
 })();
 

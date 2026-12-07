@@ -194,7 +194,7 @@ const TYPE_ALIASES: ReadonlyMap<string, string> = new Map([
 
 /** 已保存任务的来源值与握手协议仅用于显示，不出现在数据源新建选项中。 */
 const DISPLAY_ONLY_TYPES: Record<string, { label: string; category: DataSourceCategoryKey }> = {
-  FILE_RESOURCE: { label: '文件资源库', category: 'FILE_TRANSFER' },
+  FILE_RESOURCE: { label: '平台文件库', category: 'FILE_TRANSFER' },
   WEB_UPLOAD: { label: '本地文件', category: 'FILE_TRANSFER' },
   LOCAL_FILE: { label: '本地文件', category: 'FILE_TRANSFER' },
   FILE: { label: '本地文件', category: 'FILE_TRANSFER' },

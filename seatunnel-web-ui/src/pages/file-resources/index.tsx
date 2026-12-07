@@ -391,7 +391,14 @@ const FileResourcesPage: React.FC = () => {
           message={<>正在为任务选择文件资源<HelpHint topic="任务文件选择">选择文件后会返回任务配置页，并保留当前配置。</HelpHint></>}
           action={<Button onClick={() => returnTo && history.push(returnTo)}>返回任务</Button>}
         />
-      ) : null}
+      ) : (
+        <Alert
+          className="file-resources-page__selection-alert"
+          type="info"
+          showIcon
+          message="平台自用文件存储，用于离线导入、附件托管与同步素材。原文件入湖请使用文件同步。"
+        />
+      )}
 
       <Card className="file-resources-page__workspace" variant="borderless">
         {Object.entries(uploadProgress).length > 0 ? (

@@ -14,10 +14,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
-import org.apache.seatunnel.web.api.fileresource.FileResourceMqNotifier;
 import org.apache.seatunnel.web.api.fileresource.FileResourcePathUtils;
 import org.apache.seatunnel.web.api.fileresource.FileResourceReferenceChecker;
-import org.apache.seatunnel.web.api.fileresource.FileResourceUploadCommitHooks;
 import org.apache.seatunnel.web.api.fileresource.FileResourceWordPdfConverter;
 import org.apache.seatunnel.web.api.fileresource.duckdb.DuckDbCatalogReader;
 import org.apache.seatunnel.web.api.fileresource.duckdb.DuckDbCatalogVO;
@@ -142,9 +140,6 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
 
     @Resource
     private ObjectProvider<FileResourceReferenceChecker> referenceCheckers;
-
-    @Resource
-    private FileResourceMqNotifier fileResourceMqNotifier;
 
     @Override
     public List<FileResourceVO> list(String path) {
@@ -295,10 +290,6 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
                 if (existing == null || DELETED.equalsIgnoreCase(previousStatus)) {
                     mutations.add(new ResourceMutation(resource.getId(),
                             previousStatus));
-                }
-                if (record != null) {
-                    FileResourceUploadCommitHooks.runAfterCommit(
-                            () -> fileResourceMqNotifier.notifyUploaded(resource, record.getId()));
                 }
             }
             if (record != null) {
@@ -520,8 +511,6 @@ public class FileResourceServiceImpl implements FileResourceService, FileResourc
                 mutations.add(new ResourceMutation(resource.getId(), previousStatus));
             }
             markUploadRecord(record, SUCCESS, null);
-            FileResourceUploadCommitHooks.runAfterCommit(
-                    () -> fileResourceMqNotifier.notifyUploaded(resource, record.getId()));
             return toVO(resource);
         } catch (Exception e) {
             if (!storageCompleted) {

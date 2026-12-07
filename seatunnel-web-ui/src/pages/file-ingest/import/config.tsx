@@ -104,7 +104,7 @@ const OfflineImportConfigPage: React.FC = () => {
     || '尚未选择目标数据源';
   const basicConfigForPanel = {
     ...basicConfig,
-    sourceType: '文件资源库',
+    sourceType: '平台文件库',
     targetType: targetLabel,
     mode: isDatapack ? '离线数据包单表导入' : 'DMP/SQL 导入',
     showClientId: false,
@@ -676,7 +676,7 @@ const OfflineImportConfigPage: React.FC = () => {
         importType: OFFLINE_IMPORT_TYPE_LABELS[task.importType],
       },
       source: {
-        type: '文件资源库',
+        type: '平台文件库',
         fileName: file?.name,
         fileSize: file?.size,
       },
@@ -757,7 +757,7 @@ const OfflineImportConfigPage: React.FC = () => {
           <Button icon={<InboxOutlined />} loading={uploading} disabled={isLocked}>上传替换文件</Button>
         </Upload>
         <Button icon={<UploadOutlined />} disabled={isLocked || uploading} onClick={() => setPickerOpen(true)}>
-          从文件资源库选择
+          从平台文件库选择
         </Button>
       </div>
       {isDatapack ? (
@@ -1103,7 +1103,7 @@ const OfflineImportConfigPage: React.FC = () => {
                         presentation="interactive"
                         activeNode={configNode}
                         onActiveNodeChange={setConfigNode}
-                        sourceTitle="文件资源库"
+                        sourceTitle="平台文件库"
                         sourceSummary={file?.name || `待选择 ${accept} 文件`}
                         sinkTitle={targetLabel}
                         sinkSummary={[

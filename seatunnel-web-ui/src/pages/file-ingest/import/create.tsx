@@ -72,8 +72,8 @@ const DEFAULT_SCHEDULE_CONFIG = {
 const fileResourceOption: DataSourceType = {
   ...FILE_RESOURCE_SOURCE,
   value: FILE_RESOURCE_SOURCE.dbType,
-  rawLabel: '文件资源库',
-  label: <span>文件资源库</span>,
+  rawLabel: '平台文件库',
+  label: <span>平台文件库</span>,
 };
 
 const getTargetOption = (dbType: string): DataSourceType => {
@@ -586,7 +586,7 @@ const CreateOfflineImportPage: React.FC = () => {
         importType: OFFLINE_IMPORT_TYPE_LABELS[importType],
       },
       source: {
-        type: '文件资源库',
+        type: '平台文件库',
         fileName: file?.name,
         fileSize: file?.size,
       },
@@ -758,7 +758,7 @@ const CreateOfflineImportPage: React.FC = () => {
   const targetLabel = targetOption.rawLabel || targetDbType;
   const basicConfigForPanel = {
     ...basicConfig,
-    sourceType: '文件资源库',
+    sourceType: '平台文件库',
     targetType: targetLabel,
     mode: `${category} 导入`,
     showClientId: false,
@@ -791,9 +791,9 @@ const CreateOfflineImportPage: React.FC = () => {
         {file && <p className="ant-upload-hint">{(Number(file.size || 0) / 1024).toFixed(1)} KB</p>}
       </Upload.Dragger>
       <div className="offline-import-create__file-picker">
-        <HelpHint topic="导入文件">上传文件会先存入平台文件资源库，也可以直接选择已有文件。</HelpHint>
+        <HelpHint topic="导入文件">上传文件会先存入平台文件库，也可以直接选择已有文件。</HelpHint>
         <Button icon={<UploadOutlined />} disabled={formLocked || uploading} onClick={() => setPickerOpen(true)}>
-          从文件资源库选择
+          从平台文件库选择
         </Button>
       </div>
       {isDatapack && (
@@ -1108,7 +1108,7 @@ const CreateOfflineImportPage: React.FC = () => {
                             presentation="interactive"
                             activeNode={configNode}
                             onActiveNodeChange={setConfigNode}
-                            sourceTitle="文件资源库"
+                            sourceTitle="平台文件库"
                             sourceSummary={file?.name || `待上传或选择 ${accept} 文件`}
                             sinkTitle={targetLabel}
                             sinkSummary={targetDataSourceId
@@ -1206,7 +1206,7 @@ const CreateOfflineImportPage: React.FC = () => {
                       <div className="offline-import-create__route-node">
                         <span>来源</span>
                         <FileResourceGlyph />
-                        <strong>文件资源库</strong>
+                        <strong>平台文件库</strong>
                       </div>
                       <IconRightArrow />
                       <div className="offline-import-create__route-node">
@@ -1226,7 +1226,7 @@ const CreateOfflineImportPage: React.FC = () => {
                     <div className="offline-import-create__panel-title">任务信息</div>
                     <Form.Item label="任务名称" name="name" rules={[{ required: true, message: '请输入任务名称' }, textLengthRule(NAME_MAX_LENGTH)]} className="offline-import-create__field">
                       <Input
-                        placeholder={category === 'DMP' ? '例如：文件资源库-至-达梦任务' : '例如：文件资源库-至-人大金仓任务'}
+                        placeholder={category === 'DMP' ? '例如：平台文件库-至-达梦任务' : '例如：平台文件库-至-人大金仓任务'}
                         maxLength={NAME_MAX_LENGTH}
                         showCount
                         onChange={(event) => setBasicConfig((prev: any) => ({ ...prev, jobName: event.target.value }))}
@@ -1268,7 +1268,7 @@ const CreateOfflineImportPage: React.FC = () => {
               targetTestStatus={targetTestStatus}
               setSourceTestStatus={setSourceTestStatus}
               setTargetTestStatus={setTargetTestStatus}
-              sourceDataSourceTypeOptions={[{ value: fileResourceOption.value, label: '文件资源库' }]}
+              sourceDataSourceTypeOptions={[{ value: fileResourceOption.value, label: '平台文件库' }]}
               targetDataSourceTypeOptions={targetTypeChoices}
               sourceManaged
               scene="offline"

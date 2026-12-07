@@ -132,7 +132,7 @@ public class OfflineImportTaskController {
     }
 
     @PostMapping("/datapack/csv/select")
-    @Operation(summary = "selectOfflineDatapackCsv", description = "重新验证数据包并提取所选 CSV 到文件资源库")
+    @Operation(summary = "selectOfflineDatapackCsv", description = "重新验证数据包并提取所选 CSV 到平台文件库")
     public Result<OfflineDatapackCsvSelectVO> selectDatapackCsv(
             @Valid @RequestBody OfflineDatapackCsvSelectDTO dto) {
         return Result.buildSuc(offlineImportTaskService.selectDatapackCsv(dto));

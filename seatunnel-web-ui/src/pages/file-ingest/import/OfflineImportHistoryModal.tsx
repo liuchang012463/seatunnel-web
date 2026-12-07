@@ -339,7 +339,7 @@ const OfflineImportHistoryModal: React.FC<OfflineImportHistoryModalProps> = ({ o
                           <Descriptions.Item label={intl.formatMessage({ id: 'pages.job.detail.syncPlan', defaultMessage: 'Sync Plan' })}>
                             <div className="flex items-center pl-3 text-black">
                               <FileOutlined style={{ color: 'var(--st-color-accent, #4dd2ff)' }} />
-                              <span className="ml-2">文件资源库</span>
+                              <span className="ml-2">平台文件库</span>
                               <DoubleRightOutlined className="mx-3 text-sky-500" />
                               <DatabaseIcons dbType={offlineImportTargetDbType(task.importType)} width="20" height="20" />
                               <span className="ml-2 truncate">

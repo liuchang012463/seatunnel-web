@@ -144,13 +144,13 @@ const DataSourceSyncPlan: React.FC<DataSourceSyncPlanProps> = ({ record }) => {
 
   const sourceSummary = isManagedFileSource
     ? isFileResourceSource
-      ? "文件资源库"
+      ? "平台文件库"
       : "本地文件"
     : `${record?.sourceDatasourceName || "-"} · ${getTableSummary(record?.sourceTable)}`;
   const sinkSummary = `${record?.sinkDatasourceName || "-"} · ${getTableSummary(
     record?.sinkTable
   )}`;
-  const sourceLabel = isManagedFileSource ? (isFileResourceSource ? "文件资源库" : "本地文件") : getTypeLabel(record?.sourceType);
+  const sourceLabel = isManagedFileSource ? (isFileResourceSource ? "平台文件库" : "本地文件") : getTypeLabel(record?.sourceType);
   const sinkLabel = getTypeLabel(record?.sinkType);
 
   return (

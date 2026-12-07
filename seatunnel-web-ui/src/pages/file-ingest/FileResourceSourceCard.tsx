@@ -27,8 +27,8 @@ const FileResourceSourceCard: React.FC<FileResourceSourceCardProps> = ({
   onChange,
   selectionMode = 'file',
   allowedFormats,
-  title = '文件资源库',
-  description = '从文件资源库读取对象，执行节点直接访问对象存储。',
+  title = '平台文件库',
+  description = '从平台文件库读取对象，执行节点直接访问对象存储。',
   binary = false,
   resourceAction,
   resourceCaption,
@@ -126,7 +126,7 @@ const FileResourceSourceCard: React.FC<FileResourceSourceCardProps> = ({
             </div>
             <div className="min-w-0">
               <div className="truncate text-sm font-medium text-slate-800">
-                {resource?.name || resource?.path || '尚未选择文件资源库'}
+                {resource?.name || resource?.path || '尚未选择平台文件库'}
               </div>
               {resourceCaption || resource ? (
                 <div className="truncate text-sm text-slate-500">

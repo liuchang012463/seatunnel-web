@@ -22,7 +22,7 @@ describe('application navigation menu', () => {
       ['数据引接', [
         ['在线数据引接', '/sync/online-ingestion'],
         ['离线文件导入', '/sync/file-ingest'],
-        ['文件资源库', '/lake/file-resources'],
+        ['平台文件库', '/lake/file-resources'],
         ['云边协同接入', '/sync/cloud-edge'],
         ['数据拓扑', '/sync/topology'],
       ]],

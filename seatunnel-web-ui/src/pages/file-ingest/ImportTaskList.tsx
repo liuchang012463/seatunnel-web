@@ -402,7 +402,7 @@ const ImportTaskList: React.FC<{
       render: (_: unknown, record: UnifiedTask) => record.taskKind === 'OFFLINE_IMPORT' ? (
         <TaskPlanTooltip
           className="offline-import-sync-plan"
-          title={`来源：${record.fileName || '文件资源库'}；目标：${record.targetDatasourceName || '-'}${record.targetSchema ? ` / ${record.targetSchema}` : ''}`}
+          title={`来源：${record.fileName || '平台文件库'}；目标：${record.targetDatasourceName || '-'}${record.targetSchema ? ` / ${record.targetSchema}` : ''}`}
         >
           <div className="offline-import-sync-plan__type">
             <span className="sync-plan-compact__badge">
@@ -412,7 +412,7 @@ const ImportTaskList: React.FC<{
           </div>
           <div className="offline-import-sync-plan__flow">
             <FileOutlined />
-            <span className="offline-import-sync-plan__source">文件资源库</span>
+            <span className="offline-import-sync-plan__source">平台文件库</span>
             <DoubleRightOutlined className="sync-plan-compact__arrow" />
             <DatabaseIcons dbType={offlineImportTargetDbType(record.importType)} width="16" height="16" />
             <span className="offline-import-sync-plan__target" data-plan-label>
