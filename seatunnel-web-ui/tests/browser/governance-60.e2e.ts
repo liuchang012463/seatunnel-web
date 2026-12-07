@@ -78,6 +78,9 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
   const sink = topology.locator('[data-side="SINK"]');
   await expect(source.getByRole('button')).toHaveCount(18);
   await expect(sink.getByRole('button')).toHaveCount(14);
+  await expect(source.getByRole('button', { name: /EdgeSocket/ })).toContainText('边缘实时');
+  await expect(page.getByRole('region', { name: '场景覆盖' }).getByRole('listitem')
+    .filter({ hasText: '边缘接入' }).getByText('1', { exact: true })).toBeVisible();
   const [sourceRect, engineRect, sinkRect] = await topology.locator('.protocol-topology-side, .protocol-core')
     .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
   expect(sourceRect.right).toBeLessThan(engineRect.left);

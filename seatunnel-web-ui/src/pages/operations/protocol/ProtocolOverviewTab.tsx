@@ -45,7 +45,7 @@ function Coverage({ rows }: { rows: Protocol[] }) {
     { label: '批量同步', count: rows.filter((p) => modesOf(p).includes('批量')).length, tone: 'source' },
     { label: '实时流式', count: rows.filter((p) => modesOf(p).includes('实时')).length, tone: 'transform' },
     { label: '文件对象', count: rows.filter((p) => categoryOf(p) === 'FILE_TRANSFER').length, tone: 'sink' },
-    { label: '边缘接入', count: rows.filter((p) => categoryOf(p) === 'EDGE').length, tone: 'edge' },
+    { label: '边缘接入', count: rows.filter((p) => p.category === 'EDGE').length, tone: 'edge' },
   ];
   const total = groups.reduce((sum, item) => sum + item.count, 0);
   let offset = 0;
@@ -103,7 +103,7 @@ export default function ProtocolOverviewTab({ catalog, loading, failed, onDocs }
         <i aria-hidden="true" /><span className="protocol-node-name">{p.code === 'S3' ? 'S3 / MinIO' : p.code === 'EDGESOCKET' ? 'EdgeSocket' : p.name}</span>
         <span className="protocol-mode">{direction === 'SINK'
           ? sinkCategoryLabels[categoryOf(p)] || modesOf(p)[0]
-          : categoryOf(p) === 'EDGE' ? '边缘实时' : modesOf(p).includes('文件同步') ? '文件' : modesOf(p).length > 1 ? '批流' : modesOf(p)[0]}</span>
+          : p.category === 'EDGE' ? '边缘实时' : modesOf(p).includes('文件同步') ? '文件' : modesOf(p).length > 1 ? '批流' : modesOf(p)[0]}</span>
       </button>)}
     </div>
   </section>;
