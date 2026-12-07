@@ -126,11 +126,12 @@ test(`shows protocol and security workspaces at ${width}×${height}`, async ({ p
   await expectActionsFit(page, '状态');
   await expect(page.getByRole('region', { name: '安全合规概览' })).toHaveCount(0);
   await expect(page.getByRole('columnheader', { name: '节点类型' })).toHaveCount(0);
-  await expect(page.getByText(credential.maskedToken)).toBeVisible();
+  const authRow = page.getByRole('row').filter({ hasText: credential.name });
+  await expect(authRow.getByText(credential.maskedToken)).toBeVisible();
   await page.getByRole('button', { name: '显示 Token' }).click();
-  await expect(page.getByText('browser-test-fixture-62a9')).toBeVisible();
+  await expect(authRow.getByText('browser-test-fixture-62a9')).toBeVisible();
   await page.getByRole('button', { name: '隐藏 Token' }).click();
-  await expect(page.getByText(credential.maskedToken)).toBeVisible();
+  await expect(authRow.getByText(credential.maskedToken)).toBeVisible();
   await page.getByRole('button', { name: '查看配置' }).click();
   await expect(page.getByRole('dialog', { name: 'EdgeSocket 双端配置' })).toBeVisible();
 
@@ -154,7 +155,7 @@ test('keeps a client token masked for a non-admin user', async ({ page }) => {
   await fixture(page, authPath + '?*', { records: [credential], total: 1 });
   await page.goto('/operations/security');
   await page.getByRole('tab', { name: /采集端身份鉴权/ }).click();
-  await expect(page.getByText(credential.maskedToken)).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: credential.name }).getByText(credential.maskedToken)).toBeVisible();
   await expect(page.getByRole('button', { name: '显示 Token' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '复制 Token' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '新增采集端' })).toHaveCount(0);
